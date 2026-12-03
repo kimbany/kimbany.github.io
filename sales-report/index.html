@@ -472,6 +472,7 @@ window.delBrand = delBrand;
  * (c) 상품 관리 — 상품(그룹) + 규격(productItems)
  * ==========================================================================*/
 const UNIT_TYPES = [{v:'g',t:'g (무게)'},{v:'ml',t:'ml (부피)'},{v:'ea',t:'ea (개수)'}];
+const CATEGORY_OPTS = [{v:'일반용',t:'일반용'},{v:'가정용',t:'가정용'},{v:'선물용',t:'선물용'}];
 
 function renderProducts() {
   const box = $('[data-sub-panel="product"]');
@@ -481,15 +482,27 @@ function renderProducts() {
     html += emptyCard('📦','등록된 상품이 없습니다','사과·감귤 같은 상품을 등록하고 그 아래 규격(대과 3kg 등)을 추가하세요.','+ 상품 추가','openProductForm()');
     box.innerHTML = html; return;
   }
-  // 상품별 첫 판매일(실제 매출 기준)
-  const firstSale = {};
-  DB.list('sales').forEach(s => { if(s.isCancelled||!s.productId) return; if(!firstSale[s.productId]||s.orderDate<firstSale[s.productId]) firstSale[s.productId]=s.orderDate; });
+  // 종류(품종)별 첫 판매일(실제 매출 기준)
+  const firstSaleV = {};
+  DB.list('sales').forEach(s => { if(s.isCancelled||!s.productItemId) return; const it=DB.get('productItems',s.productItemId); if(!it) return; const key=it.productId+'|'+((it.variety||'').trim()); if(!firstSaleV[key]||s.orderDate<firstSaleV[key]) firstSaleV[key]=s.orderDate; });
+  // 일괄 수정 도구
+  html += `<div class="flex items-center gap-2 flex-wrap mb-3 p-2.5 bg-white rounded-xl border border-slate-200">
+    <label class="flex items-center gap-1.5 text-xs font-semibold text-slate-600"><input type="checkbox" id="prod-check-all" onchange="bulkSelectAll(this.checked)"> 전체선택</label>
+    <span id="bulk-count" class="text-xs text-slate-400">선택 0개</span>
+    <div class="ml-auto flex gap-1.5 flex-wrap">
+      <button onclick="bulkSetVariety()" class="text-xs font-semibold text-slate-600 px-2 py-1 rounded border border-slate-200 hover:bg-slate-50">종류 설정</button>
+      <button onclick="bulkSetCategory()" class="text-xs font-semibold text-slate-600 px-2 py-1 rounded border border-slate-200 hover:bg-slate-50">분류 설정</button>
+      <button onclick="bulkSetStart()" class="text-xs font-semibold text-slate-600 px-2 py-1 rounded border border-slate-200 hover:bg-slate-50">판매시작일 설정</button>
+      <button onclick="bulkDelete()" class="text-xs font-semibold text-rose-500 px-2 py-1 rounded border border-rose-200 hover:bg-rose-50">삭제</button>
+    </div>
+  </div>`;
   html += '<div class="grid gap-3">';
   products.forEach(p => {
     const items = DB.list('productItems').filter(it => it.productId === p.id).sort((a,b)=>(a.unitValue||0)-(b.unitValue||0));
     html += `<div class="bg-white rounded-2xl border border-slate-200 overflow-hidden ${p.active===false?'opacity-60':''}">
       <div class="p-4 border-b border-slate-100">
       <div class="flex items-center gap-2">
+        <input type="checkbox" class="prod-check" value="${p.id}" onchange="updateBulkBar()">
         <span class="font-bold">${esc(p.name)}</span>
         ${p.active===false?'<span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-400">사용안함</span>':''}
         <span class="text-xs text-slate-400">규격 ${items.length}개</span>
@@ -500,21 +513,16 @@ function renderProducts() {
           <button onclick="delProduct('${p.id}')" class="text-xs font-semibold text-rose-500 px-2 py-1 rounded hover:bg-rose-50">삭제</button>
         </div>
       </div>
-      <div class="mt-1.5 text-xs text-slate-500 flex gap-4 flex-wrap">
-        <span>판매 시작일: <b class="text-slate-700">${p.saleStartDate?esc(p.saleStartDate):'<span class=\'text-slate-300\'>미입력</span>'}</b></span>
-        <span>첫 판매일: <b class="text-slate-700">${firstSale[p.id]?esc(firstSale[p.id]):'<span class=\'text-slate-300\'>판매 없음</span>'}</b></span>
-      </div>
       </div>`;
     if (items.length) {
       // 종류(품종)별 그룹핑
       const groups = {};
       items.forEach(it => { const v=(it.variety||'').trim()||'__none__'; (groups[v]=groups[v]||[]).push(it); });
       const vkeys = Object.keys(groups).sort((a,b)=>{ if(a==='__none__')return 1; if(b==='__none__')return -1; return a.localeCompare(b,'ko'); });
-      const hasVariety = vkeys.some(v=>v!=='__none__');
       const rowHtml = it => {
-        let lbl;
-        if (hasVariety) { const base=[it.grade,it.spec].filter(Boolean).join(' ').trim(); lbl=(it.category?(base?base+' ':'')+'('+it.category+')':base)||'기본'; }
-        else lbl=itemLabel(it);
+        const base=[it.grade,it.spec].filter(Boolean).join(' ').trim();
+        const catSuf = (it.category && it.category!=='일반용') ? ' ('+it.category+')' : '';
+        const lbl = (base?base+catSuf:catSuf.trim()) || '기본';
         return `<tr class="border-b border-slate-50 ${it.active===false?'opacity-50':''}">
           <td class="px-4 py-2 font-semibold">${esc(lbl)}</td>
           <td class="px-2 py-2 text-xs text-slate-400">${esc(it.sku||'-')}</td>
@@ -526,15 +534,20 @@ function renderProducts() {
           </td></tr>`;
       };
       html += '<table class="w-full text-sm"><tbody>';
-      if (hasVariety) {
-        vkeys.forEach(vk => {
-          const label = vk==='__none__' ? '종류 미지정' : vk;
-          html += `<tr class="bg-slate-50/70 border-b border-slate-100"><td colspan="4" class="px-4 py-1.5 text-xs font-bold text-brand">${esc(label)} <span class="font-normal text-slate-400">· ${groups[vk].length}개</span></td></tr>`;
-          groups[vk].forEach(it => { html += rowHtml(it); });
-        });
-      } else {
-        items.forEach(it => { html += rowHtml(it); });
-      }
+      vkeys.forEach(vk => {
+        const label = vk==='__none__' ? '종류 미지정' : vk;
+        const vv = vk==='__none__' ? '' : vk;
+        const start = groups[vk].map(it=>it.saleStartDate).find(Boolean) || p.saleStartDate || '';
+        const fv = firstSaleV[p.id+'|'+vv] || '';
+        html += `<tr class="bg-slate-50/70 border-b border-slate-100"><td colspan="4" class="px-4 py-2">
+          <div class="flex items-center gap-x-3 gap-y-1 flex-wrap">
+            <span class="text-xs font-bold text-brand">${esc(label)} <span class="font-normal text-slate-400">· ${groups[vk].length}개</span></span>
+            <span class="text-[11px] text-slate-500">판매 시작일: <b class="text-slate-700">${start?esc(start):'<span class=\'text-slate-300\'>미입력</span>'}</b></span>
+            <span class="text-[11px] text-slate-500">첫 판매일: <b class="text-slate-700">${fv?esc(fv):'<span class=\'text-slate-300\'>판매 없음</span>'}</b></span>
+            <button onclick="openVarietyStart('${p.id}','${encodeURIComponent(vv)}')" class="text-[11px] font-semibold text-brand px-1.5 py-0.5 rounded hover:bg-brand-soft">판매시작일 설정</button>
+          </div></td></tr>`;
+        groups[vk].forEach(it => { html += rowHtml(it); });
+      });
       html += '</tbody></table>';
     } else {
       html += `<div class="px-4 py-3 text-xs text-slate-400">규격이 없습니다. <button onclick="openItemForm('${p.id}')" class="text-brand font-semibold">+ 규격 추가</button></div>`;
@@ -549,9 +562,8 @@ function openProductForm(id) {
   const p = id ? DB.get('products', id) : { active:true };
   const body = `
     ${F.text('pr-name','상품명 (카테고리)', p.name||'', '예: 사과 / 감귤 / 골드키위')}
-    ${F.text('pr-start','판매 시작일 (선택)', p.saleStartDate||'', '', 'type="date"')}
     ${F.toggle('pr-active','사용 여부', p.active!==false)}
-    <p class="text-[11px] text-slate-400">판매 시작일을 적어두면 상품 목록에서 실제 첫 판매일과 함께 볼 수 있습니다. 저장한 뒤 카드에서 등급·규격(대과 3kg 등)을 추가하세요.</p>`;
+    <p class="text-[11px] text-slate-400">저장한 뒤 카드에서 등급·규격(대과 3kg 등)을 추가하세요. 판매 시작일은 상품 목록의 각 <b>종류</b> 머리글에서 설정합니다.</p>`;
   openModal(F.wrap(id?'상품 수정':'상품 추가', body, F.btnGhost('취소','closeModal()')+F.btnPrimary('저장',`saveProduct('${id||''}')`)));
 }
 window.openProductForm = openProductForm;
@@ -560,7 +572,7 @@ function saveProduct(id) {
   const name = $('#pr-name').value.trim();
   if (!name) { toast('상품명을 입력하세요','err'); return; }
   const prev = id ? DB.get('products', id) : null;
-  DB.put('products', { id:id||undefined, name, active:$('#pr-active').checked, saleStartDate:$('#pr-start').value||'', brandId:(prev&&prev.brandId)||'' });
+  DB.put('products', { id:id||undefined, name, active:$('#pr-active').checked, saleStartDate:(prev&&prev.saleStartDate)||'', brandId:(prev&&prev.brandId)||'' });
   closeModal(); renderProducts(); toast('저장했습니다');
 }
 window.saveProduct = saveProduct;
@@ -575,6 +587,76 @@ function delProduct(id) {
 }
 window.delProduct = delProduct;
 
+// 종류(품종)별 판매 시작일 설정 — 해당 종류의 모든 규격에 적용
+function openVarietyStart(productId, encVariety) {
+  const variety = decodeURIComponent(encVariety||'');
+  const p = DB.get('products', productId);
+  const items = DB.list('productItems').filter(it => it.productId===productId && (it.variety||'').trim()===variety);
+  const cur = items.map(it=>it.saleStartDate).find(Boolean) || '';
+  const body = `
+    <p class="text-xs text-slate-400">상품 <b class="text-slate-600">${esc(p?.name||'')}</b> · 종류 <b class="text-slate-600">${esc(variety||'종류 미지정')}</b> (규격 ${items.length}개)</p>
+    ${F.text('vs-date','판매 시작일', cur, '', 'type="date"')}
+    <p class="text-[11px] text-slate-400">이 종류에 속한 규격 전체의 판매 시작일로 저장됩니다. 비워두면 미입력으로 지웁니다.</p>`;
+  openModal(F.wrap('판매 시작일 설정', body, F.btnGhost('취소','closeModal()')+F.btnPrimary('저장',`saveVarietyStart('${productId}','${encodeURIComponent(variety)}')`)));
+}
+window.openVarietyStart = openVarietyStart;
+function saveVarietyStart(productId, encVariety) {
+  const variety = decodeURIComponent(encVariety||'');
+  const date = $('#vs-date').value || '';
+  DB.list('productItems').filter(it => it.productId===productId && (it.variety||'').trim()===variety)
+    .forEach(it => DB.put('productItems', { id:it.id, saleStartDate:date }));
+  closeModal(); renderProducts(); toast('판매 시작일을 저장했습니다');
+}
+window.saveVarietyStart = saveVarietyStart;
+
+// 상품 일괄 수정 (체크박스)
+function selectedProductIds() { return [...document.querySelectorAll('.prod-check:checked')].map(c=>c.value); }
+function updateBulkBar() {
+  const n = selectedProductIds().length;
+  const el = document.getElementById('bulk-count'); if (el) el.textContent = '선택 '+n+'개';
+  const all = document.getElementById('prod-check-all'); if (all) { const t=document.querySelectorAll('.prod-check').length; all.checked = t>0 && n===t; }
+}
+window.updateBulkBar = updateBulkBar;
+function bulkSelectAll(on) { document.querySelectorAll('.prod-check').forEach(c=>c.checked=on); updateBulkBar(); }
+window.bulkSelectAll = bulkSelectAll;
+function bulkApplyItems(ids, patch, msg) {
+  let cnt=0; ids.forEach(pid => { DB.list('productItems').filter(it=>it.productId===pid).forEach(it=>{ DB.put('productItems', { id:it.id, ...patch }); cnt++; }); });
+  renderProducts(); toast(msg+' (규격 '+cnt+'개)');
+}
+function bulkGuard() { const ids=selectedProductIds(); if (!ids.length) { toast('상품을 선택하세요','err'); return null; } return ids; }
+function bulkSetVariety() {
+  const ids = bulkGuard(); if (!ids) return;
+  const body = `<p class="text-xs text-slate-400">선택한 상품 <b class="text-slate-600">${ids.length}개</b>의 모든 규격 종류(품종)를 바꿉니다.</p>${F.text('bulk-variety','종류(품종)','','예: 홍로 / 감홍')}`;
+  openModal(F.wrap('종류 일괄 설정', body, F.btnGhost('취소','closeModal()')+F.btnPrimary('적용','applyBulkVariety()')));
+}
+window.bulkSetVariety = bulkSetVariety;
+function applyBulkVariety() { const ids=selectedProductIds(); const v=$('#bulk-variety').value.trim(); closeModal(); bulkApplyItems(ids, { variety:v }, '종류를 설정했습니다'); }
+window.applyBulkVariety = applyBulkVariety;
+function bulkSetCategory() {
+  const ids = bulkGuard(); if (!ids) return;
+  const body = `<p class="text-xs text-slate-400">선택한 상품 <b class="text-slate-600">${ids.length}개</b>의 모든 규격 분류를 바꿉니다.</p>${F.sel('bulk-category','분류',CATEGORY_OPTS,'일반용')}`;
+  openModal(F.wrap('분류 일괄 설정', body, F.btnGhost('취소','closeModal()')+F.btnPrimary('적용','applyBulkCategory()')));
+}
+window.bulkSetCategory = bulkSetCategory;
+function applyBulkCategory() { const ids=selectedProductIds(); const c=$('#bulk-category').value; closeModal(); bulkApplyItems(ids, { category:c }, '분류를 설정했습니다'); }
+window.applyBulkCategory = applyBulkCategory;
+function bulkSetStart() {
+  const ids = bulkGuard(); if (!ids) return;
+  const body = `<p class="text-xs text-slate-400">선택한 상품 <b class="text-slate-600">${ids.length}개</b>의 모든 규격 판매 시작일을 설정합니다.</p>${F.text('bulk-start','판매 시작일','','','type="date"')}`;
+  openModal(F.wrap('판매 시작일 일괄 설정', body, F.btnGhost('취소','closeModal()')+F.btnPrimary('적용','applyBulkStart()')));
+}
+window.bulkSetStart = bulkSetStart;
+function applyBulkStart() { const ids=selectedProductIds(); const d=$('#bulk-start').value||''; closeModal(); bulkApplyItems(ids, { saleStartDate:d }, '판매 시작일을 설정했습니다'); }
+window.applyBulkStart = applyBulkStart;
+function bulkDelete() {
+  const ids = bulkGuard(); if (!ids) return;
+  const names = ids.map(id=>(DB.get('products',id)||{}).name).filter(Boolean);
+  if (!confirm(`선택한 상품 ${ids.length}개와 그 규격을 모두 삭제할까요?\n- ${names.join(', ')}\n(되돌릴 수 없습니다. 과거 매출이 참조 중이면 "사용안함"을 권장)`)) return;
+  ids.forEach(pid => { DB.list('productItems').filter(it=>it.productId===pid).forEach(it=>DB.del('productItems',it.id)); DB.del('products',pid); });
+  renderProducts(); toast(ids.length+'개 상품을 삭제했습니다');
+}
+window.bulkDelete = bulkDelete;
+
 function openItemForm(productId, itemId) {
   const it = itemId ? DB.get('productItems', itemId) : { active:true, unitType:'g' };
   const p = DB.get('products', productId);
@@ -582,7 +664,7 @@ function openItemForm(productId, itemId) {
     <p class="text-xs text-slate-400">상품 <b class="text-slate-600">${esc(p?.name||'')}</b> 의 규격</p>
     ${F.text('it-variety','종류(품종) (선택)', it.variety||'', '예: 홍로 / 감홍 / 신고 / 샤인머스캣')}
     ${F.text('it-grade','등급 (선택)', it.grade||'', '예: 대과 / 중과 / 소과 / 점보')}
-    ${F.sel('it-category','분류 (선택)', (() => { const base=[{v:'',t:'선택없음'},{v:'선물용',t:'선물용'},{v:'가정용',t:'가정용'}]; const cur=(it.category||'').trim(); if (cur && !base.some(o=>o.v===cur)) base.push({v:cur,t:cur}); return base; })(), it.category||'')}
+    ${F.sel('it-category','분류', (() => { const base=CATEGORY_OPTS.slice(); const cur=(it.category||'').trim(); if (cur && !base.some(o=>o.v===cur)) base.push({v:cur,t:cur}); return base; })(), (it.category||'').trim()||'일반용')}
     ${F.text('it-spec','규격(용량)', it.spec||'', '예: 3kg / 5.5kg / 12개입')}
     ${F.text('it-sku','판매자코드 (선택)', it.sku||'', '예: MF-APPLE-3KG')}
     <div class="grid grid-cols-2 gap-3">
@@ -931,7 +1013,7 @@ function parseNum(v) {
 function itemLabel(it) {
   if (!it) return '기본';
   const base = [it.variety, it.grade, it.spec].filter(Boolean).join(' ').trim() || '기본';
-  return it.category ? (base + ' (' + it.category + ')') : base;
+  return (it.category && it.category!=='일반용') ? (base + ' (' + it.category + ')') : base;
 }
 // 기존 데이터 마이그레이션: 예전 카페24 채널에 format 부여
 function migrateChannels() {
