@@ -1237,13 +1237,12 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
     if (!list.length) { host.innerHTML = emptyHTML("조건에 맞는 제품이 없어요", ""); return; }
     const bs = brands();
     let h = `<p class="summary">제품 <b>${list.length}</b>개</p><div class="tablewrap"><table class="led"><thead><tr>
-      ${S.canWrite ? selTh("pl", list.map(p => p.id)) : ""}<th>상품명</th><th>품종</th><th>원산지</th><th>브릭스</th><th>구분</th><th>등급</th><th>중량</th><th>수량</th><th>발송</th><th>업체</th><th>단가</th><th>포장비 (판매처별)</th><th>원가</th><th>판매처</th><th>최근 단가·업체 변동</th><th class="w"></th></tr></thead><tbody>`;
+      ${S.canWrite ? selTh("pl", list.map(p => p.id)) : ""}<th>상품명</th><th>품종</th><th>구분</th><th>등급</th><th>중량</th><th>수량</th><th>발송</th><th>업체</th><th>단가</th><th>포장비 (판매처별)</th><th>원가</th><th>판매처</th><th>최근 단가·업체 변동</th><th class="w"></th></tr></thead><tbody>`;
     groupOf(list).forEach(g => g.items.forEach((p, i) => {
       const lc = lastChange(p.id);
       const soldAt = bs.filter(b => isSold((p.prices || {})[b.id])).map(b => b.name);
-      const sv = f => specVal(g.nameItems, f).v;
       h += `<tr class="${i === 0 ? (g.catSpan ? "cstart" : "gstart") : ""}${selSet("pl").has(p.id) ? " picked" : ""}">${S.canWrite ? selTd("pl", p.id) : ""}
-        ${i === 0 ? catCell(g) + nameCell(g, p) + (g.nameSpan ? `<td class="gcell" rowspan="${g.nameSpan}">${esc(sv("origin"))}</td><td class="gcell" rowspan="${g.nameSpan}">${esc(sv("brix"))}</td>` : "") + `<td class="gcell ${typeClass(p.type)}" rowspan="${g.items.length}">${esc(p.type)}</td>` : ""}
+        ${i === 0 ? catCell(g) + nameCell(g, p) + `<td class="gcell ${typeClass(p.type)}" rowspan="${g.items.length}">${esc(p.type)}</td>` : ""}
         <td class="c">${esc(p.grade)}</td><td class="c">${esc(p.weight)}</td><td class="c">${esc(p.count)}</td>
         <td class="c">${p.mode === "self" ? '<span class="tag self">자체 포장</span>' : '<span class="tag vendor">업체 발송</span>'}</td>
         <td>${p.mode === "self" ? '<span class="muted">–</span>' : esc(vendorName(p.vendorId) || "미지정")}</td>
@@ -2211,10 +2210,7 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
           <label class="field"><span>등급</span><input id="ed-grade" type="text" list="dl-grades" value="${esc(p.grade || "")}" placeholder="예: 중과"></label>
           <label class="field"><span>중량</span><input id="ed-weight" type="text" list="dl-weights" value="${esc(p.weight || "")}" placeholder="예: 1.8kg"></label>
           <label class="field"><span>수량</span><input id="ed-count" type="text" value="${esc(p.count || "")}" placeholder="예: 8-9과"></label>
-          <label class="field"><span>원산지</span><input id="ed-origin" type="text" value="${esc(p.origin || "")}" placeholder="예: 경북 청송"></label>
-          <label class="field"><span>브릭스</span><input id="ed-brix" type="text" value="${esc(p.brix || "")}" placeholder="예: 14"></label>
-          <div class="field wide"><span>시즌 · 달을 누를 때마다 비시즌 → 일반 판매 → 주력 ${SEASON_LEGEND}</span><div id="ed-months">${mpickHTML("ed", ed.months)}</div></div>
-        </div></fieldset>
+        </div><p class="hint">원산지 · 브릭스 · 시즌은 <b>제품별 스펙</b>에서 고쳐요.</p></fieldset>
 
         <fieldset><legend>발송 방식</legend>
           <div class="modes">
@@ -2229,25 +2225,13 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
 
         <fieldset><legend>단가</legend>
           <div class="grid"><label class="field"><span class="req">상품 단가 (원)</span><input id="ed-cost" type="text" inputmode="numeric" value="${esc(won(p.unitCost))}" placeholder="예: 16,500"></label></div>
-          <p class="hint" style="margin:10px 0 0" id="ed-mathint"></p>
-          <div id="ed-matblock">
-            <div class="toolbar" style="margin:8px 0 0"><span class="hint">판매처별 부자재</span><div class="seg" id="ed-mbrand"></div><button class="btn sm" type="button" data-act="ed-copymat">다른 판매처 구성 복사</button></div>
-            <div class="matrows" id="ed-mats"></div>
-            <button class="btn sm" type="button" data-act="ed-addmat">+ 부자재 넣기</button>
-            <p class="hint" id="ed-basehint"></p>
-          </div>
-          <div class="totals"><div><span>단가</span><b id="ed-t-unit">0</b></div><div><span>부자재 (이 판매처)</span><b id="ed-t-mat">0</b></div><div><span>기본 · 택배비</span><b id="ed-t-base">0</b></div><div class="grand"><span>원가 (이 판매처)</span><b id="ed-t-all">0</b></div></div>
-        </fieldset>
-
-        <fieldset><legend>판매처별 가격 (원)</legend>
-          ${brands().length ? `<div style="overflow-x:auto"><table class="pgrid"><thead><tr><th>판매처</th><th>정상가</th><th>판매가</th><th>배송비</th><th>마진</th></tr></thead><tbody>${prices}</tbody></table></div>
-          <p class="hint">판매하지 않는 곳은 체크를 끄세요. 가격표에서 회색 –로 보여요.</p>` : `<p class="muted">기타 설정에서 판매처를 먼저 추가하세요.</p>`}
+          <p class="hint" style="margin:10px 0 0">부자재(원가)는 <b>부자재 관리</b>, 판매처별 정상가 · 판매가 · 배송비는 <b>판매가 수정</b>에서 고쳐요.</p>
         </fieldset>
 
         <fieldset><legend>${isNew ? "등록 기록" : "변동 기록"}</legend><div class="grid">
           <label class="field"><span>적용일</span><input id="ed-date" type="date" value="${today()}"></label>
           <label class="field" style="grid-column: span 2"><span>변동 사유 · 메모</span><input id="ed-memo" type="text" placeholder="예: 11월 산지 시세 반영, 업체 변경"></label>
-        </div><p class="hint">단가 · 업체 · 발송 방식 · 판매가가 바뀌면 이 날짜로 변동 기록에 남아요.</p></fieldset>
+        </div><p class="hint">단가 · 업체 · 발송 방식이 바뀌면 이 날짜로 변동 기록에 남아요.</p></fieldset>
 
         <label class="field"><span>제품 메모</span><textarea id="ed-note" rows="2">${esc(p.note || "")}</textarea></label>
 
@@ -2259,6 +2243,7 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
         </div>
       </form>
       ${isNew ? "" : `<h3>이 제품의 변동 기록</h3><div class="histmini" id="ed-hist">${miniHist(src.id, "product")}</div>`}`;
+    ed.src = src && !copy ? src : null; ed.copyOf = copy ? src : null;
     openDrawer(html);
     syncVendorRow(); renderEdMats(); updateTotals();
   }
@@ -2284,7 +2269,7 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
     }).join("") || (ms.length ? "" : `<p class="hint">부자재 관리에서 먼저 부자재를 등록하면 여기서 고를 수 있어요.</p>`);
   }
   function updateTotals() {
-    if (!$("#ed-cost")) return;
+    if (!$("#ed-cost") || !$("#ed-t-unit")) return;
     const unit = num($("#ed-cost").value) || 0;
     const selfMode = $("#ed-mode-self").checked;
     const weight = $("#ed-weight").value;
@@ -2312,7 +2297,8 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
   function collectProduct() {
     const v = id => ($("#" + id).value || "").trim();
     const mode = $("#ed-mode-self").checked ? "self" : "vendor";
-    const prices = {};
+    const base = ed.src || ed.copyOf || {};
+    const prices = ed.copyOf ? JSON.parse(JSON.stringify(ed.copyOf.prices || {})) : {};
     $$("[data-brow]").forEach(tr => {
       const bid = tr.dataset.brow; const on = $("[data-sold]", tr).checked;
       const o = {};
@@ -2321,7 +2307,7 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
       prices[bid] = o;
     });
     return {
-      name: v("ed-name"), category: v("ed-cat"), type: $("#ed-type").value, grade: v("ed-grade"), weight: v("ed-weight"), count: v("ed-count"), origin: v("ed-origin"), brix: v("ed-brix"), seasonMonths: ed.months.slice(),
+      name: v("ed-name"), category: v("ed-cat"), type: $("#ed-type").value, grade: v("ed-grade"), weight: v("ed-weight"), count: v("ed-count"), origin: base.origin || "", brix: base.brix || "", seasonMonths: ed.months.slice(),
       mode, vendorSel: $("#ed-vendor").value, vendorNew: v("ed-vnew"), unitCost: num($("#ed-cost").value),
       matsByBrand: Object.fromEntries(Object.entries(ed.mats).map(([bid, arr]) => [bid, arr.filter(m => m.id).map(m => ({ id: m.id, qty: num(m.qty) ?? 1 }))])),
       prices, note: ($("#ed-note").value || "").trim(), date: $("#ed-date").value || today(), memo: v("ed-memo")
@@ -2349,6 +2335,7 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
       if (a !== b) push("material", br.name + " 부자재", a, b);
     });
     brands().forEach(br => {
+      if (!(br.id in next.prices)) return;
       const o = (prev.prices || {})[br.id] || {}, n = next.prices[br.id] || {};
       const os = isSold(o), ns = isSold(n);
       if (os !== ns) push("price", br.name + " 판매", os ? priceSummary(o) : "판매 안 함", ns ? priceSummary(n) : "판매 안 함");
