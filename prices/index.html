@@ -122,7 +122,7 @@ table.led { border-collapse: separate; border-spacing: 0; width: max-content; mi
 .led td.cut.early { color: var(--up); font-weight: 700; }
 .led td.cut.day { color: var(--warn); font-weight: 700; }
 .rowitem .vcut { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; }
-.rowitem .vcut input { width: 112px; }
+.rowitem .vcut select { width: 120px; }
 .rowitem .vcut .hint { margin: 0; }
 .led.lst td.ck { text-align: center; padding: 4px 8px; min-width: 64px; }
 .led.lst td.ck input { width: 17px; height: 17px; cursor: pointer; accent-color: var(--ink); vertical-align: middle; }
@@ -727,6 +727,9 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
   // 기본: 자체 발송 = 우리 마감(기타 설정, 12:00) / 업체 발송 = 업체 출고시간. 우리 마감보다 늦은 시간은 우리 마감으로 보여요.
   const normTime = v => { const m = String(v ?? "").trim().match(/^(\d{1,2})(?::(\d{1,2}))?/); if (!m) return ""; const h = +m[1], mi = +(m[2] || 0); if (h > 23 || mi > 59) return ""; return String(h).padStart(2, "0") + ":" + String(mi).padStart(2, "0"); };
   const timeText = t => { const [h, m] = t.split(":").map(Number); return `${h < 12 ? "오전" : "오후"} ${h % 12 === 0 ? 12 : h % 12}시${m ? ` ${m}분` : ""}`; };
+  const TIME_OPTS = Array.from({ length: 34 }, (_, i) => String(5 + Math.floor(i / 2)).padStart(2, "0") + ":" + (i % 2 ? "30" : "00"));
+  const timeOpts = (cur, empty) => (empty != null ? `<option value=""${cur ? "" : " selected"}>${empty}</option>` : "")
+    + [...new Set([...TIME_OPTS, ...(cur ? [cur] : [])])].sort().map(t => `<option value="${t}"${t === cur ? " selected" : ""}>${timeText(t)}</option>`).join("");
   const ourCutoff = () => normTime(S.config.selfCutoff) || "12:00";
   const cutRaw = c => !c || !c.unit ? "기본" : c.unit === "day" ? `${num(c.value)}일 뒤` : timeText(normTime(c.value) || "12:00");
   function cutoffOf(p) {
@@ -925,7 +928,7 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
     const o = ui.bulk.pl || {};
     let cut;
     if (o.cutU === "base") cut = null;
-    else if (o.cutU === "hour") { const t = normTime(o.cutV); if (!t) { toast("출고 마감 시각을 11:00 처럼 넣어 주세요.", true); return; } cut = { unit: "hour", value: t }; }
+    else if (o.cutU === "hour") cut = { unit: "hour", value: normTime(o.cutT) || ourCutoff() };
     else if (o.cutU === "day") { const d = num(o.cutV); if (d == null) { toast("며칠 뒤 출고인지 숫자로 넣어 주세요.", true); return; } cut = { unit: "day", value: d }; }
     if (!o.mode && !o.vendor && !o.type && !String(o.category || "").trim() && !(o.costOp && String(o.costVal || "").trim()) && cut === undefined) { toast("바꿀 내용을 하나 이상 골라 주세요.", true); return; }
     const date = o.date || today(), memo = String(o.memo || "").trim() || "일괄 수정";
@@ -1422,7 +1425,7 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
       ${bkSel("pl", "type", [["", "구분 그대로"], ...S.config.types.map(t => [t, t])], "구분")}
       ${bkIn("pl", "category", "상품명(분류)", 100)}
       ${bkSel("pl", "costOp", [["", "단가 그대로"], ...OPS], "단가")} ${bkIn("pl", "costVal", "금액 또는 %", 90)}
-      ${bkSel("pl", "cutU", [["", "출고 마감 그대로"], ["base", "출고 마감 기본으로"], ["hour", "출고 마감 시각"], ["day", "며칠 뒤 출고"]], "출고 마감")}${bk("pl", "cutU") === "hour" || bk("pl", "cutU") === "day" ? " " + bkIn("pl", "cutV", bk("pl", "cutU") === "hour" ? "예: 11:00" : "예: 2", 80) : ""}
+      ${bkSel("pl", "cutU", [["", "출고 마감 그대로"], ["base", "출고 마감 기본으로"], ["hour", "출고 마감 시각"], ["day", "며칠 뒤 출고"]], "출고 마감")}${bk("pl", "cutU") === "hour" ? ` <select data-bkv="pl" data-bkf="cutT" aria-label="출고 마감 시각">${timeOpts(normTime(bk("pl", "cutT")) || ourCutoff())}</select>` : bk("pl", "cutU") === "day" ? " " + bkIn("pl", "cutV", "예: 2", 80) : ""}
       ${bkIn("pl", "date", "적용일", 130, "date")} ${bkIn("pl", "memo", "사유", 110)}
       <button class="btn sm primary" type="button" data-act="pl-apply">선택한 제품에 적용</button>
       <button class="btn sm danger" type="button" data-act="pl-delete">선택한 제품 삭제</button>`);
@@ -2133,17 +2136,17 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
     h += `</div><div class="addrow w"><input id="add-brand" type="text" placeholder="예: 스마트스토어"><button class="btn primary" type="button" data-act="brand-add">추가</button></div></div>`;
 
     h += `<div class="panel"><h3>업체</h3><p class="hint">업체 발송 제품을 보내는 곳이에요. 제품에서 업체를 바꾸면 변동 기록에 남아요. <b>출고시간</b>: 그 시각까지 들어온 주문을 당일 출고해요. 우리 마감보다 늦으면 제품 관리 · 판매 관리에는 우리 마감 시간으로 보여요.</p>
-      <div class="addrow"><span style="font-weight:600">우리(자체 발송) 출고 마감</span><input id="cfg-selfcut" type="time" step="600" value="${esc(ourCutoff())}" style="max-width:130px;flex:0 0 130px" ${dis}><span class="hint">${esc(timeText(ourCutoff()))}까지 들어온 주문 당일 출고</span></div><div class="rowlist">`;
+      <div class="addrow"><span style="font-weight:600">우리(자체 발송) 출고 마감</span><select id="cfg-selfcut" style="max-width:150px;flex:0 0 150px" ${dis}>${timeOpts(ourCutoff())}</select><span class="hint">${esc(timeText(ourCutoff()))}까지 들어온 주문 당일 출고</span></div><div class="rowlist">`;
     vs.forEach(v => {
       const used = S.products.filter(p => p.mode !== "self" && p.vendorId === v.id).length;
       h += `<div class="rowitem"><input type="text" value="${esc(v.name)}" data-key="vendor:${esc(v.id)}" data-rename="vendor" data-id="${esc(v.id)}" aria-label="업체 이름" style="flex:1.2">
-        <label class="vcut" title="출고시간: 이 시각까지 주문 당일 출고"><span class="hint">출고</span><input type="time" step="600" value="${esc(normTime(v.cutoff))}" data-vcut="${esc(v.id)}" aria-label="출고시간" ${dis}></label>
+        <label class="vcut" title="출고시간: 이 시각까지 주문 당일 출고"><span class="hint">출고</span><select data-vcut="${esc(v.id)}" aria-label="출고시간" ${dis}>${timeOpts(normTime(v.cutoff), "없음")}</select></label>
         <input type="text" value="${esc(v.contact || "")}" placeholder="연락처 · 담당자" data-key="vendorc:${esc(v.id)}" data-vcontact="${esc(v.id)}" aria-label="연락처">
         <span class="hint" style="min-width:52px">${used}개 제품</span>
         <button class="btn sm danger w" type="button" data-act="vendor-del" data-id="${esc(v.id)}">삭제</button></div>`;
     });
     if (!vs.length) h += `<p class="muted">등록된 업체가 없어요.</p>`;
-    h += `</div><div class="addrow w"><input id="add-vendor" type="text" placeholder="업체 이름"><input id="add-vendor-t" type="time" step="600" aria-label="출고시간" title="출고시간 (선택)" style="max-width:120px;flex:0 0 120px"><input id="add-vendor-c" type="text" placeholder="연락처 (선택)"><button class="btn primary" type="button" data-act="vendor-add">추가</button></div></div>`;
+    h += `</div><div class="addrow w"><input id="add-vendor" type="text" placeholder="업체 이름"><select id="add-vendor-t" aria-label="출고시간" title="출고시간 (선택)" style="max-width:130px;flex:0 0 130px">${timeOpts("", "출고시간")}</select><input id="add-vendor-c" type="text" placeholder="연락처 (선택)"><button class="btn primary" type="button" data-act="vendor-add">추가</button></div></div>`;
 
     const listPanel = (title, hint, key, items) => `<div class="panel"><h3>${title}</h3><p class="hint">${hint}</p><div class="taglist">${items.map((t, i) => `<span class="chip">${esc(t)}<button type="button" class="w" data-act="cfg-del" data-list="${key}" data-i="${i}" aria-label="${esc(t)} 삭제">×</button></span>`).join("") || '<span class="muted">비어 있어요</span>'}</div>
       <div class="addrow w"><input id="add-${key}" type="text" placeholder="추가할 항목"><button class="btn" type="button" data-act="cfg-add" data-list="${key}">추가</button></div></div>`;
@@ -2394,7 +2397,7 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
             <option value=""${!(p.cutoff && p.cutoff.unit) ? " selected" : ""}>기본 (업체 · 우리 마감 시간)</option>
             <option value="hour"${p.cutoff && p.cutoff.unit === "hour" ? " selected" : ""}>시 · 그 시각까지 주문 당일 출고</option>
             <option value="day"${p.cutoff && p.cutoff.unit === "day" ? " selected" : ""}>일 · 당일 출고 안 됨</option></select></label>
-          <label class="field" id="ed-cuth-wrap"><span>마감 시각</span><input id="ed-cuth" type="time" step="600" value="${esc(p.cutoff && p.cutoff.unit === "hour" ? normTime(p.cutoff.value) : ourCutoff())}"></label>
+          <label class="field" id="ed-cuth-wrap"><span>마감 시각</span><select id="ed-cuth">${timeOpts(p.cutoff && p.cutoff.unit === "hour" ? normTime(p.cutoff.value) : ourCutoff())}</select></label>
           <label class="field" id="ed-cutd-wrap"><span>며칠 뒤 출고</span><input id="ed-cutd" type="text" inputmode="numeric" value="${esc(p.cutoff && p.cutoff.unit === "day" ? String(num(p.cutoff.value) ?? "") : "")}" placeholder="예: 2"></label>
         </div><p class="hint" id="ed-cuthint"></p></fieldset>
 
