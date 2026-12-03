@@ -337,16 +337,16 @@ function pivotSheet(data,rows){
   });
   const cmp=(a,b)=>a===blank?1:b===blank?-1:a.localeCompare(b,'ko');
   const sumv=m=>[...m.values()].reduce((a,v)=>a+v,0);
-  const GRAY='808080', LG='D9D9D9', WHITE='FFFFFF', LINE='BFBFBF';
-  const CENTER_FILLS=['C5D9F1','EBF1DE','FDE9D9','FFF2CC','E4DFEC','DAEEF3'];
+  // 합계 줄 색: 머리줄 · 총합계 하늘색, 입고예정일 노랑, 물류센터 살구색
+  const SKY='BDD7EE', YELLOW='FFFF00', PEACH='F8CBAD', LG='D9D9D9', LINE='9BC2E6';
   const thin={bottom:{style:'thin',color:{rgb:'E7E7E7'}}};
   const st={
-    head:{font:{bold:true,color:{rgb:WHITE}},fill:{fgColor:{rgb:GRAY}}},
-    date:{font:{bold:true},fill:{fgColor:{rgb:LG}}},
+    head:{font:{bold:true},fill:{fgColor:{rgb:SKY}}},
+    date:{font:{bold:true},fill:{fgColor:{rgb:YELLOW}}},
     sec:{font:{bold:true,sz:12},fill:{fgColor:{rgb:LG}}},
-    center:f=>({font:{bold:true},fill:{fgColor:{rgb:f}},alignment:{indent:1}}),
+    center:{font:{bold:true},fill:{fgColor:{rgb:PEACH}},alignment:{indent:1}},
     item:{alignment:{indent:2},border:thin},
-    tot:{font:{bold:true},border:{top:{style:'double',color:{rgb:LINE}},bottom:{style:'thin',color:{rgb:LINE}}}},
+    tot:{font:{bold:true},fill:{fgColor:{rgb:SKY}},border:{top:{style:'thin',color:{rgb:LINE}}}},
   };
   const aoa=[[],[]], styles=[null,null], formulas={};
   const push=(label,val,s)=>{aoa.push([label,val]);styles.push(s?[s,s]:null);return aoa.length};
@@ -361,7 +361,7 @@ function pivotSheet(data,rows){
     const where=new Map(); // 상품 → 센터별 상품 줄 번호들
     [...cm.keys()].sort(cmp).forEach((c,ci)=>{
       const nm=cm.get(c); const names=[...nm.keys()].sort(cmp);
-      const cr=push(c,sumv(nm),st.center(CENTER_FILLS[ci%CENTER_FILLS.length]));
+      const cr=push(c,sumv(nm),st.center);
       names.forEach(n=>{const r=push(n,nm.get(n),st.item); if(!where.has(n)) where.set(n,[]); where.get(n).push(r)});
       formulas[cr]=names.length?`SUM(${B(cr+1)}:${B(cr+names.length)})`:'0';
       const tr=push('총합계',sumv(nm),st.tot); formulas[tr]=B(cr);
