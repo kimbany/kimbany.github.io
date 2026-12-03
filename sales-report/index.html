@@ -506,10 +506,17 @@ function renderProducts() {
       </div>
       </div>`;
     if (items.length) {
-      html += '<table class="w-full text-sm"><tbody>';
-      items.forEach(it => {
-        html += `<tr class="border-b border-slate-50 ${it.active===false?'opacity-50':''}">
-          <td class="px-4 py-2 font-semibold">${esc(itemLabel(it))}</td>
+      // 종류(품종)별 그룹핑
+      const groups = {};
+      items.forEach(it => { const v=(it.variety||'').trim()||'__none__'; (groups[v]=groups[v]||[]).push(it); });
+      const vkeys = Object.keys(groups).sort((a,b)=>{ if(a==='__none__')return 1; if(b==='__none__')return -1; return a.localeCompare(b,'ko'); });
+      const hasVariety = vkeys.some(v=>v!=='__none__');
+      const rowHtml = it => {
+        let lbl;
+        if (hasVariety) { const base=[it.grade,it.spec].filter(Boolean).join(' ').trim(); lbl=(it.category?(base?base+' ':'')+'('+it.category+')':base)||'기본'; }
+        else lbl=itemLabel(it);
+        return `<tr class="border-b border-slate-50 ${it.active===false?'opacity-50':''}">
+          <td class="px-4 py-2 font-semibold">${esc(lbl)}</td>
           <td class="px-2 py-2 text-xs text-slate-400">${esc(it.sku||'-')}</td>
           <td class="px-2 py-2 text-right num">${it.price?won(it.price):'<span class="text-slate-300">-</span>'}</td>
           <td class="px-4 py-2 text-right whitespace-nowrap">
@@ -517,7 +524,17 @@ function renderProducts() {
             <button onclick="openMoveItem('${it.id}')" class="text-xs text-slate-500 font-semibold mr-1">이동/복사</button>
             <button onclick="delItem('${it.id}')" class="text-xs text-rose-400 font-semibold">삭제</button>
           </td></tr>`;
-      });
+      };
+      html += '<table class="w-full text-sm"><tbody>';
+      if (hasVariety) {
+        vkeys.forEach(vk => {
+          const label = vk==='__none__' ? '종류 미지정' : vk;
+          html += `<tr class="bg-slate-50/70 border-b border-slate-100"><td colspan="4" class="px-4 py-1.5 text-xs font-bold text-brand">${esc(label)} <span class="font-normal text-slate-400">· ${groups[vk].length}개</span></td></tr>`;
+          groups[vk].forEach(it => { html += rowHtml(it); });
+        });
+      } else {
+        items.forEach(it => { html += rowHtml(it); });
+      }
       html += '</tbody></table>';
     } else {
       html += `<div class="px-4 py-3 text-xs text-slate-400">규격이 없습니다. <button onclick="openItemForm('${p.id}')" class="text-brand font-semibold">+ 규격 추가</button></div>`;
@@ -614,7 +631,7 @@ function copyProduct(id) {
   if (!confirm(`상품 "${p.name}" 과(와) 규격 ${items.length}개를 복사할까요?`)) return;
   const np = DB.put('products', { name:(p.name||'')+' (복사)', active:p.active!==false, saleStartDate:p.saleStartDate||'', brandId:p.brandId||'' });
   items.forEach(it => DB.put('productItems', {
-    productId:np.id, brandId:it.brandId||'', variety:it.variety||'', grade:it.grade||'', category:it.category||'', spec:it.spec,
+    productId:np.id, brandId:it.brandId||'', variety:it.variety ? it.variety+' (복사본)' : '복사본', grade:it.grade||'', category:it.category||'', spec:it.spec,
     sku:it.sku||'', unitType:it.unitType||'g',
     unitValue:it.unitValue!=null?it.unitValue:null, price:it.price!=null?it.price:null,
     active:it.active!==false,
@@ -650,7 +667,7 @@ function doMoveItem(itemId, move) {
     toast('규격을 이동했습니다');
   } else {
     DB.put('productItems', {
-      productId:target, brandId, variety:it.variety||'', grade:it.grade||'', category:it.category||'', spec:it.spec,
+      productId:target, brandId, variety:it.variety ? it.variety+' (복사본)' : '복사본', grade:it.grade||'', category:it.category||'', spec:it.spec,
       sku:it.sku||'', unitType:it.unitType||'g',
       unitValue:it.unitValue!=null?it.unitValue:null, price:it.price!=null?it.price:null,
       active:it.active!==false,
