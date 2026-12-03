@@ -125,11 +125,16 @@ table.led { border-collapse: separate; border-spacing: 0; width: max-content; mi
 .rowitem .vcut select { width: 120px; }
 .rowitem .vcut .hint { margin: 0; }
 .led.lst td.ck { text-align: center; padding: 4px 8px; min-width: 64px; }
-.led.lst td.ck input { width: 17px; height: 17px; cursor: pointer; accent-color: var(--ink); vertical-align: middle; }
+.lsb { display: inline-flex; align-items: center; justify-content: center; min-width: 58px; height: 24px; padding: 0 6px; border-radius: 6px; font: inherit; font-size: 12px; font-weight: 700; border: 1px solid transparent; vertical-align: middle; }
+button.lsb { cursor: pointer; }
+.lsb.on { background: color-mix(in srgb, var(--down) 14%, var(--surface)); color: var(--down); border-color: color-mix(in srgb, var(--down) 45%, transparent); }
+.lsb.stop { background: color-mix(in srgb, #E07B00 15%, var(--surface)); color: #C56A00; border-color: color-mix(in srgb, #E07B00 50%, transparent); }
+.lsb.none { background: var(--surface); color: var(--muted); border: 1px dashed var(--line-strong); font-weight: 500; }
+summary .lsb, .summary .lsb { min-width: 0; height: 20px; font-size: 11px; margin: 0 2px; }
 .led.lst td.ck.off { background: var(--na); }
 .led.lst td.ck.dirty { background: var(--warn-bg); box-shadow: inset 0 0 0 2px var(--warn); }
 .led.lst td.ck.temp { background: color-mix(in srgb, var(--up) 12%, transparent); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--up) 55%, transparent); }
-.led.lst td.ck.temp input { accent-color: var(--up); }
+
 .led.lst th.chh { font-size: 12px; line-height: 1.3; }
 .led.lst th.chh .hint { font-size: 11px; font-weight: 500; }
 .led td.cell input.dirty { border-color: var(--warn); background: var(--warn-bg); }
@@ -426,7 +431,7 @@ body.ro .w { display: none !important; }
     <div class="viewhead">
       <div>
         <h1>판매 관리 · 채널 등록</h1>
-        <p class="sub">제품이 판매처의 어느 채널에 올라가 있는지 체크해요. 체크를 바꾸면 노란색, 임시저장하면 빨간색이고, 저장을 눌러야 반영돼요.</p>
+        <p class="sub">제품이 판매처의 채널마다 판매중 · 판매중지 · 미등록인지 기록해요. 바꾸면 노란 테두리, 임시저장하면 빨간 테두리이고, 저장을 눌러야 반영돼요.</p>
       </div>
       <div class="subtabs"><a href="#adjust">판매가 수정</a><a href="#listing" aria-current="page">채널 등록</a></div>
     </div>
@@ -434,6 +439,7 @@ body.ro .w { display: none !important; }
       <input id="l-q" type="search" placeholder="상품명 · 품종 · 등급 검색" aria-label="검색">
       <div class="seg" id="l-type" role="group" aria-label="구분"></div>
       <div class="seg" id="l-mode" role="group" aria-label="발송 방식"></div>
+      <div class="seg" id="l-state" role="group" aria-label="상태"></div>
     </div>
     <div class="toolbar">
       <span class="hint">판매처</span>
@@ -1198,38 +1204,45 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
     host.innerHTML = ppBar + `<p class="summary">제품 <b>${list.length}</b>개 · ${autoRegularOn() ? `판매가를 넣으면 정상가가 할인율 ${regDiscount()}% 기준으로 자동으로 채워져요(뒷자리 800 · 900). ` : ""}고친 칸은 노란색, <b>임시저장</b>한 칸은 빨간 글씨예요. <b>저장</b>을 눌러야 가격표에 반영되고 검정으로 돌아와요. 정상가 · 판매가를 모두 비우면 그 판매처에서는 판매 안 함이 돼요.</p>` + ledgerHTML(list, true);
   }
   // ---------- 판매 관리 · 채널 등록 ----------
-  // 제품 문서의 listings = { 판매처id: { 채널이름: true/false } }. 임시저장은 drafts/listing.
+  // 제품 문서의 listings = { 판매처id: { 채널이름: 값 } }. 값: true = 판매중, "stop" = 판매중지, false · 없음 = 미등록.
+  // 임시저장은 drafts/listing (cells: { "제품|판매처|채널": "on" | "stop" | "" }).
   ui.ldrafts = {};
+  const LST = { on: "판매중", stop: "판매중지", "": "미등록" };
+  const LST_NEXT = { "": "on", on: "stop", stop: "" };
+  const lNorm = v => v === true || v === "on" ? "on" : v === "stop" ? "stop" : "";
   const lKey = (pid, bid, ch) => pid + "|" + bid + "|" + ch;
   const lSplit = k => { const a = k.split("|"); return [a[0], a[1], a.slice(2).join("|")]; };
   const lTemp = () => (S.listTemp && S.listTemp.cells) || {};
-  const lStored = (p, bid, ch) => !!(((p.listings || {})[bid] || {})[ch]);
-  const lCur = (p, bid, ch) => { const k = lKey(p.id, bid, ch); return k in ui.ldrafts ? ui.ldrafts[k] : k in lTemp() ? !!lTemp()[k] : lStored(p, bid, ch); };
-  function lToggle(p, bid, ch, val) {
+  const lStored = (p, bid, ch) => lNorm(((p.listings || {})[bid] || {})[ch]);
+  const lCur = (p, bid, ch) => { const k = lKey(p.id, bid, ch); return k in ui.ldrafts ? ui.ldrafts[k] : k in lTemp() ? lNorm(lTemp()[k]) : lStored(p, bid, ch); };
+  function lSet(p, bid, ch, val) {
     const k = lKey(p.id, bid, ch), tc = lTemp();
-    const base = k in tc ? !!tc[k] : lStored(p, bid, ch);
+    const base = k in tc ? lNorm(tc[k]) : lStored(p, bid, ch);
     if (val === base) delete ui.ldrafts[k]; else ui.ldrafts[k] = val;
   }
   function renderListing() {
     renderFilters("l");
     const q = $("#l-q"); if (q && document.activeElement !== q) q.value = ui.pq;
+    const sf = $("#l-state"); if (sf) sf.innerHTML = segHTML([["all", "전체"], ["on", "판매중 있는 줄"], ["stop", "판매중지 있는 줄"], ["", "미등록 있는 줄"]], ui.lstate ?? "all", "lstate");
     const host = $("#l-table");
     updateListingBar();
     if (!S.connected) { host.innerHTML = loadingOr(""); return; }
     if (!S.products.length) { host.innerHTML = emptyHTML("아직 등록된 제품이 없어요", ""); return; }
     const bs = brands().filter(b => !ui.hidden.has(b.id)).map(b => [b, brandChannels(b)]).filter(([, cs]) => cs.length);
     if (!bs.length) { host.innerHTML = emptyHTML("보여 줄 채널이 없어요", `<p>기타 설정에서 판매처마다 채널(스마트스토어 · 쿠팡 등)을 추가하거나, 위 판매처 버튼을 켜 주세요.</p>`); return; }
-    const list = filtered();
+    const st = ui.lstate ?? "all";
+    const list = filtered().filter(p => st === "all" || bs.some(([b, cs]) => cs.some(c => lCur(p, b.id, c.name) === st)));
     if (!list.length) { host.innerHTML = emptyHTML("조건에 맞는 제품이 없어요", ""); return; }
     const w = S.canWrite;
-    let h = `<p class="summary">제품 <b>${list.length}</b>개 · ${w ? "칸을 눌러 체크하면 그 채널에 올라가 있다는 뜻이에요. 바꾼 칸은 노란색, <b>임시저장</b>한 칸은 빨간색이고 <b>저장</b>을 눌러야 반영돼요. 회색 칸은 가격표에서 그 판매처 판매 안 함인 제품이에요." : "체크(✓)된 칸이 그 채널에 올라가 있는 제품이에요."}</p>`;
+    const badge = s => `<span class="lsb ${s || "none"}">${s ? LST[s] : "–"}</span>`;
+    let h = `<p class="summary">제품 <b>${list.length}</b>개 · ${badge("on")} 판매중 ${badge("stop")} 판매중지 ${badge("")} 미등록 · ${w ? "칸을 누를 때마다 미등록 → 판매중 → 판매중지 → 미등록으로 바뀌어요. 바꾼 칸은 노란 테두리, <b>임시저장</b>한 칸은 빨간 테두리이고 <b>저장</b>을 눌러야 반영돼요. 바탕이 회색인 칸은 가격표에서 그 판매처 판매 안 함인 제품이에요." : ""}</p>`;
     h += `<div class="tablewrap"><table class="led lst"><thead><tr>
       ${w ? selTh("ls", list.map(p => p.id), 2) : ""}<th rowspan="2">상품명</th><th rowspan="2">품종</th><th rowspan="2">구분</th><th rowspan="2">등급</th><th rowspan="2">중량</th><th rowspan="2">수량</th><th rowspan="2">출고 마감</th>`;
     bs.forEach(([b, cs]) => { h += `<th class="brand bstart" colspan="${cs.length}">${esc(b.name)}</th>`; });
     h += `</tr><tr>`;
     bs.forEach(([b, cs]) => cs.forEach((c, j) => {
-      const n = list.filter(p => lCur(p, b.id, c.name)).length;
-      h += `<th class="chh${j === 0 ? " bstart" : ""}">${esc(c.name)}<br><span class="hint">${n} / ${list.length}</span></th>`;
+      const on = list.filter(p => lCur(p, b.id, c.name) === "on").length, stop = list.filter(p => lCur(p, b.id, c.name) === "stop").length;
+      h += `<th class="chh${j === 0 ? " bstart" : ""}">${esc(c.name)}<br><span class="hint">${[on ? `판매 ${on}` : "", stop ? `중지 ${stop}` : ""].filter(Boolean).join(" · ") || "–"}</span></th>`;
     }));
     h += `</tr></thead><tbody>`;
     groupOf(list).forEach(g => g.items.forEach((p, i) => {
@@ -1239,29 +1252,34 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
       bs.forEach(([b, cs]) => {
         const sold = isSold((p.prices || {})[b.id]);
         cs.forEach((c, j) => {
-          const k = lKey(p.id, b.id, c.name), on = lCur(p, b.id, c.name);
+          const k = lKey(p.id, b.id, c.name), s = lCur(p, b.id, c.name);
           const cls = k in ui.ldrafts ? " dirty" : k in lTemp() ? " temp" : "";
+          const title = `${p.name} · ${b.name} ${c.name}: ${LST[s]}${cls ? ` (저장된 값: ${LST[lStored(p, b.id, c.name)]})` : ""}`;
           h += `<td class="ck${j === 0 ? " bstart" : ""}${sold ? "" : " off"}${cls}">${w
-            ? `<input type="checkbox" data-lst="${esc(k)}" ${on ? "checked" : ""} aria-label="${esc(p.name + " " + b.name + " " + c.name)}"${cls ? ` title="저장된 값: ${lStored(p, b.id, c.name) ? "등록" : "미등록"}"` : ""}>`
-            : (on ? "✓" : "")}</td>`;
+            ? `<button type="button" class="lsb ${s || "none"}" data-act="lst-cycle" data-k="${esc(k)}" title="${esc(title)} · 눌러서 바꾸기" aria-label="${esc(title)}">${s ? LST[s] : "–"}</button>`
+            : badge(s)}</td>`;
         });
       });
       h += `</tr>`;
     }));
     h += `</tbody></table></div>`;
     const chOpts = []; bs.forEach(([b, cs]) => { chOpts.push([b.id + "|*", b.name + " · 모든 채널"]); cs.forEach(c => chOpts.push([b.id + "|" + c.name, b.name + " · " + c.name])); });
-    host.innerHTML = bulkBar("ls", ` · ${bkSel("ls", "ch", chOpts, "채널")} ${bkSel("ls", "on", [["1", "등록으로"], ["0", "미등록으로"]], "등록")}
+    host.innerHTML = bulkBar("ls", ` · ${bkSel("ls", "ch", chOpts, "채널")} ${bkSel("ls", "st", [["on", "판매중으로"], ["stop", "판매중지로"], ["", "미등록으로"]], "상태")}
       <button class="btn sm primary" type="button" data-act="ls-apply">선택한 줄에 넣기</button>`, "개", true) + h;
+  }
+  function cycleListing(k) {
+    const [pid, bid, ch] = lSplit(k); const p = S.products.find(x => x.id === pid); if (!p) return;
+    lSet(p, bid, ch, LST_NEXT[lCur(p, bid, ch)]); renderView();
   }
   function applyListingBulk() {
     const bs = brands();
     const [bid, ...rest] = String(bk("ls", "ch", (bs[0] ? bs[0].id : "") + "|*")).split("|"); const ch = rest.join("|");
     const b = bs.find(x => x.id === bid); if (!b) return;
-    const val = String(bk("ls", "on", "1")) === "1";
+    const val = lNorm(String(bk("ls", "st", "on")));
     const chans = ch === "*" ? brandChannels(b).map(c => c.name) : [ch];
     let n = 0;
-    selSet("ls").forEach(pid => { const p = S.products.find(x => x.id === pid); if (!p) return; chans.forEach(c => { lToggle(p, bid, c, val); n++; }); });
-    renderView(); toast(`${n}칸을 ${val ? "등록" : "미등록"}으로 바꿨어요 · 저장을 눌러야 반영돼요`);
+    selSet("ls").forEach(pid => { const p = S.products.find(x => x.id === pid); if (!p) return; chans.forEach(c => { lSet(p, bid, c, val); n++; }); });
+    renderView(); toast(`${n}칸을 ${LST[val]}으로 바꿨어요 · 저장을 눌러야 반영돼요`);
   }
   function updateListingBar() {
     const n = Object.keys(ui.ldrafts).length, t = Object.keys(lTemp()).length;
@@ -1273,18 +1291,19 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
   // 저장된 값과 다른 칸만 모아요 (임시저장 + 지금 바꾼 칸)
   function lPending() {
     const all = { ...lTemp(), ...ui.ldrafts }, out = {};
-    Object.entries(all).forEach(([k, v]) => { const [pid, bid, ch] = lSplit(k); const p = S.products.find(x => x.id === pid); if (p && !!v !== lStored(p, bid, ch)) out[k] = !!v; });
+    Object.entries(all).forEach(([k, v]) => { const [pid, bid, ch] = lSplit(k); const p = S.products.find(x => x.id === pid); if (p && lNorm(v) !== lStored(p, bid, ch)) out[k] = lNorm(v); });
     return out;
   }
   async function tempSaveListing(btn) {
     const cells = lPending(); btn.disabled = true;
     const ok = await guard(() => db.doc("drafts/listing").set({ cells, updatedAt: new Date().toISOString() }));
     btn.disabled = false;
-    if (ok) { S.listTemp = { cells }; ui.ldrafts = {}; toast(Object.keys(cells).length ? `임시저장했어요 · ${Object.keys(cells).length}칸 (빨간색) · 저장을 눌러야 반영돼요` : "임시저장할 칸이 없어요"); renderView(); }
+    if (ok) { S.listTemp = { cells }; ui.ldrafts = {}; toast(Object.keys(cells).length ? `임시저장했어요 · ${Object.keys(cells).length}칸 (빨간 테두리) · 저장을 눌러야 반영돼요` : "임시저장할 칸이 없어요"); renderView(); }
   }
   async function saveListing(btn) {
     const cells = lPending(), byP = {};
-    Object.entries(cells).forEach(([k, v]) => { const [pid, bid, ch] = lSplit(k); ((byP[pid] = byP[pid] || {})[bid] = byP[pid][bid] || {})[ch] = v; });
+    // 저장 값: 판매중 = true (예전 체크와 같음), 판매중지 = "stop", 미등록 = false
+    Object.entries(cells).forEach(([k, v]) => { const [pid, bid, ch] = lSplit(k); ((byP[pid] = byP[pid] || {})[bid] = byP[pid][bid] || {})[ch] = v === "on" ? true : v === "stop" ? "stop" : false; });
     btn.disabled = true;
     const now = new Date().toISOString();
     const ok = await guard(async () => {
@@ -2652,9 +2671,10 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
 
   // ---------- events ----------
   document.addEventListener("click", async e => {
-    const seg = e.target.closest("[data-ptype],[data-pmode],[data-plmode],[data-hkind],[data-brand],[data-dbrand],[data-hview],[data-htype],[data-mgb],[data-mgtype],[data-mtab],[data-stype],[data-dview],[data-dfield],[data-snow],[data-evtype],[data-evsunit],[data-evsstatus]");
+    const seg = e.target.closest("[data-ptype],[data-pmode],[data-plmode],[data-hkind],[data-brand],[data-dbrand],[data-hview],[data-htype],[data-mgb],[data-mgtype],[data-mtab],[data-stype],[data-dview],[data-dfield],[data-snow],[data-evtype],[data-evsunit],[data-evsstatus],[data-lstate]");
     if (seg) {
-      if (seg.dataset.ptype) ui.ptype = seg.dataset.ptype;
+      if (seg.dataset.lstate !== undefined) ui.lstate = seg.dataset.lstate;
+      else if (seg.dataset.ptype) ui.ptype = seg.dataset.ptype;
       else if (seg.dataset.pmode) ui.pmode = seg.dataset.pmode;
       else if (seg.dataset.plmode) ui.plmode = seg.dataset.plmode;
       else if (seg.dataset.hkind) ui.hkind = seg.dataset.hkind;
@@ -2762,6 +2782,7 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
       case "listing-revert": ui.ldrafts = {}; renderView(); toast("임시저장 뒤에 바꾼 칸을 되돌렸어요"); break;
       case "listing-temp-clear": if (!armed(b, "한 번 더 누르면 임시저장 지움")) break; if (await guard(() => db.doc("drafts/listing").set({ cells: {}, updatedAt: new Date().toISOString() }), "임시저장을 지웠어요")) { S.listTemp = { cells: {} }; renderView(); } break;
       case "ls-apply": applyListingBulk(); break;
+      case "lst-cycle": cycleListing(b.dataset.k); break;
       case "regen-regular": regenRegular(); break;
       case "adjust-temp-clear": if (!armed(b, "한 번 더 누르면 임시저장 지움")) break; if (await guard(() => db.doc("drafts/adjust").set({ cells: {}, memo: "", updatedAt: new Date().toISOString() }), "임시저장을 지웠어요")) { S.adjTemp = { cells: {} }; renderView(); } break;
       case "chan-add": {
@@ -2833,7 +2854,6 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
 
   document.addEventListener("change", async e => {
     const t = e.target;
-    if (t.dataset.lst) { const [pid, bid, ch] = lSplit(t.dataset.lst); const p = S.products.find(x => x.id === pid); if (p) { lToggle(p, bid, ch, t.checked); renderView(); } return; }
     if (t.id === "p-chan" || t.id === "a-chan") { ui.chan = t.checked; lsSet("pb.chan", ui.chan); renderView(); return; }
     if (t.dataset.pid && t.dataset.f === "shipping") { renderView(); return; }
     if (t.dataset.pid && t.dataset.f) { if (ui.drafts[dKey(t.dataset.pid, t.dataset.bid, t.dataset.f)] != null && t.dataset.f !== "shipping") { const n = num(t.value); if (n != null) { t.value = won(n); onAdjustInput(t); } } return; }
