@@ -582,7 +582,7 @@ function openItemForm(productId, itemId) {
     <p class="text-xs text-slate-400">상품 <b class="text-slate-600">${esc(p?.name||'')}</b> 의 규격</p>
     ${F.text('it-variety','종류(품종) (선택)', it.variety||'', '예: 홍로 / 감홍 / 신고 / 샤인머스캣')}
     ${F.text('it-grade','등급 (선택)', it.grade||'', '예: 대과 / 중과 / 소과 / 점보')}
-    ${F.text('it-category','분류 (선택)', it.category||'', '예: 선물용 / 가정용')}
+    ${F.sel('it-category','분류 (선택)', (() => { const base=[{v:'',t:'선택없음'},{v:'선물용',t:'선물용'},{v:'가정용',t:'가정용'}]; const cur=(it.category||'').trim(); if (cur && !base.some(o=>o.v===cur)) base.push({v:cur,t:cur}); return base; })(), it.category||'')}
     ${F.text('it-spec','규격(용량)', it.spec||'', '예: 3kg / 5.5kg / 12개입')}
     ${F.text('it-sku','판매자코드 (선택)', it.sku||'', '예: MF-APPLE-3KG')}
     <div class="grid grid-cols-2 gap-3">
