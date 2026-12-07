@@ -65,15 +65,45 @@ tr.none td{background:var(--warn-soft)}
 .steps{margin:0;padding-left:20px;color:var(--muted);font-size:.88rem}
 .steps li{margin:2px 0}
 .price{font-size:.78rem;color:var(--amber);white-space:nowrap}
+.sync{font-size:.8rem;color:var(--muted);display:inline-flex;gap:6px;align-items:center}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.dot.on{background:var(--ok)} .dot.off{background:var(--warn)}
+.lock{position:fixed;inset:0;background:var(--bg);display:flex;align-items:center;justify-content:center;z-index:30;padding:24px 16px}
+.lockbox{display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center;width:100%;max-width:300px}
+.lockbox h1{font-size:1.4rem;margin:0}
+.pins{display:flex;gap:14px;margin:6px 0}
+.pins span{width:16px;height:16px;border-radius:50%;border:2px solid var(--muted)}
+.pins span.on{background:var(--accent);border-color:var(--accent)}
+.err{color:var(--warn);min-height:1.4em;margin:0;font-size:.9rem}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;width:100%}
+.pad button{font-size:1.3rem;padding:14px 0;border-radius:12px}
+.pad button.blank{visibility:hidden}
+.wrap.locked{visibility:hidden}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:20px;background:var(--fg);color:var(--bg);padding:9px 16px;border-radius:8px;font-size:.9rem;z-index:40}
 </style>
 </head>
 <body>
-<div class="wrap">
+<div id="lock" class="lock">
+  <div class="lockbox">
+    <h1>출하일지 자동 누적</h1>
+    <p class="hint">핀번호 4자리를 넣어 주세요.<br>(발주서 업체 분배와 같은 핀번호)</p>
+    <div class="pins" id="pins"><span></span><span></span><span></span><span></span></div>
+    <p class="err" id="pinErr"></p>
+    <div class="pad" id="pad"></div>
+  </div>
+</div>
+<div id="toast" hidden></div>
+<div class="wrap locked">
   <header>
     <a href="../index.html">← 바로가기</a>
     <h1>출하일지 자동 누적</h1>
     <p>쿠팡 발주 SKU 리스트(B)를 올리면 <b>입고예정일</b> 날짜 시트에 <b>입고수량</b>과 <b>공급가(단가)</b>를 채워서, 일별수익 · 종합누계까지 반영된 출하일지(A)를 받을 수 있어요.</p>
+    <div class="row" style="margin-top:8px">
+      <span class="sync"><span class="dot" id="syncDot"></span><span id="syncText">공유 저장소에 연결하는 중…</span></span>
+      <button class="sm" id="lockBtn">🔒 잠그기</button>
+    </div>
   </header>
+  <div id="migrate"></div>
 
   <section class="card">
     <h2><span class="tag">A</span> 월별 출하일지</h2>
@@ -118,7 +148,7 @@ tr.none td{background:var(--warn-soft)}
       <span style="flex:1"></span>
       <button class="danger" id="btnClearB">B 데이터 전체 지우기</button>
     </div>
-    <p class="hint">A 파일 · B 데이터 · 상품 연결은 이 브라우저에만 저장돼요. 다른 PC에서 쓰려면 백업 파일로 옮기세요.</p>
+    <p class="hint">A 파일 · B 데이터 · 상품 연결은 공유 저장소에 저장돼서, 어느 컴퓨터에서 열어도 같은 내용이 보여요. 한 사람이 올리면 다른 사람 화면에도 바로 반영돼요.</p>
   </section>
 </div>
 
@@ -126,24 +156,42 @@ tr.none td{background:var(--warn-soft)}
 <input type="file" id="fileB" accept=".csv,.xlsx,.xls" multiple hidden>
 <input type="file" id="fileRestore" accept=".json" hidden>
 
-<script>
-/* ═════════ 저장 (IndexedDB) ═════════ */
-const DB = 'shipment-accumulate', ST = 'kv';
-function idb(){ return new Promise((res, rej) => { const r = indexedDB.open(DB, 1);
-  r.onupgradeneeded = () => r.result.createObjectStore(ST); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
-async function dbGet(k){ const d = await idb(); return new Promise((res, rej) => { const r = d.transaction(ST).objectStore(ST).get(k); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
-async function dbSet(k, v){ const d = await idb(); return new Promise((res, rej) => { const t = d.transaction(ST, 'readwrite'); t.objectStore(ST).put(v, k); t.oncomplete = res; t.onerror = () => rej(t.error); }); }
+<script type="module">
+import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js';
+import {getDatabase,ref,set,get,update,remove,onValue} from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js';
+import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut} from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js';
+/* 발주서 업체 분배(po-split)와 같은 Firebase · 같은 핀번호. 데이터는 shipment/ 아래에 따로 둠 */
+const fbApp = initializeApp({
+  apiKey:"AIzaSyATxzohCE0igPXBBI0zYwa0TnpmPuvQbrQ",
+  authDomain:"dajoeun-po-split.firebaseapp.com",
+  databaseURL:"https://dajoeun-po-split-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId:"dajoeun-po-split",
+  storageBucket:"dajoeun-po-split.firebasestorage.app",
+  messagingSenderId:"570629886618",
+  appId:"1:570629886618:web:15227c384a11334d4ac523"
+});
+const auth = getAuth(fbApp), db = getDatabase(fbApp);
+const R = path => ref(db, 'shipment' + (path ? '/' + path : ''));
+const sk = k => String(k).replace(/[.#$\[\]\/]/g, '_');   // Firebase 키에 못 쓰는 글자
+
+/* 예전(이 브라우저에만 저장하던) 데이터 — 공유 저장소로 옮길 때만 씀 */
+function idb(){ return new Promise((res, rej) => { const r = indexedDB.open('shipment-accumulate', 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+async function localGet(k){ try { const d = await idb(); return await new Promise(res => { const r = d.transaction('kv').objectStore('kv').get(k); r.onsuccess = () => res(r.result); r.onerror = () => res(null); }); } catch { return null; } }
 
 let A = null;        // { name, buf, at }  — 원본 A 파일
 let AM = null;       // A 분석 결과 (메모리)
-let BR = {};         // { '발주번호|SKU ID': {po, sku, name, barcode, date, qty, price, status, center} }
-let MAP = {};        // { barcode: { row, by:'user'|'ok' } }
+let BR = {};         // { key: {po, sku, name, barcode, date, qty, price, status, center} }
+let MAP = {};        // { barcode: { row } }
+let ready = { a: false, b: false, map: false };
 
 /* ═════════ 도우미 ═════════ */
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const won = n => Math.round(n).toLocaleString('ko-KR');
 const pad = n => String(n).padStart(2, '0');
+function toast(t){ const x = $('toast'); x.textContent = t; x.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => x.hidden = true, 3000); }
+function fbErr(e){ const c = e?.code || e?.message || ''; return /permission|PERMISSION/i.test(c) ? '공유 저장소에 쓸 권한이 없어요 (Firebase 규칙에 shipment 경로 허용 필요)' : (e?.message || String(e)); }
 function msg(el, html, kind = 'ok'){ $(el).innerHTML = html ? `<div class="msg ${kind}">${html}</div>` : ''; }
 const colNum = s => s.split('').reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0);
 const colStr = n => { let s = ''; while (n > 0){ const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
@@ -514,23 +562,25 @@ async function loadA(file){
   try {
     const buf = await file.arrayBuffer();
     const am = await analyzeA(buf, file.name);
-    A = { name: file.name, buf, at: Date.now() }; AM = am;
-    await dbSet('A', A);
+    const at = Date.now();
+    await update(R(), { aFile: b64(buf), aMeta: { name: file.name, at, size: buf.byteLength } });
+    A = { name: file.name, buf, at }; AM = am;
     msg('msgA', `✅ 불러왔어요. ${am.month ? am.month + '월 · ' : ''}상품 ${am.products.length}개`);
     render();
-  } catch (e){ console.error(e); msg('msgA', `읽지 못했어요: ${esc(e.message)}`, 'err'); }
+  } catch (e){ console.error(e); msg('msgA', `올리지 못했어요: ${esc(fbErr(e))}`, 'err'); }
 }
 async function loadB(files){
   const out = []; let ok = false;
   for (const f of files){
     try {
-      const rows = await readB(f); let add = 0, upd = 0;
-      for (const r of rows){ if (BR[r.key]) upd++; else add++; BR[r.key] = r; }
+      const rows = await readB(f); let add = 0, upd = 0; const patch = {};
+      for (const r of rows){ if (BR[r.key]) upd++; else add++; BR[r.key] = r; patch[sk(r.key)] = r; }
+      await update(R('b'), patch);
       const ds = [...new Set(rows.map(r => r.date))].sort();
       out.push(`✅ ${esc(f.name)}: ${rows.length}줄 (새로 ${add} · 갱신 ${upd}) · 입고예정일 ${ds.join(', ')}`); ok = true;
-    } catch (e){ out.push(`⚠ ${esc(f.name)}: ${esc(e.message)}`); }
+    } catch (e){ out.push(`⚠ ${esc(f.name)}: ${esc(fbErr(e))}`); }
   }
-  await dbSet('B', BR); render();
+  render();
   msg('msgB', out.join('<br>') + (ok && !A ? '<br>이제 A 출하일지를 올려 주세요.' : ''), ok ? 'ok' : 'err');
 }
 function bindDrop(zone, input, fn){
@@ -545,18 +595,25 @@ bindDrop($('dropB'), $('fileB'), loadB);
 
 $('mapTbl').addEventListener('change', async e => {
   const s = e.target.closest('select'); if (!s) return;
-  if (s.value === '') delete MAP[s.dataset.bc]; else MAP[s.dataset.bc] = { row: +s.value };
-  await dbSet('MAP', MAP); render();
+  const bc = s.dataset.bc;
+  try {
+    if (s.value === ''){ delete MAP[bc]; await remove(R('map/' + sk(bc))); }
+    else { MAP[bc] = { row: +s.value }; await set(R('map/' + sk(bc)), { bc, row: +s.value }); }
+  } catch (err){ toast(fbErr(err)); }
+  render();
 });
 $('mapTbl').addEventListener('click', async e => {
   const b = e.target.closest('[data-confirm]'); if (!b) return;
-  MAP[b.dataset.confirm] = { row: +b.dataset.row }; await dbSet('MAP', MAP); render();
+  const bc = b.dataset.confirm; MAP[bc] = { row: +b.dataset.row };
+  try { await set(R('map/' + sk(bc)), { bc, row: +b.dataset.row }); } catch (err){ toast(fbErr(err)); }
+  render();
 });
 $('dayTbl').addEventListener('click', async e => {
   const d = e.target.closest('[data-deldate]')?.dataset.deldate; if (!d) return;
   if (!confirm(`입고예정일 ${d}의 B 데이터를 지울까요?`)) return;
-  for (const k of Object.keys(BR)) if (BR[k].date === d) delete BR[k];
-  await dbSet('B', BR); render();
+  const patch = {}; for (const k of Object.keys(BR)) if (BR[k].date === d){ delete BR[k]; patch[sk(k)] = null; }
+  try { await update(R('b'), patch); } catch (err){ toast(fbErr(err)); }
+  render();
 });
 $('btnOut').onclick = async () => {
   const btn = $('btnOut'); btn.disabled = true; msg('msgOut', '만드는 중…');
@@ -570,7 +627,7 @@ $('btnOut').onclick = async () => {
   } catch (e){ console.error(e); msg('msgOut', `만들지 못했어요: ${esc(e.message)}`, 'err'); }
   btn.disabled = false;
 };
-$('btnClearB').onclick = async () => { if (!confirm('올린 B 데이터를 모두 지울까요? (A 파일과 상품 연결은 남아요)')) return; BR = {}; await dbSet('B', BR); render(); };
+$('btnClearB').onclick = async () => { if (!confirm('올린 B 데이터를 모두 지울까요? (A 파일과 상품 연결은 남아요)')) return; BR = {}; try { await remove(R('b')); } catch (err){ toast(fbErr(err)); } render(); };
 
 function b64(buf){ let s = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); }
 function unb64(s){ const b = atob(s); const u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u.buffer; }
@@ -585,18 +642,87 @@ $('fileRestore').onchange = async () => {
   try {
     const d = JSON.parse(await f.text()); if (!d.B || !d.MAP) throw new Error('형식이 달라요');
     if (!confirm('지금 데이터를 백업 내용으로 바꿀까요?')) return;
-    BR = d.B; MAP = d.MAP; await dbSet('B', BR); await dbSet('MAP', MAP);
-    if (d.A){ A = { name: d.A.name, at: d.A.at, buf: unb64(d.A.buf) }; AM = await analyzeA(A.buf, A.name); await dbSet('A', A); }
-    render(); alert('복원했어요.');
+    await pushAll(d.A ? { name: d.A.name, at: Date.now(), buf: unb64(d.A.buf) } : null, d.B, d.MAP);
+    alert('복원했어요.');
   } catch (e){ alert('복원 실패: ' + e.message); }
 };
 
-(async () => {
-  BR = (await dbGet('B')) || {}; MAP = (await dbGet('MAP')) || {};
-  A = (await dbGet('A')) || null;
-  if (A){ try { AM = await analyzeA(A.buf, A.name); } catch (e){ msg('msgA', `저장된 A 파일을 읽지 못했어요: ${esc(e.message)}`, 'err'); A = null; } }
-  render();
-})();
+/* ═════════ 공유 저장소 ═════════ */
+async function pushAll(a, b, map){
+  const body = {
+    b: Object.fromEntries(Object.values(b || {}).map(r => [sk(r.key), r])),
+    map: Object.fromEntries(Object.entries(map || {}).map(([bc, v]) => [sk(bc), { bc, row: v.row }])),
+  };
+  if (a){ body.aFile = b64(a.buf); body.aMeta = { name: a.name, at: a.at, size: a.buf.byteLength }; }
+  await update(R(), body);
+}
+function setSync(state, text){ $('syncDot').className = 'dot ' + state; $('syncText').textContent = text; }
+let unsubs = [], aLoading = null;
+function startData(){
+  setSync('', '공유 저장소에 연결하는 중…');
+  const fail = e => { setSync('off', fbErr(e)); };
+  unsubs.push(onValue(R('aMeta'), async snap => {
+    const m = snap.val(); ready.a = true;
+    if (!m){ A = null; AM = null; render(); checkMigrate(); return; }
+    if (A && A.at === m.at) return;
+    const token = aLoading = m.at; msg('msgA', '공유 저장소에서 출하일지를 불러오는 중…');
+    try {
+      const f = await get(R('aFile')); if (token !== aLoading) return;
+      const buf = unb64(f.val()); const am = await analyzeA(buf, m.name);
+      A = { name: m.name, at: m.at, buf }; AM = am; msg('msgA', ''); render();
+    } catch (e){ console.error(e); msg('msgA', `출하일지를 불러오지 못했어요: ${esc(fbErr(e))}`, 'err'); }
+  }, fail));
+  unsubs.push(onValue(R('b'), snap => {
+    const v = snap.val() || {}; BR = {}; for (const r of Object.values(v)) BR[r.key] = r;
+    ready.b = true; setSync('on', '공유 저장소 연결됨 · 어느 컴퓨터에서나 같은 데이터'); render(); checkMigrate();
+  }, fail));
+  unsubs.push(onValue(R('map'), snap => {
+    const v = snap.val() || {}; MAP = {}; for (const x of Object.values(v)) MAP[x.bc] = { row: x.row };
+    ready.map = true; render();
+  }, fail));
+}
+function stopData(){ unsubs.forEach(u => u()); unsubs = []; A = null; AM = null; BR = {}; MAP = {}; ready = { a: false, b: false, map: false }; render(); }
+
+/* 예전에 이 브라우저에만 저장한 데이터가 있고 공유 저장소가 비어 있으면 옮기기 제안 */
+async function checkMigrate(){
+  if (!ready.a || !ready.b) return;
+  const la = await localGet('A'), lb = (await localGet('B')) || {}, lm = (await localGet('MAP')) || {};
+  const needA = !A && la, needB = !Object.keys(BR).length && Object.keys(lb).length;
+  if (!needA && !needB){ $('migrate').innerHTML = ''; return; }
+  $('migrate').innerHTML = `<div class="msg ok">이 컴퓨터에 예전에 저장해 둔 데이터가 있어요${la ? ` (${esc(la.name)})` : ''}. 공유 저장소로 올리면 다른 컴퓨터에서도 보여요.
+    <button class="sm primary" id="btnMigrate" style="margin-left:6px">공유 저장소로 올리기</button></div>`;
+  $('btnMigrate').onclick = async () => {
+    try { await pushAll(needA ? { ...la, at: Date.now() } : null, needB ? lb : {}, lm); $('migrate').innerHTML = ''; toast('올렸어요.'); }
+    catch (e){ toast(fbErr(e)); }
+  };
+}
+
+/* ═════════ 잠금 (핀번호) ═════════ */
+const PIN_EMAIL = 'pin@dajoeun-po-split.app', PIN_SUFFIX = 'dajo';
+let pin = '', busy = false;
+const drawPins = () => [...$('pins').children].forEach((x, i) => x.classList.toggle('on', i < pin.length));
+async function tryPin(){
+  busy = true; $('pinErr').textContent = '확인 중…';
+  try { await signInWithEmailAndPassword(auth, PIN_EMAIL, pin + PIN_SUFFIX); $('pinErr').textContent = ''; }
+  catch (e){ const c = e?.code || '';
+    $('pinErr').textContent = c.includes('too-many-requests') ? '너무 많이 틀렸어요. 잠시 뒤 다시 해 주세요.'
+      : c.includes('network') ? '인터넷 연결을 확인해 주세요.' : '핀번호가 맞지 않아요.'; }
+  pin = ''; drawPins(); busy = false;
+}
+function press(k){ if (busy) return;
+  if (k === 'del') pin = pin.slice(0, -1); else if (/^[0-9]$/.test(k) && pin.length < 4) pin += k;
+  drawPins(); if (pin.length === 4) tryPin(); }
+['1','2','3','4','5','6','7','8','9','','0','del'].forEach(k => { const b = document.createElement('button');
+  if (!k){ b.className = 'blank'; b.tabIndex = -1; } b.textContent = k === 'del' ? '⌫' : k; b.onclick = () => press(k); $('pad').append(b); });
+document.addEventListener('keydown', e => { if ($('lock').hidden) return;
+  if (/^[0-9]$/.test(e.key)) press(e.key); else if (e.key === 'Backspace') press('del'); });
+$('lockBtn').onclick = () => signOut(auth);
+onAuthStateChanged(auth, user => {
+  const wrap = document.querySelector('.wrap');
+  if (user){ $('lock').hidden = true; wrap.classList.remove('locked'); startData(); }
+  else { stopData(); $('lock').hidden = false; wrap.classList.add('locked'); }
+});
+render();
 </script>
 </body>
 </html>
