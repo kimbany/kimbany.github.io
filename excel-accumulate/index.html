@@ -6,6 +6,7 @@
 <meta name="robots" content="noindex,nofollow">
 <title>출하일지 자동 누적</title>
 <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <style>
 :root{
   --bg:#f5f6f8; --panel:#fff; --fg:#16181d; --muted:#6b717b; --line:#e2e5ea;
@@ -116,7 +117,6 @@ input.bc{width:100%;min-width:200px}
   <nav class="tabs" id="tabs">
     <button data-tab="daily" class="on">📅 발주 · 일별수익</button>
     <button data-tab="products">📦 상품 관리 <span class="cnt" id="tabProdCnt"></span></button>
-    <button data-tab="vendors">🏷️ 업체 관리 <span class="cnt" id="tabVenCnt"></span></button>
   </nav>
 
   <!-- ───── 발주 · 일별수익 ───── -->
@@ -137,9 +137,10 @@ input.bc{width:100%;min-width:200px}
     <h2>📅 일별 수익 <select id="monthSel"></select></h2>
     <p class="hint">광고비는 <b>부가세 별도 금액</b>을 넣으면 ×1.1 해서 계산해요. 날짜를 누르면 그날 상품별 내역이 보여요.</p>
     <div class="tbl"><table id="dailyTbl"></table></div>
+    <div id="msgOut"></div>
     <div class="row">
       <button class="primary big" id="btnOut">⬇ 출하일지 엑셀 받기</button>
-      <span class="hint">일별수익 · 종합누계 · 날짜별 시트 (수식 포함, 광고비 · 수량을 엑셀에서 고쳐도 다시 계산돼요)</span>
+      <span class="hint">등록한 출하일지 양식에 수량 · 단가를 채운 파일이에요. 나머지는 모두 양식의 수식 그대로라 엑셀에서 고쳐도 다시 계산돼요.</span>
     </div>
   </section>
 
@@ -151,8 +152,16 @@ input.bc{width:100%;min-width:200px}
 
   <!-- ───── 상품 관리 ───── -->
   <section class="card" data-tab="products" hidden>
+    <h2>📄 출하일지 양식</h2>
+    <p class="hint">지금 쓰는 <b>출하일지 엑셀</b>을 양식으로 등록하면, 내보낼 때 이 파일의 시트 · 줄 · 숨긴 열 · 수식을 그대로 두고 <b>날짜 시트의 수량 · 단가만</b> 채워요. 수량이 없는 상품 줄은 숨겨요. 상품 줄 순서를 바꾸거나 상품을 엑셀에서 추가했을 때 다시 올리면 돼요. (바코드 연결은 그대로 남아요)</p>
+    <div id="tplInfo"></div>
+    <div class="drop" id="dropTpl"><b>출하일지 엑셀</b>을 끌어다 놓거나 눌러서 고르세요 <small>(.xlsx)</small></div>
+    <div id="msgTpl"></div>
+  </section>
+
+  <section class="card" data-tab="products" hidden>
     <h2>＋ 상품 등록</h2>
-    <p class="hint">쿠팡 발주서의 <b>SKU Barcode</b>를 넣으면, 다음부터 그 바코드는 이 상품 · 업체로 계산돼요. 바코드가 여러 개면 쉼표로 구분하세요.</p>
+    <p class="hint">쿠팡 발주서의 <b>SKU Barcode</b>를 넣으면, 다음부터 그 바코드는 이 상품 · 업체로 계산돼요. 바코드가 여러 개면 쉼표로 구분하세요. 양식에 없는 새 상품은 그 업체의 <b>빈 줄</b>에 들어가요.</p>
     <div class="form" id="addForm">
       <label>업체<select id="fSec"></select></label>
       <label class="wide">관리 상품명<input id="fName" placeholder="예: 다조은 단감 2.3kg/박스"></label>
@@ -173,20 +182,6 @@ input.bc{width:100%;min-width:200px}
     <div class="tbl" style="max-height:680px"><table id="prodTbl"></table></div>
   </section>
 
-  <section class="card" data-tab="products" hidden>
-    <h2>📥 엑셀에서 한꺼번에 가져오기 <span class="hint">(처음 한 번, 또는 단가표가 크게 바뀌었을 때)</span></h2>
-    <p class="hint">지금 쓰는 <b>출하일지 엑셀</b>을 올리면 업체 · 상품명을 가져오고, 바코드가 비슷한 이름이면 자동으로 연결해요. 등록해 둔 바코드는 그대로 남아요. 엑셀 파일은 저장하지 않아요.</p>
-    <div class="drop" id="dropSeed"><b>출하일지 엑셀</b>을 끌어다 놓거나 눌러서 고르세요</div>
-  </section>
-
-  <!-- ───── 업체 관리 ───── -->
-  <section class="card" data-tab="vendors" hidden>
-    <h2>🏷️ 업체 목록</h2>
-    <p class="hint">출하일지와 엑셀에서 이 순서대로 업체가 나와요. 이름을 고치면 그 업체의 상품이 모두 같이 바뀌어요.</p>
-    <div class="row"><input id="venNew" placeholder="새 업체 이름" style="max-width:220px"><button class="primary" id="btnVenAdd">업체 추가</button></div>
-    <div class="tbl"><table id="venTbl"></table></div>
-  </section>
-
   <section class="card">
     <div class="row">
       <button id="btnBackup">백업 받기</button>
@@ -198,13 +193,13 @@ input.bc{width:100%;min-width:200px}
   </section>
 </div>
 
-<input type="file" id="fileSeed" accept=".xlsx" hidden>
+<input type="file" id="fileTpl" accept=".xlsx" hidden>
 <input type="file" id="fileB" accept=".csv,.xlsx,.xls" multiple hidden>
 <input type="file" id="fileRestore" accept=".json" hidden>
 
 <script type="module">
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js';
-import {getDatabase,ref,set,update,remove,onValue} from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js';
+import {getDatabase,ref,get,set,update,remove,onValue} from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js';
 import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut} from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js';
 /* 발주서 업체 분배(po-split)와 같은 Firebase · 같은 핀번호. 데이터는 shipment/ 아래에 따로 둠 */
 const fbApp = initializeApp({
@@ -222,7 +217,7 @@ const sk = k => String(k).replace(/[.#$\[\]\/]/g, '_');
 
 /* products: { id: {id, sec, name, bcs:[], kg, settle, work, rate, event, order, hidden} }
    BR: { key: {key, po, sku, name, barcode, date, qty, price} }   ADS: { 'YYYY-MM-DD': 광고비(부가세 별도) } */
-let P = {}, BR = {}, ADS = {}, SECS = [];   // SECS: 업체 순서
+let P = {}, BR = {}, ADS = {}, SECS = [], LAYOUT = null, TPL = null;   // LAYOUT: 양식의 업체 · 줄 정보, TPL: 양식 파일 이름 등
 let ready = { p: false, b: false, ads: false };
 const UNSORTED = '미분류';
 
@@ -250,10 +245,10 @@ function similarity(a, b){
 }
 
 /* ═════════ 상품 · 바코드 ═════════ */
-function prodList(){ return Object.values(P).sort((a, b) => (a.order ?? 1e9) - (b.order ?? 1e9) || a.name.localeCompare(b.name)); }
+function prodList(){ return Object.values(P).sort((a, b) => (a.row ?? a.order ?? 1e9) - (b.row ?? b.order ?? 1e9) || a.name.localeCompare(b.name)); }
 function byBarcode(){ const m = new Map(); for (const p of Object.values(P)) for (const bc of p.bcs || []) if (bc) m.set(bc, p); return m; }
 function secOrder(){
-  const order = SECS.filter(Boolean).slice();
+  const order = LAYOUT?.blocks?.length ? [...new Set(LAYOUT.blocks.map(b => b.sec))] : SECS.filter(Boolean).slice();
   for (const p of prodList()) if (p.sec && p.sec !== UNSORTED && !order.includes(p.sec)) order.push(p.sec);
   return order;
 }
@@ -298,7 +293,7 @@ function dayItems(date){
     const p = bcMap.get(e.bc);
     const price = e.prices.size ? [...e.prices.entries()].sort((a, b) => b[1] - a[1])[0][0] : 0;
     const it = { bc: e.bc, sec: p?.sec || UNSORTED, name: p?.name || cleanName(e.bname), pid: p?.id || null,
-      kg: p?.kg || 0, qty: e.qty, price, settle: p?.settle || 0, work: p?.work || 0, rate: p?.rate || 0, event: p?.event || 0, order: p?.order ?? 1e9 };
+      kg: p?.kg || 0, qty: e.qty, price, settle: p?.settle || 0, work: p?.work || 0, rate: p?.rate || 0, event: p?.event || 0, order: p?.row ?? p?.order ?? 1e9 };
     it.sales = it.qty * it.price; it.settleSum = it.qty * it.settle; it.workSum = it.qty * it.work;
     it.fee = it.price * it.rate; it.feeSum = it.fee * it.qty; it.eventSum = it.qty * it.event;
     it.profit = it.sales - it.settleSum - it.workSum - it.feeSum - it.eventSum;
@@ -325,11 +320,10 @@ let curMonth = null, curDay = null, curTab = 'daily';
 function render(){
   const secs = secOrder();
   $('tabProdCnt').textContent = Object.keys(P).length || '';
-  $('tabVenCnt').textContent = secs.length || '';
   const secOpts = secs.map(s => `<option>${esc(s)}</option>`).join('') + `<option>${UNSORTED}</option>`;
   const keep = $('fSec').value; $('fSec').innerHTML = secOpts; if (keep) $('fSec').value = keep;
   const keepF = $('prodSecFilter').value; $('prodSecFilter').innerHTML = `<option value="">모든 업체</option>` + secOpts; $('prodSecFilter').value = keepF;
-  renderUnknown(); renderDaily(); renderDay(); renderProducts(); renderVendors();
+  renderUnknown(); renderDaily(); renderDay(); renderProducts(); renderTpl();
 }
 function renderUnknown(){
   const bcMap = byBarcode(); const unk = new Map();
@@ -421,31 +415,30 @@ function renderProducts(){
   const secSel = cur => `<select data-f="sec">${(secs.includes(cur) ? secs : [...secs, cur]).map(x => `<option${x === cur ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select>`;
   const groups = new Map(); for (const p of shown){ const k = p.sec || UNSORTED; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p); }
   const order = [...secs, ...[...groups.keys()].filter(k => !secs.includes(k))];
-  let html = `<thead><tr><th>업체</th><th>관리 상품명</th><th>바코드 (쿠팡 SKU Barcode)</th><th></th></tr></thead><tbody>`;
+  let html = `<thead><tr><th>업체</th><th>관리 상품명</th><th>바코드 (쿠팡 SKU Barcode)</th><th class="num">엑셀 줄</th><th></th></tr></thead><tbody>`;
   for (const sec of order){
     const ps = groups.get(sec); if (!ps) continue;
-    html += `<tr class="grp"><td colspan="4">${esc(sec)} · ${ps.length}개</td></tr>`;
+    html += `<tr class="grp"><td colspan="5">${esc(sec)} · ${ps.length}개</td></tr>`;
     html += ps.map(p => `<tr class="${p.hidden && !(p.bcs || []).length ? 'dim' : ''}" data-id="${p.id}">
       <td>${secSel(p.sec || UNSORTED)}</td>
       <td><input class="w" data-f="name" value="${esc(p.name)}"></td>
       <td><input class="bc mono" data-f="bcs" value="${esc((p.bcs || []).join(', '))}" placeholder="바코드 입력"></td>
+      <td class="num" style="white-space:nowrap">${p.row ? `${p.row}행${LAYOUT?.rows?.[p.row] ? '' : ' <span class="badge chk">새 줄</span>'}` : (LAYOUT ? '<span class="neg">⚠ 빈 줄 없음</span>' : '')}</td>
       <td><button class="sm danger" data-del="${p.id}">삭제</button></td></tr>`).join('');
   }
-  if (!shown.length) html += `<tr class="empty"><td colspan="4">${list.length ? '해당하는 상품이 없어요' : '아직 등록된 상품이 없어요. 위 "상품 등록"에서 하나씩 넣거나, 아래 "엑셀에서 한꺼번에 가져오기"를 쓰세요.'}</td></tr>`;
+  if (!shown.length) html += `<tr class="empty"><td colspan="5">${list.length ? '해당하는 상품이 없어요' : '아직 등록된 상품이 없어요. 위에서 출하일지 양식을 올리면 양식의 상품이 모두 들어와요.'}</td></tr>`;
   $('prodTbl').innerHTML = html + '</tbody>';
 }
-function renderVendors(){
-  const secs = secOrder(); const list = prodList();
-  $('venTbl').innerHTML = `<thead><tr><th>순서</th><th>업체 이름</th><th class="num">상품</th><th class="num">바코드 등록</th><th></th></tr></thead><tbody>`
-    + secs.map((s, i) => { const ps = list.filter(p => p.sec === s);
-      return `<tr data-sec="${esc(s)}"><td style="white-space:nowrap"><button class="sm" data-up="${i}" ${i ? '' : 'disabled'}>▲</button> <button class="sm" data-down="${i}" ${i < secs.length - 1 ? '' : 'disabled'}>▼</button></td>
-        <td><input data-ren="${esc(s)}" value="${esc(s)}" style="max-width:220px"></td>
-        <td class="num">${ps.length}</td><td class="num">${ps.filter(p => (p.bcs || []).length).length}</td>
-        <td><button class="sm" data-show="${esc(s)}">상품 보기</button> <button class="sm danger" data-vdel="${esc(s)}">삭제</button></td></tr>`; }).join('')
-    + (secs.length ? '' : '<tr class="empty"><td colspan="5">아직 업체가 없어요. 위에서 추가하세요.</td></tr>') + '</tbody>';
+function renderTpl(){
+  const b = LAYOUT?.blocks || [];
+  $('tplInfo').innerHTML = TPL ? `<div class="msg ok">✅ 등록된 양식: <b>${esc(TPL.name)}</b> · ${new Date(TPL.at).toLocaleString('ko-KR')}<br>
+    업체 ${b.length}곳 · 상품 줄 ${Object.keys(LAYOUT?.rows || {}).length}개 · 새 상품용 빈 줄 ${b.reduce((s, x) => s + (x.free || []).length, 0)}개</div>`
+    : `<div class="msg err">아직 양식이 없어요. 출하일지 엑셀을 아래에 올려 주세요. 양식이 있어야 엑셀로 내보낼 수 있어요.</div>`;
 }
 
-/* ═════════ 출하일지 엑셀에서 기본 데이터 가져오기 ═════════ */
+/* ═════════ 출하일지 양식 (엑셀 파일 그대로 채워서 내보내기) ═════════
+   양식의 '1일' 시트가 기준: 줄(행)마다 업체 · 상품이 정해져 있고, 2일~31일 · 종합누계는 같은 줄을 수식으로 이어받음.
+   내보낼 때는 날짜 시트의 수량 · 단가 칸만 숫자로 넣고, 나머지는 양식의 수식을 그대로 둠. */
 function findHeader(ws){
   const rg = XLSX.utils.decode_range(ws['!ref']);
   for (let r = 0; r <= Math.min(rg.e.r, 40); r++){
@@ -458,61 +451,250 @@ function findHeader(ws){
   }
   return null;
 }
-async function importSeed(file){
-  const wb = XLSX.read(await file.arrayBuffer(), { type: 'array', cellStyles: true });
-  const s1 = wb.Sheets['1일']; if (!s1) throw new Error("'1일' 시트가 없어요");
-  const h1 = findHeader(s1); if (!h1) throw new Error("'1일' 시트에서 머리글을 찾지 못했어요");
-  const V = (ws, r, c) => c == null ? null : ws[XLSX.utils.encode_cell({ r, c })]?.v;
-  // 숫자(정산가 등)는 수량이 들어간 가장 최근 날짜 시트에서
-  let src = s1, hs = h1, srcName = '1일';
-  for (let d = 31; d >= 1; d--){
-    const ws = wb.Sheets[`${d}일`]; if (!ws) continue; const h = findHeader(ws); if (!h) continue;
-    let q = 0; for (let r = h.r + 2; r < h.r + 260; r++) q += toNum(V(ws, r, h.cols['수량']));
-    if (q > 0){ src = ws; hs = h; srcName = `${d}일`; break; }
+const normH = v => String(v ?? '').replace(/\s/g, '');
+const isBarcode = v => typeof v === 'number' ? v > 1e7 : /^\d{8,}$/.test(String(v ?? '').trim());
+const enc = (r, c) => XLSX.utils.encode_cell({ r, c });   // r, c: 0부터
+function sheetInfo(ws){
+  const h = findHeader(ws); if (!h) return null;
+  const col = (...ns) => { for (const n of ns) if (h.cols[n] != null) return h.cols[n]; return null; };
+  const info = { hr: h.r, cName: col('상품명'), cQty: col('수량'), cPrice: col('단가'), cKg: col('중량(kg)'), cols: h.cols, first: h.r + 2, total: null };
+  const rg = XLSX.utils.decode_range(ws['!ref']);
+  for (let r = info.first; r <= rg.e.r; r++){ const b = ws[enc(r, 1)]?.v; if (typeof b === 'string' && /총\s*계/.test(b)){ info.total = r; break; } }
+  if (info.total == null) info.total = rg.e.r + 1;
+  return info;
+}
+/* 상품 줄인지: 소계 · 총계가 아닌 줄 (0부터 센 행 번호 r) */
+function isSubtotal(ws, info, r){
+  const n = ws[enc(r, info.cName)]?.v, q = ws[enc(r, info.cQty)];
+  return normH(n) === '소계' || /^SUM\(/i.test(q?.f || '');
+}
+function productRows(ws, info){ const out = []; for (let r = info.first; r < info.total; r++) if (!isSubtotal(ws, info, r)) out.push(r); return out; }
+
+function analyzeTemplate(wb){
+  const ws = wb.Sheets['1일']; if (!ws) throw new Error("'1일' 시트가 없어요. 출하일지 양식 파일이 맞는지 확인해 주세요");
+  const info = sheetInfo(ws); if (!info || info.cName == null) throw new Error("'1일' 시트에서 머리글(상품명 · 수량 · 단가)을 찾지 못했어요");
+  const V = (r, c) => c == null ? null : ws[enc(r, c)]?.v;
+  const H = info.cols; const NUM = { settle: H['협력사정산가'], work: H['작업비'], event: H['행사비'], rate: H['센터수수료율'] };
+  // 업체 구역 = 소계 줄까지. 구역 안 B열의 글자가 업체 이름
+  const blocks = [], rows = {}; let cur = null;
+  for (let r = info.first; r < info.total; r++){
+    if (!cur){ cur = { sec: null, from: r + 1, to: r + 1, free: [] }; blocks.push(cur); }
+    const b = V(r, 1); if (!cur.sec && typeof b === 'string' && b.trim()) cur.sec = b.replace(/\s+/g, '');
+    cur.to = r + 1;
+    if (isSubtotal(ws, info, r)){ cur = null; continue; }
+    let name = V(r, info.cName), bc = '', ncol = info.cName;
+    if (isBarcode(name)){ bc = String(name).trim(); name = V(r, info.cName + 1); ncol = info.cName + 1; }
+    name = typeof name === 'string' ? name.trim() : (name == null ? '' : String(name));
+    if (!name){ cur.free.push({ row: r + 1, clean: !toNum(V(r, info.cPrice)) && !toNum(V(r, NUM.settle)) }); continue; }
+    rows[r + 1] = { row: r + 1, sec: cur.sec, name, bc, ncol: XLSX.utils.encode_col(ncol), kg: toNum(V(r, info.cKg)),
+      settle: toNum(V(r, NUM.settle)), work: toNum(V(r, NUM.work)), event: toNum(V(r, NUM.event)), rate: toNum(V(r, NUM.rate)) };
   }
-  const col = (h, ...names) => { for (const n of names) if (h.cols[n] != null) return h.cols[n]; return null; };
-  const C1 = { name: col(h1, '상품명'), bc: col(h1, '바코드') };
-  const NUMK = { kg: '중량(kg)', settle: '협력사정산가', work: '작업비', rate: '센터수수료율', event: '행사비' };
-  const hidden = new Set((s1['!rows'] || []).map((x, i) => x?.hidden ? i : -1).filter(i => i >= 0));
-  const out = []; let sec = null;
-  for (let r = h1.r + 2; r < h1.r + 400; r++){
-    const b = V(s1, r, 1);
-    if (typeof b === 'string' && b.trim()){ if (/총\s*계/.test(b)) break; sec = b.replace(/\s+/g, '').trim(); }
-    let name = V(s1, r, C1.name), bc = C1.bc != null ? V(s1, r, C1.bc) : null;
-    if (name != null && /^[\dA-Z]{8,}$/.test(String(name).trim())){ bc = String(name).trim(); name = V(s1, r, C1.name + 1); }  // 상품명 칸에 바코드가 밀려 들어간 행
-    name = typeof name === 'string' ? name.trim() : '';
-    if (!name || /^소\s*계$/.test(name)) continue;
-    // 숫자: 최근 날짜 시트의 같은 행. 1일 시트에서 한 칸 밀린 행은 1일 값 사용
-    const pick = k => {
-      const v = V(src, r, col(hs, NUMK[k])); if (v != null && v !== '') return toNum(v);
-      return toNum(V(s1, r, col(h1, NUMK[k])));
-    };
-    // 이 행에 수량이 들어간 날짜 수 (바코드 추천 때 우선)
-    let used = 0;
-    for (let d = 1; d <= 31; d++){ const ws = wb.Sheets[`${d}일`]; const h = ws && findHeader(ws); if (h && toNum(V(ws, r, h.cols['수량'])) > 0) used++; }
-    out.push({ row: r + 1, sec, name, bc: bc ? String(bc).trim() : '', kg: pick('kg'), settle: pick('settle'), work: pick('work'), rate: pick('rate'), event: pick('event'), hidden: hidden.has(r), used });
+  for (const b of blocks) b.sec ||= UNSORTED;
+  for (const x of Object.values(rows)) x.sec = blocks.find(b => x.row >= b.from && x.row <= b.to).sec;
+  // 정산가 · 작업비 · 행사비 · 수수료율은 가장 마지막 날짜 시트 값(전날 값이 이어진 결과), 수량이 들어간 날짜 수(바코드 추천용)
+  let last = null;
+  for (let d = 1; d <= 31; d++){
+    const w = wb.Sheets[`${d}일`]; const fi = w && sheetInfo(w); if (!fi || fi.cQty == null) continue; last = { w, fi };
+    for (const x of Object.values(rows)) if (toNum(w[enc(x.row - 1, fi.cQty)]?.v) > 0) x.used = (x.used || 0) + 1;
   }
-  const firstSec = out.find(x => x.sec)?.sec; out.forEach(x => { if (!x.sec) x.sec = firstSec || UNSORTED; });
-  // 기존 상품과 합치기 (업체 + 이름이 같으면 갱신, 바코드는 유지)
-  const nameKey = p => p.sec + '|' + normName(p.name);
-  const byRow = new Map(Object.values(P).map(p => [nameKey(p) + '|' + p.order, p]));
-  const byName = new Map(); for (const p of Object.values(P)) (byName.get(nameKey(p)) || byName.set(nameKey(p), []).get(nameKey(p))).push(p);
-  const claimed = new Set(); const patch = {}; let added = 0, updated = 0;
-  for (const x of out){
-    let p = byRow.get(nameKey(x) + '|' + x.row);
-    if (!p || claimed.has(p.id)) p = (byName.get(nameKey(x)) || []).find(q => !claimed.has(q.id));
-    if (p) claimed.add(p.id);
-    const bcs = [...new Set([...(p?.bcs || []), ...(x.bc ? [x.bc] : [])])];
-    const rec = { id: p?.id || newId(), sec: x.sec, name: x.name, bcs, kg: x.kg, settle: x.settle, work: x.work, rate: x.rate, event: x.event, order: x.row, hidden: x.hidden, used: x.used };
-    if (p) updated++; else added++;
-    claimed.add(rec.id); patch[sk(rec.id)] = rec;
+  if (last && last.w !== ws){
+    const { w, fi } = last; const c = fi.cols; const LV = (r, k) => c[k] == null ? null : w[enc(r, c[k])]?.v;
+    for (const x of Object.values(rows)){ const r = x.row - 1;
+      for (const [k, h] of [['settle', '협력사정산가'], ['work', '작업비'], ['event', '행사비'], ['rate', '센터수수료율']]){ const v = LV(r, h); if (v != null && v !== '') x[k] = toNum(v); } }
   }
-  await update(R('products'), patch);
-  Object.assign(P, Object.fromEntries(Object.values(patch).map(p => [p.id, p])));
-  const newSecs = [...SECS]; for (const x of out) if (x.sec && !newSecs.includes(x.sec)) newSecs.push(x.sec);
-  if (newSecs.length !== SECS.length) await saveSecs(newSecs);
+  const t = wb.Sheets['일별수익']?.B2?.v; const mm = String(t || '').match(/(\d{1,2})\s*월/);
+  return { blocks, rows, month: mm ? +mm[1] : null };
+}
+const b64Of = bytes => { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s); };
+const bytesOf = b64 => { const s = atob(b64); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; };
+
+/* 비어 있는 줄 찾기 (새 상품 자리) */
+function freeRow(sec, exceptId){
+  const b = LAYOUT?.blocks?.find(x => x.sec === sec); if (!b) return null;
+  const taken = new Set(Object.values(P).filter(p => p.id !== exceptId && p.row).map(p => p.row));
+  const c = (b.free || []).filter(f => !taken.has(f.row));
+  return (c.find(f => f.clean) || c[0])?.row ?? null;
+}
+
+async function registerTemplate(file){
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const wb = XLSX.read(bytes, { type: 'array' });
+  const L = analyzeTemplate(wb);
+  const trows = Object.values(L.rows);
+  if (!trows.length) throw new Error("'1일' 시트에 상품 줄이 없어요");
+  // 기존 상품과 맞추기: 같은 줄 → 같은 업체 · 이름 → 같은 이름. 바코드는 그대로 유지
+  const old = Object.values(P); const used = new Set(); const nk = s => normName(s || '');
+  const out = {}; const bcOwner = new Map(); let added = 0, kept = 0;
+  const addBcs = (rec, list) => { for (const bc of list){ if (!bc || bcOwner.has(bc)) continue; bcOwner.set(bc, rec.id); rec.bcs.push(bc); } };
+  for (const x of trows){
+    const free = q => !used.has(q.id);
+    let p = old.find(q => free(q) && (q.row ?? q.order) === x.row && nk(q.tname || q.name) === nk(x.name))
+      || old.find(q => free(q) && q.sec === x.sec && nk(q.tname || q.name) === nk(x.name))
+      || old.find(q => free(q) && nk(q.tname || q.name) === nk(x.name));
+    if (p){ used.add(p.id); kept++; } else added++;
+    const rec = { id: p?.id || newId(), sec: x.sec, name: x.name, tname: x.name, row: x.row, ncol: x.ncol, order: x.row, used: x.used || 0,
+      kg: x.kg, settle: x.settle, work: x.work, event: x.event, rate: x.rate, bcs: [] };
+    out[rec.id] = rec; addBcs(rec, [...(p?.bcs || []), x.bc]);
+  }
+  // 양식에 없는 기존 상품: 바코드가 있으면 그 업체의 빈 줄로, 없으면 지움
+  LAYOUT = L; P = { ...out };   // freeRow 계산용
+  let moved = 0, dropped = 0, homeless = 0;
+  for (const q of old){
+    if (used.has(q.id)) continue;
+    if (!(q.bcs || []).length){ dropped++; continue; }
+    const rec = { id: q.id, sec: q.sec, name: q.name, tname: null, row: null, ncol: null, order: 1e6, kg: q.kg || 0, settle: q.settle || 0, work: q.work || 0, event: q.event || 0, rate: q.rate || 0, bcs: [] };
+    P[rec.id] = rec; rec.row = freeRow(rec.sec, rec.id); if (rec.row){ rec.order = rec.row; moved++; } else homeless++;
+    out[rec.id] = rec; addBcs(rec, q.bcs);
+  }
+  const products = Object.fromEntries(Object.values(out).map(p => [sk(p.id), p]));
+  await set(R('template'), { name: file.name, at: Date.now(), size: bytes.length, b64: b64Of(bytes) });
+  await update(R(), { layout: L, products, secs: L.blocks.map(b => b.sec), tplmeta: { name: file.name, at: Date.now(), size: bytes.length } });
+  P = Object.fromEntries(Object.values(out).map(p => [p.id, p]));
   const linked = await autoLink();
-  return { added, updated, srcName, linked };
+  return { rows: trows.length, added, kept, moved, dropped, homeless, linked, free: L.blocks.reduce((s, b) => s + b.free.length, 0) };
+}
+
+/* ── 시트 XML 편집 ── */
+function sheetDom(doc, ws){
+  const NS = doc.documentElement.namespaceURI;
+  const sd = doc.getElementsByTagNameNS(NS, 'sheetData')[0];
+  const rows = new Map(); for (const r of [...sd.children]) rows.set(+r.getAttribute('r'), r);
+  const mk = (tag, txt) => { const e = doc.createElementNS(NS, tag); if (txt != null) e.textContent = txt; return e; };
+  const row = n => {
+    let el = rows.get(n); if (el) return el;
+    el = mk('row'); el.setAttribute('r', n);
+    let next = null; for (const [k, v] of rows) if (k > n && (!next || k < +next.getAttribute('r'))) next = v;
+    sd.insertBefore(el, next); rows.set(n, el); return el;
+  };
+  const cell = ref => {
+    const { r, c } = XLSX.utils.decode_cell(ref); const re = row(r + 1);
+    let before = null;
+    for (const x of re.children){ const xr = x.getAttribute('r'); if (xr === ref) return x; if (!before && XLSX.utils.decode_cell(xr).c > c) before = x; }
+    const el = mk('c'); el.setAttribute('r', ref);
+    re.insertBefore(el, before); return el;
+  };
+  const unshare = el => {
+    const f = el.getElementsByTagNameNS(NS, 'f')[0]; if (!f || f.getAttribute('t') !== 'shared') return;
+    const si = f.getAttribute('si');
+    for (const g of [...sd.getElementsByTagNameNS(NS, 'f')]) if (g.getAttribute('t') === 'shared' && g.getAttribute('si') === si){
+      const ref = g.parentNode.getAttribute('r'); const txt = ws[ref]?.f; if (txt) g.textContent = txt;
+      g.removeAttribute('t'); g.removeAttribute('si'); g.removeAttribute('ref');
+    }
+  };
+  const clear = el => { unshare(el); while (el.firstChild) el.removeChild(el.firstChild); el.removeAttribute('t'); return el; };
+  return {
+    setNum(ref, n){ const el = clear(cell(ref)); if (n != null && n !== '') el.appendChild(mk('v', String(n))); },
+    setStr(ref, s){ const el = clear(cell(ref)); el.setAttribute('t', 'inlineStr'); const is = mk('is'); is.appendChild(mk('t', s)); el.appendChild(is); },
+    setFormula(ref, f){ const el = clear(cell(ref)); el.appendChild(mk('f', f.replace(/^=/, ''))); },
+    hide(n, h){ const el = row(n); if (h) el.setAttribute('hidden', '1'); else el.removeAttribute('hidden'); },
+    xml(){ return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n' + new XMLSerializer().serializeToString(doc).replace(/^<\?xml[^>]*\?>\s*/, ''); },
+  };
+}
+async function sheetPaths(zip){
+  const wbx = await zip.file('xl/workbook.xml').async('string'), rel = await zip.file('xl/_rels/workbook.xml.rels').async('string');
+  const rid = {}; for (const m of rel.matchAll(/<Relationship\b[^>]*>/g)){ const id = m[0].match(/Id="([^"]+)"/)?.[1], t = m[0].match(/Target="([^"]+)"/)?.[1]; if (id && t) rid[id] = t.replace(/^\/?(xl\/)?/, 'xl/'); }
+  const out = {}; for (const m of wbx.matchAll(/<sheet\b[^>]*>/g)){ const n = m[0].match(/name="([^"]+)"/)?.[1], id = m[0].match(/r:id="([^"]+)"/)?.[1]; if (n && rid[id]) out[n.replace(/&amp;/g, '&')] = rid[id]; }
+  return out;
+}
+/* 빈 줄에 새 상품을 넣을 때: 같은 시트의 다른 상품 줄 수식을 그 줄 번호로 옮겨 채움 */
+function fillRowFormulas(ws, S, info, rows, target){
+  let ref = null, best = -1;
+  for (const r of rows){ let n = 0; for (let c = 0; c <= 40; c++) if (ws[enc(r, c)]?.f) n++; if (n > best){ best = n; ref = r; } }
+  if (ref == null) return;
+  for (let c = 0; c <= 40; c++){
+    const src = ws[enc(ref, c)]; const dst = ws[enc(target, c)];
+    if (!src?.f || c === info.cQty || c === info.cPrice) continue;
+    if (dst && (dst.f || (dst.v != null && dst.v !== ''))) continue;
+    const f = src.f.replace(/(\$?[A-Z]{1,3})(\$?)(\d+)(?![\d(])/g, (m, a, d, n) => +n === ref + 1 ? `${a}${d}${target + 1}` : m);
+    S.setFormula(enc(target, c), f);
+  }
+}
+async function exportTemplate(ym){
+  const snap = await get(R('template'));
+  if (!snap.exists()) throw new Error('먼저 상품 관리 탭에서 출하일지 양식(엑셀)을 등록해 주세요');
+  const t = snap.val(); const bytes = bytesOf(t.b64);
+  const wb = XLSX.read(bytes, { type: 'array', cellFormula: true });
+  const zip = await JSZip.loadAsync(bytes); const paths = await sheetPaths(zip);
+  const docs = {};
+  const dom = async n => { if (!docs[n]){ const doc = new DOMParser().parseFromString(await zip.file(paths[n]).async('string'), 'application/xml'); docs[n] = sheetDom(doc, wb.Sheets[n]); } return docs[n]; };
+  const m = +ym.slice(5), nd = daysInMonth(ym);
+  // 날짜별 · 줄별 수량과 단가
+  const Q = {}, PR = {}, skipped = new Map();
+  for (let d = 1; d <= nd; d++){
+    const items = dayItems(`${ym}-${pad(d)}`); if (!items.length) continue;
+    Q[d] = {}; PR[d] = {};
+    for (const it of items){
+      const p = it.pid && P[it.pid];
+      if (!p?.row){ const k = `${it.sec} · ${it.name}`; skipped.set(k, (skipped.get(k) || 0) + it.qty); continue; }
+      Q[d][p.row - 1] = (Q[d][p.row - 1] || 0) + it.qty; if (it.price) PR[d][p.row - 1] = it.price;
+    }
+  }
+  // 양식에 이름이 없거나 이름을 바꾼 상품
+  const named = Object.values(P).filter(p => p.row && (p.name !== p.tname));
+  const newRows = new Set(Object.values(P).filter(p => p.row && !LAYOUT?.rows?.[p.row]).map(p => p.row - 1));
+  let prevEff = {}; const tot = {}; let filled = 0;
+  for (let d = 1; d <= 31; d++){
+    const n = `${d}일`, ws = wb.Sheets[n]; if (!ws || !paths[n]) continue;
+    const info = sheetInfo(ws); if (!info || info.cQty == null || info.cPrice == null) continue;
+    const S = await dom(n); const rows = productRows(ws, info);
+    const q = Q[d], pr = PR[d]; const eff = {};
+    for (const r of rows){
+      const qRef = enc(r, info.cQty), pRef = enc(r, info.cPrice);
+      let qty;
+      if (q){ qty = q[r] || 0; S.setNum(qRef, qty || null); }
+      else qty = toNum(ws[qRef]?.v);
+      const pc = ws[pRef]; const cur = d > 1 && pc?.f ? (prevEff[r] ?? toNum(pc.v)) : toNum(pc?.v);
+      eff[r] = cur;
+      if (q?.[r] && pr?.[r] && pr[r] !== cur){ S.setNum(pRef, pr[r]); eff[r] = pr[r]; }
+      tot[r] = (tot[r] || 0) + qty;
+      S.hide(r + 1, !qty);
+    }
+    prevEff = eff; if (q) filled++;
+    for (const r of newRows) fillRowFormulas(ws, S, info, rows, r);
+    if (d === 1) for (const p of named) S.setStr(`${p.ncol || XLSX.utils.encode_col(info.cName)}${p.row}`, p.name);
+    // 광고비 (부가세 별도 × 1.1)
+    const ad = d <= nd ? toNum(ADS[`${ym}-${pad(d)}`]) : 0;
+    if (ad){ const ac = adCell(ws); if (ac) S.setFormula(ac, `(${ad}*1.1)`); }
+  }
+  // 종합누계: 새 상품 이름 · 수식, 한 달 동안 수량 없는 줄 숨기기
+  const ts = wb.Sheets['종합누계'];
+  if (ts && paths['종합누계']){
+    const info = sheetInfo(ts);
+    if (info){
+      const S = await dom('종합누계'); const rows = productRows(ts, info);
+      for (const r of rows) S.hide(r + 1, !tot[r]);
+      for (const r of newRows) fillRowFormulas(ts, S, info, rows, r);
+      for (const p of named){ const off = p.ncol ? XLSX.utils.decode_col(p.ncol) - (sheetInfo(wb.Sheets['1일'])?.cName ?? 0) : 0; S.setStr(enc(p.row - 1, info.cName + off), p.name); }
+      if (LAYOUT?.month && LAYOUT.month !== m && typeof ts.B3?.v === 'string') S.setStr('B3', ts.B3.v.replace(/\d{1,2}\s*월/, `${m}월`));
+    }
+  }
+  // 다른 달로 내보낼 때 일별수익의 날짜 · 요일 · 제목 바꾸기
+  const ds = wb.Sheets['일별수익'];
+  if (ds && paths['일별수익'] && LAYOUT?.month && LAYOUT.month !== m){
+    const S = await dom('일별수익');
+    if (typeof ds.B2?.v === 'string') S.setStr('B2', ds.B2.v.replace(/\d{1,2}\s*월/, `${m}월`));
+    for (let r = 0; r < 60; r++){ const v = ds[enc(r, 1)]?.v; const mm = typeof v === 'string' && v.match(/^\s*\d{1,2}\/(\d{1,2})\s*$/); if (!mm) continue;
+      const d = +mm[1]; S.setStr(enc(r, 1), `${m}/${d}`); if (d <= nd) S.setStr(enc(r, 2), WD[new Date(`${ym}-${pad(d)}T00:00:00`).getDay()]); }
+  }
+  for (const [n, S] of Object.entries(docs)) zip.file(paths[n], S.xml());
+  // 계산 순서 파일을 지우고, 열 때 모두 다시 계산
+  if (zip.file('xl/calcChain.xml')){
+    zip.remove('xl/calcChain.xml');
+    const ct = await zip.file('[Content_Types].xml').async('string'); zip.file('[Content_Types].xml', ct.replace(/<Override[^>]*calcChain[^>]*\/>/g, ''));
+    const rl = await zip.file('xl/_rels/workbook.xml.rels').async('string'); zip.file('xl/_rels/workbook.xml.rels', rl.replace(/<Relationship[^>]*calcChain[^>]*\/>/g, ''));
+  }
+  let wx = await zip.file('xl/workbook.xml').async('string');
+  wx = /<calcPr\b/.test(wx) ? wx.replace(/<calcPr\b([^>]*?)\s*(\/?)>/, (s, a, cl) => `<calcPr${a.replace(/\s*fullCalcOnLoad="[^"]*"/, '')} fullCalcOnLoad="1"${cl ? '/' : ''}>`) : wx.replace('</workbook>', '<calcPr fullCalcOnLoad="1"/></workbook>');
+  zip.file('xl/workbook.xml', wx);
+  const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = `다조은_일일_작업_출하일지${ym.slice(2, 4)}년${m}월.xlsx`; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+  return { filled, skipped: [...skipped.entries()] };
+}
+function adCell(ws){
+  for (let r = 0; r < 15; r++) for (let c = 0; c < 40; c++) if (normH(ws[enc(r, c)]?.v) === '광고비') return enc(r + 2, c);
+  return null;
 }
 
 /* ═════════ 쿠팡 발주 파일 읽기 ═════════ */
@@ -545,161 +727,6 @@ async function readB(file){
   return out;
 }
 
-/* ═════════ 엑셀 만들기 ═════════ */
-const NF = '#,##0', NFP = '0.0%';
-const border = { top: { style: 'thin', color: { rgb: 'D9D9D9' } }, bottom: { style: 'thin', color: { rgb: 'D9D9D9' } }, left: { style: 'thin', color: { rgb: 'D9D9D9' } }, right: { style: 'thin', color: { rgb: 'D9D9D9' } } };
-const ST = {
-  title: { font: { bold: true, sz: 15 } },
-  head: { font: { bold: true, color: { rgb: 'FFFFFF' } }, fill: { fgColor: { rgb: '1F4E78' } }, alignment: { horizontal: 'center', vertical: 'center', wrapText: true }, border },
-  cell: { border }, num: { numFmt: NF, border }, pct: { numFmt: NFP, border },
-  input: { numFmt: NF, border, fill: { fgColor: { rgb: 'FFF2CC' } } },
-  sub: { font: { bold: true }, fill: { fgColor: { rgb: 'DDEBF7' } }, numFmt: NF, border },
-  total: { font: { bold: true }, fill: { fgColor: { rgb: 'F2F2F2' } }, numFmt: NF, border },
-  neg: { numFmt: NF, border, font: { color: { rgb: 'C00000' } } },
-  note: { font: { sz: 9, color: { rgb: '808080' } } },
-};
-function W(){ const ws = {}; let maxR = 0, maxC = 0;
-  const put = (r, c, v, s, f) => {
-    const cell = {};
-    if (f) cell.f = f;
-    if (v == null) { cell.t = f ? 'n' : 's'; cell.v = f ? 0 : ''; } else { cell.v = v; cell.t = typeof v === 'number' ? 'n' : 's'; }
-    if (s) cell.s = s; ws[XLSX.utils.encode_cell({ r, c })] = cell; maxR = Math.max(maxR, r); maxC = Math.max(maxC, c); };
-  const done = (cols) => { ws['!ref'] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: maxR, c: maxC } }); if (cols) ws['!cols'] = cols.map(w => ({ wch: w })); return ws; };
-  return { ws, put, done };
-}
-const A1 = (r, c) => XLSX.utils.encode_cell({ r, c });
-const colL = c => XLSX.utils.encode_col(c);
-
-/* 날짜 시트: 위쪽 요약, 아래 상품표(업체별 소계 · 총계) */
-const DCOLS = ['업체', '바코드', '상품명', '중량(kg)', '수량', '총중량', '단가', '매출액', '협력사 정산가', '정산가 소계', '작업비', '작업비 소계', '센터수수료율', '센터수수료', '센터수수료 소계', '행사비', '행사비 소계', '회사수익', '개당 이익'];
-function daySheet(date, t){
-  const { put, done } = W(); const [, m, d] = date.split('-').map(Number);
-  put(0, 0, `다조은 일일 출하 일지 (${m}월 ${d}일 ${WD[new Date(date + 'T00:00:00').getDay()]})`, ST.title);
-  const secs = [...new Set(t.items.map(i => i.sec))];
-  const T0 = 12;                         // 상품표 머리글 행 (0부터)
-  DCOLS.forEach((h, c) => put(T0, c, h, ST.head));
-  let r = T0 + 1; const subRows = [];
-  for (const s of secs){
-    const r1 = r;
-    for (const i of t.items.filter(x => x.sec === s)){
-      const R = r + 1;
-      put(r, 0, i.sec, ST.cell); put(r, 1, i.bc, ST.cell); put(r, 2, i.name, ST.cell);
-      put(r, 3, i.kg || 0, ST.num); put(r, 4, i.qty, ST.input); put(r, 5, i.kg * i.qty, ST.num, `D${R}*E${R}`);
-      put(r, 6, i.price, ST.input); put(r, 7, i.sales, ST.num, `E${R}*G${R}`);
-      put(r, 8, i.settle, ST.num); put(r, 9, i.settleSum, ST.num, `E${R}*I${R}`);
-      put(r, 10, i.work, ST.num); put(r, 11, i.workSum, ST.num, `E${R}*K${R}`);
-      put(r, 12, i.rate, ST.pct); put(r, 13, i.fee, ST.num, `G${R}*M${R}`); put(r, 14, i.feeSum, ST.num, `N${R}*E${R}`);
-      put(r, 15, i.event, ST.num); put(r, 16, i.eventSum, ST.num, `E${R}*P${R}`);
-      put(r, 17, i.profit, i.profit < 0 ? ST.neg : ST.num, `H${R}-J${R}-L${R}-O${R}-Q${R}`);
-      put(r, 18, i.qty ? i.profit / i.qty : 0, ST.num, `IFERROR(R${R}/E${R},0)`);
-      r++;
-    }
-    const st = sumItems(t.items.filter(x => x.sec === s)); const R = r + 1;
-    put(r, 0, `${s} 소계`, ST.sub); for (const c of [1, 2, 3, 6, 8, 10, 12, 13, 15]) put(r, c, '', ST.sub);
-    const sumF = c => `SUM(${colL(c)}${r1 + 1}:${colL(c)}${r})`;
-    const kgSum = t.items.filter(x => x.sec === s).reduce((a, x) => a + x.kg * x.qty, 0);
-    [[4, st.qty], [5, kgSum], [7, st.sales], [9, st.settleSum], [11, st.workSum], [14, st.feeSum], [16, st.eventSum], [17, st.profit]].forEach(([c, v]) => put(r, c, v, ST.sub, sumF(c)));
-    put(r, 18, st.qty ? st.profit / st.qty : 0, ST.sub, `IFERROR(R${R}/E${R},0)`);
-    subRows.push(r); r++;
-  }
-  const TR = r; const TRn = TR + 1;
-  const kgAll = t.items.reduce((a, x) => a + x.kg * x.qty, 0);
-  put(TR, 0, '총계', ST.total); for (const c of [1, 2, 3, 6, 8, 10, 12, 13, 15]) put(TR, c, '', ST.total);
-  [[4, t.qty], [5, kgAll], [7, t.sales], [9, t.settleSum], [11, t.workSum], [14, t.feeSum], [16, t.eventSum], [17, t.profit]].forEach(([c, v]) =>
-    put(TR, c, v, ST.total, subRows.map(sr => `${colL(c)}${sr + 1}`).join('+') || '0'));
-  put(TR, 18, t.qty ? t.profit / t.qty : 0, ST.total, `IFERROR(R${TRn}/E${TRn},0)`);
-  const rng = c => `$${colL(c)}$${T0 + 2}:$${colL(c)}$${TR}`;
-  // 업체별 요약 (3~6행)
-  put(2, 0, '■ 업체별 출고현황', { font: { bold: true } });
-  put(3, 0, '구분', ST.head); secs.forEach((s, k) => put(3, k + 1, s, ST.head)); put(3, secs.length + 1, '합계', ST.head);
-  [['수량', 4, 'qty'], ['매출액', 7, 'sales'], ['회사수익', 17, 'profit']].forEach(([label, c, k], j) => {
-    const rr = 4 + j; put(rr, 0, label, ST.total);
-    secs.forEach((s, x) => put(rr, x + 1, sumItems(t.items.filter(i => i.sec === s))[k], ST.num, `SUMIF(${rng(0)},${A1(3, x + 1)},${rng(c)})`));
-    put(rr, secs.length + 1, t[k], ST.total, `SUM(${A1(rr, 1)}:${A1(rr, secs.length)})`);
-  });
-  // 손익 요약 (9~10행) — 일별수익 시트가 10행을 참조
-  const SUMH = ['납품금액', '협력사 정산', '작업비', '센터수수료', '행사비', '회사수익', '광고비', '실수익', '실수익률', '납품수량'];
-  put(7, 0, '■ 금일 손익', { font: { bold: true } });
-  SUMH.forEach((h, c) => put(8, c, h, ST.head));
-  put(9, 0, t.sales, ST.num, `H${TRn}`); put(9, 1, t.settleSum, ST.num, `J${TRn}`); put(9, 2, t.workSum, ST.num, `L${TRn}`);
-  put(9, 3, t.feeSum, ST.num, `O${TRn}`); put(9, 4, t.eventSum, ST.num, `Q${TRn}`); put(9, 5, t.profit, ST.num, `R${TRn}`);
-  put(9, 6, t.ad, ST.input, t.adBase ? `${t.adBase}*1.1` : null); put(9, 7, t.net, t.net < 0 ? ST.neg : ST.num, 'F10-G10');
-  put(9, 8, t.sales ? t.net / t.sales : 0, { numFmt: '0.00%', border }, 'IFERROR(H10/A10,0)'); put(9, 9, t.qty, ST.num, `E${TRn}`);
-  put(10, 6, '광고비 = 부가세 별도 금액 × 1.1 · 노란 칸은 고쳐도 돼요', ST.note);
-  const ws = done([12, 15, 44, 8, 8, 8, 9, 12, 10, 12, 8, 11, 9, 10, 12, 8, 11, 12, 10]);
-  ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 8 } }];
-  return ws;
-}
-function buildWorkbook(ym){
-  const wb = XLSX.utils.book_new(); const n = daysInMonth(ym); const [y, m] = ym.split('-').map(Number);
-  const days = []; for (let d = 1; d <= n; d++){ const date = `${ym}-${pad(d)}`; const t = daySummary(date); if (t.items.length || t.ad) days.push({ d, date, t, name: `${d}일` }); }
-  const KEYS = ['qty', 'sales', 'settleSum', 'workSum', 'feeSum', 'eventSum', 'profit', 'ad', 'net'];
-  // 일별수익
-  const sumRow = 4 + n;  // 0부터 → 엑셀 행 번호는 +1
-  { const { put, done } = W();
-    put(0, 0, `다조은 ${m}월 일별 회사수익 현황`, ST.title);
-    put(1, 0, '날짜 시트의 수량 · 단가 · 광고비(노란 칸)를 고치면 자동으로 다시 계산돼요. (단위: 원)', ST.note);
-    ['일자', '요일', '납품수량', '납품금액', '협력사 정산', '작업비', '센터수수료', '행사비', '회사수익', '광고비', '실수익', '실수익률'].forEach((h, c) => put(3, c, h, ST.head));
-    const map = new Map(days.map(s => [s.d, s]));
-    // 날짜 시트 10행: A 납품금액 B 정산 C 작업비 D 수수료 E 행사비 F 회사수익 G 광고비 H 실수익 J 수량
-    const refs = { qty: 'J', sales: 'A', settleSum: 'B', workSum: 'C', feeSum: 'D', eventSum: 'E', profit: 'F', ad: 'G', net: 'H' };
-    for (let d = 1; d <= n; d++){
-      const r = 3 + d; const s = map.get(d); const date = `${ym}-${pad(d)}`;
-      put(r, 0, `${m}/${d}`, ST.cell); put(r, 1, WD[new Date(date + 'T00:00:00').getDay()], ST.cell);
-      KEYS.forEach((k, j) => s ? put(r, 2 + j, s.t[k], k === 'net' && s.t.net < 0 ? ST.neg : ST.num, `'${s.name}'!${refs[k]}10`) : put(r, 2 + j, 0, ST.num));
-      put(r, 11, s && s.t.sales ? s.t.net / s.t.sales : 0, { numFmt: '0.00%', border }, `IFERROR(K${r + 1}/D${r + 1},0)`);
-    }
-    const tot = {}; for (const x of days) for (const k of KEYS) tot[k] = (tot[k] || 0) + x.t[k];
-    put(sumRow, 0, '월 합계', ST.total); put(sumRow, 1, '', ST.total);
-    KEYS.forEach((k, j) => put(sumRow, 2 + j, tot[k] || 0, ST.total, `SUM(${colL(2 + j)}5:${colL(2 + j)}${sumRow})`));
-    put(sumRow, 11, tot.sales ? tot.net / tot.sales : 0, { ...ST.total, numFmt: '0.00%' }, `IFERROR(K${sumRow + 1}/D${sumRow + 1},0)`);
-    XLSX.utils.book_append_sheet(wb, done([8, 6, 10, 14, 14, 12, 12, 11, 12, 12, 12, 9]), '일별수익');
-  }
-  // 종합누계: 상품(바코드)별 월 합계 — 날짜 시트를 SUMIF로 합산
-  { const { put, done } = W();
-    put(0, 0, `다조은 ${m}월 종합누계`, ST.title);
-    ['업체', '바코드', '상품명', '수량', '매출액', '협력사 정산', '작업비', '센터수수료', '행사비', '회사수익', '개당 이익', '평균 단가'].forEach((h, c) => put(2, c, h, ST.head));
-    const all = new Map(); const SK = ['qty', 'sales', 'settleSum', 'workSum', 'feeSum', 'eventSum', 'profit'];
-    for (const x of days) for (const i of x.t.items){
-      const e = all.get(i.bc) || { sec: i.sec, bc: i.bc, name: i.name, order: i.order, ...Object.fromEntries(SK.map(k => [k, 0])) };
-      for (const k of SK) e[k] += i[k]; all.set(i.bc, e);
-    }
-    const so = secOrder(); const si = s => s === UNSORTED ? 1e6 : (so.indexOf(s) < 0 ? 1e5 : so.indexOf(s));
-    const list = [...all.values()].sort((a, b) => si(a.sec) - si(b.sec) || a.order - b.order || a.name.localeCompare(b.name));
-    const cols = { qty: 'E', sales: 'H', settleSum: 'J', workSum: 'L', feeSum: 'O', eventSum: 'Q', profit: 'R' };
-    const sumifs = (bcCell, col) => days.map(s => `SUMIF('${s.name}'!$B:$B,${bcCell},'${s.name}'!$${col}:$${col})`).join('+') || '0';
-    const tail = (r, sty, e) => { const R = r + 1;
-      put(r, 10, e.qty ? e.profit / e.qty : 0, sty, `IFERROR(J${R}/D${R},0)`); put(r, 11, e.qty ? e.sales / e.qty : 0, sty, `IFERROR(E${R}/D${R},0)`); };
-    let r = 3; const subRows = [];
-    for (const s of [...new Set(list.map(x => x.sec))]){
-      const r1 = r; const grp = list.filter(x => x.sec === s);
-      for (const e of grp){
-        put(r, 0, e.sec, ST.cell); put(r, 1, e.bc, ST.cell); put(r, 2, e.name, ST.cell);
-        SK.forEach((k, j) => put(r, 3 + j, e[k], k === 'profit' && e.profit < 0 ? ST.neg : ST.num, sumifs(`$B${r + 1}`, cols[k])));
-        tail(r, ST.num, e); r++;
-      }
-      const st = Object.fromEntries(SK.map(k => [k, grp.reduce((a, x) => a + x[k], 0)]));
-      put(r, 0, `${s} 소계`, ST.sub); put(r, 1, '', ST.sub); put(r, 2, '', ST.sub);
-      SK.forEach((k, j) => put(r, 3 + j, st[k], ST.sub, `SUM(${colL(3 + j)}${r1 + 1}:${colL(3 + j)}${r})`));
-      tail(r, ST.sub, st); subRows.push(r); r++;
-    }
-    const tot = Object.fromEntries(SK.map(k => [k, list.reduce((a, x) => a + x[k], 0)]));
-    const TR = r;
-    put(TR, 0, '총계', ST.total); put(TR, 1, '', ST.total); put(TR, 2, '', ST.total);
-    SK.forEach((k, j) => put(TR, 3 + j, tot[k], ST.total, subRows.map(x => `${colL(3 + j)}${x + 1}`).join('+') || '0'));
-    tail(TR, ST.total, tot);
-    const adTot = days.reduce((a, x) => a + x.t.ad, 0);
-    put(TR + 2, 8, '광고비 합계', ST.total); put(TR + 2, 9, adTot, ST.num, `일별수익!J${sumRow + 1}`);
-    put(TR + 3, 8, '실수익', ST.total); put(TR + 3, 9, tot.profit - adTot, ST.num, `J${TR + 1}-J${TR + 3}`);
-    put(TR + 4, 8, '검증: 일별수익 실수익과 차이 (0이면 일치)', ST.note); put(TR + 4, 9, 0, ST.num, `J${TR + 4}-일별수익!K${sumRow + 1}`);
-    XLSX.utils.book_append_sheet(wb, done([12, 15, 44, 9, 13, 13, 11, 11, 11, 12, 10, 10]), '종합누계');
-  }
-  for (const s of days) XLSX.utils.book_append_sheet(wb, daySheet(s.date, s.t), s.name);
-  wb.Workbook = { CalcPr: { fullCalcOnLoad: true } };
-  XLSX.writeFile(wb, `다조은_일일_작업_출하일지${String(y).slice(2)}년${m}월.xlsx`);
-  return days.length;
-}
-
 /* ═════════ 이벤트 ═════════ */
 function bindDrop(zone, input, fn){
   zone.onclick = () => input.click();
@@ -708,16 +735,19 @@ function bindDrop(zone, input, fn){
   zone.ondragleave = () => zone.classList.remove('over');
   zone.ondrop = e => { e.preventDefault(); zone.classList.remove('over'); if (e.dataTransfer.files.length) fn([...e.dataTransfer.files]); };
 }
-async function doSeed(files){
+async function doTpl(files){
+  msg('msgTpl', '양식을 읽는 중…');
   try {
-    const r = await importSeed(files[0]);
-    toast(`상품 ${r.added + r.updated}개를 가져왔어요`);
-    msg('msgAdd', `✅ 엑셀에서 가져왔어요: 새로 ${r.added}개 · 갱신 ${r.updated}개 (숫자는 '${r.srcName}' 시트 기준)`
+    const r = await registerTemplate(files[0]);
+    toast('양식을 등록했어요');
+    msg('msgTpl', `✅ 양식 등록: 상품 줄 ${r.rows}개 (기존 상품과 연결 ${r.kept}개 · 새로 ${r.added}개)`
+      + (r.moved ? `<br>양식에 없던 상품 ${r.moved}개는 그 업체의 빈 줄에 넣었어요` : '')
+      + (r.homeless ? `<br>⚠ 양식에 없고 넣을 빈 줄도 없는 상품 ${r.homeless}개 — 상품 목록에서 "빈 줄 없음"으로 보여요` : '')
       + (r.linked.length ? `<br>🔗 바코드 자동 연결 ${r.linked.length}개` : ''));
     render();
-  } catch (e){ console.error(e); toast('가져오지 못했어요: ' + fbErr(e)); }
+  } catch (e){ console.error(e); msg('msgTpl', '등록하지 못했어요: ' + esc(fbErr(e)), 'err'); }
 }
-bindDrop($('dropSeed'), $('fileSeed'), doSeed);
+bindDrop($('dropTpl'), $('fileTpl'), doTpl);
 
 bindDrop($('dropB'), $('fileB'), async files => {
   const out = []; let ok = false;
@@ -733,7 +763,7 @@ bindDrop($('dropB'), $('fileB'), async files => {
   }
   if (ok && Object.keys(P).length){ try { const l = await autoLink(); if (l.length) out.push(`🔗 바코드 자동 연결 ${l.length}개`); } catch (e){ out.push('⚠ ' + esc(fbErr(e))); } }
   render();
-  msg('msgB', out.join('<br>') + (ok && !Object.keys(P).length ? '<br>등록된 상품이 아직 없어서 모두 미분류로 들어가요. <b>상품 관리</b> 탭에서 상품을 등록하거나 출하일지 엑셀에서 한꺼번에 가져오세요.' : ''), ok ? 'ok' : 'err');
+  msg('msgB', out.join('<br>') + (ok && !Object.keys(P).length ? '<br>등록된 상품이 아직 없어서 모두 미분류로 들어가요. <b>상품 관리</b> 탭에서 출하일지 양식을 먼저 올려 주세요.' : ''), ok ? 'ok' : 'err');
 });
 $('unkTbl').addEventListener('click', async e => {
   const b = e.target.closest('[data-link]'); if (!b) return;
@@ -741,8 +771,8 @@ $('unkTbl').addEventListener('click', async e => {
   try {
     if (v.startsWith('__new:')){
       const sec = v.slice(6);
-      const id = newId(); const rec = { id, sec, name: b.dataset.name, bcs: [bc], kg: 0, settle: 0, work: 0, rate: 0, event: 0, order: 1e6 + Date.now() % 1e6 };
-      await set(R('products/' + sk(id)), rec); P[id] = rec; toast(`[${sec}] 새 상품으로 등록했어요`);
+      const id = newId(); const row = freeRow(sec); const rec = { id, sec, name: b.dataset.name, bcs: [bc], kg: 0, settle: 0, work: 0, rate: 0, event: 0, row, tname: null, order: row ?? 1e6 + Date.now() % 1e6 };
+      await set(R('products/' + sk(id)), rec); P[id] = rec; toast(row ? `[${sec}] 새 상품으로 등록했어요 · 엑셀 ${row}행` : `[${sec}] 새 상품으로 등록했어요 · ⚠ 엑셀에 넣을 빈 줄이 없어요`);
     } else {
       const p = P[v]; const bcs = [...new Set([...(p.bcs || []), bc])]; await set(R('products/' + sk(p.id) + '/bcs'), bcs); p.bcs = bcs; toast(`[${p.sec}] ${p.name}에 연결했어요`);
     }
@@ -773,51 +803,16 @@ $('btnAdd').onclick = async () => {
   const taken = bcs.map(bc => [bc, byBarcode().get(bc)]).filter(([, p]) => p);
   if (taken.length && !confirm(`이 바코드는 이미 다른 상품에 등록돼 있어요:\n${taken.map(([bc, p]) => `${bc} → [${p.sec}] ${p.name}`).join('\n')}\n\n그래도 이 상품으로 옮길까요?`)) return;
   const sec = $('fSec').value || UNSORTED;
-  const same = prodList().filter(p => p.sec === sec); const order = same.length ? Math.max(...same.map(p => p.order || 0)) + 0.01 : 1e6 + Date.now() % 1e6;
-  const id = newId(); const rec = { id, sec, name, bcs, order };
+  const id = newId(); const row = freeRow(sec, id); const rec = { id, sec, name, bcs, row, tname: null, order: row ?? 1e6 + Date.now() % 1e6 };
   try {
     const patch = { [sk(id)]: rec };
     for (const [bc, p] of taken) patch[sk(p.id) + '/bcs'] = (p.bcs || []).filter(x => x !== bc);
     await update(R('products'), patch);
-    if (sec !== UNSORTED && !SECS.includes(sec)) await saveSecs(secOrder());
     for (const k of ['fName', 'fBcs']) $(k).value = '';
-    msg('msgAdd', `✅ [${esc(sec)}] ${esc(name)} 등록했어요${bcs.length ? ` · 바코드 ${bcs.length}개` : ''}`); $('fName').focus();
+    msg('msgAdd', `✅ [${esc(sec)}] ${esc(name)} 등록했어요${bcs.length ? ` · 바코드 ${bcs.length}개` : ''}${row ? ` · 엑셀 ${row}행` : LAYOUT ? ' · ⚠ 이 업체에 빈 줄이 없어서 엑셀에는 안 들어가요. 엑셀 양식에 줄을 추가해서 다시 올려 주세요.' : ''}`, row || !LAYOUT ? 'ok' : 'err'); $('fName').focus();
   } catch (err){ msg('msgAdd', esc(fbErr(err)), 'err'); }
 };
 $('addForm').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') $('btnAdd').click(); });
-/* 업체 관리 */
-$('btnVenAdd').onclick = async () => {
-  const n = $('venNew').value.trim(); if (!n) return;
-  if (secOrder().includes(n)){ toast('이미 있는 업체예요'); return; }
-  try { await saveSecs([...secOrder(), n]); $('venNew').value = ''; toast(`'${n}' 업체를 추가했어요`); } catch (err){ toast(fbErr(err)); }
-};
-$('venNew').onkeydown = e => { if (e.key === 'Enter') $('btnVenAdd').click(); };
-$('venTbl').addEventListener('click', async e => {
-  const t = e.target.closest('button'); if (!t) return; const secs = secOrder();
-  try {
-    if (t.dataset.up || t.dataset.down){
-      const i = +(t.dataset.up ?? t.dataset.down), j = t.dataset.up ? i - 1 : i + 1;
-      [secs[i], secs[j]] = [secs[j], secs[i]]; await saveSecs(secs);
-    } else if (t.dataset.show){
-      $('prodSecFilter').value = t.dataset.show; $('prodFilter').value = 'all'; $('prodSearch').value = ''; showTab('products');
-    } else if (t.dataset.vdel){
-      const s = t.dataset.vdel; const n = prodList().filter(p => p.sec === s).length;
-      if (n){ alert(`'${s}' 업체에 상품이 ${n}개 있어요. 상품을 다른 업체로 옮기거나 지운 뒤에 삭제할 수 있어요.`); return; }
-      if (!confirm(`'${s}' 업체를 지울까요?`)) return;
-      await saveSecs(secs.filter(x => x !== s));
-    }
-  } catch (err){ toast(fbErr(err)); }
-});
-$('venTbl').addEventListener('change', async e => {
-  const i = e.target.closest('[data-ren]'); if (!i) return; const from = i.dataset.ren, to = i.value.trim();
-  if (!to || to === from) { i.value = from; return; }
-  if (secOrder().includes(to) && !confirm(`'${to}' 업체가 이미 있어요. '${from}'의 상품을 '${to}'로 합칠까요?`)){ i.value = from; return; }
-  try {
-    const patch = {}; for (const p of Object.values(P)) if (p.sec === from) patch[`products/${sk(p.id)}/sec`] = to;
-    const secs = secOrder(); const k = secs.indexOf(from); const next = secs.includes(to) ? secs.filter(x => x !== from) : secs.map(x => x === from ? to : x);
-    patch.secs = next; await update(R(), patch); toast(`'${from}' → '${to}'`);
-  } catch (err){ toast(fbErr(err)); }
-});
 $('prodTbl').addEventListener('change', async e => {
   const inp = e.target.closest('[data-f]'); if (!inp) return; const id = inp.closest('tr').dataset.id; const f = inp.dataset.f; const p = P[id];
   let v = inp.value.trim();
@@ -832,7 +827,12 @@ $('prodTbl').addEventListener('change', async e => {
   }
   else if (f === 'rate') v = toNum(v) / 100;
   else if (['kg', 'settle', 'work', 'event'].includes(f)) v = toNum(v);
-  else if (f === 'sec') v = v || UNSORTED;
+  else if (f === 'sec'){
+    v = v || UNSORTED; const row = freeRow(v, id);
+    try { await update(R(`products/${sk(id)}`), { sec: v, row, tname: null, order: row ?? 1e6 }); Object.assign(p, { sec: v, row, tname: null });
+      toast(row ? `${v} · 엑셀 ${row}행으로 옮겼어요` : `⚠ ${v}에 빈 줄이 없어서 엑셀에는 안 들어가요`); render(); } catch (err){ toast(fbErr(err)); }
+    return;
+  }
   try { await set(R(`products/${sk(id)}/${f}`), v); p[f] = v; toast('저장했어요'); render(); } catch (err){ toast(fbErr(err)); }
 });
 $('prodTbl').addEventListener('click', async e => {
@@ -840,15 +840,20 @@ $('prodTbl').addEventListener('click', async e => {
   if (!confirm(`"${P[id].name}" 상품을 지울까요?`)) return;
   try { await remove(R('products/' + sk(id))); delete P[id]; render(); } catch (err){ toast(fbErr(err)); }
 });
-$('btnOut').onclick = () => {
-  try { const n = buildWorkbook(curMonth); toast(`날짜 시트 ${n}개로 만들었어요`); } catch (e){ console.error(e); toast('만들지 못했어요: ' + e.message); }
+$('btnOut').onclick = async () => {
+  const b = $('btnOut'); b.disabled = true; const t0 = b.textContent; b.textContent = '만드는 중…';
+  try {
+    const r = await exportTemplate(curMonth);
+    msg('msgOut', `✅ 날짜 시트 ${r.filled}개에 수량을 채웠어요` + (r.skipped.length ? `<br>⚠ 엑셀에 자리가 없어 빠진 상품 ${r.skipped.length}개: ${r.skipped.map(([k, q]) => `${esc(k)} (${won(q)}개)`).join(', ')}<br>처음 보는 바코드를 상품에 연결하거나, 상품 관리에서 엑셀 줄을 확인해 주세요.` : ''), r.skipped.length ? 'err' : 'ok');
+  } catch (e){ console.error(e); msg('msgOut', '만들지 못했어요: ' + esc(e.message), 'err'); }
+  b.disabled = false; b.textContent = t0;
 };
 $('btnClearB').onclick = async () => {
   if (!confirm('올린 발주 데이터를 모두 지울까요? (상품 기본 데이터와 광고비는 남아요)')) return;
   try { await remove(R('b')); } catch (e){ toast(fbErr(e)); }
 };
 $('btnBackup').onclick = () => {
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ v: 3, secs: secOrder(), products: P, b: BR, ads: ADS })], { type: 'application/json' }));
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ v: 4, secs: secOrder(), layout: LAYOUT, products: P, b: BR, ads: ADS })], { type: 'application/json' }));
   const d = new Date(); a.download = `출하일지_백업_${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.json`; a.click();
 };
 $('btnRestore').onclick = () => $('fileRestore').click();
@@ -857,7 +862,8 @@ $('fileRestore').onchange = async () => {
   try {
     const d = JSON.parse(await f.text()); if (!d.products || !d.b) throw new Error('형식이 달라요');
     if (!confirm('공유 저장소의 데이터를 백업 내용으로 바꿀까요? (모든 컴퓨터에 반영돼요)')) return;
-    await set(R(), {
+    await update(R(), {
+      layout: d.layout || null,
       products: Object.fromEntries(Object.values(d.products).map(p => [sk(p.id), p])),
       b: Object.fromEntries(Object.values(d.b).map(r => [sk(r.key), r])),
       ads: d.ads || {},
@@ -877,9 +883,11 @@ function startData(){
   unsubs.push(onValue(R('products'), snap => { P = {}; for (const p of Object.values(snap.val() || {})) P[p.id] = { ...p, bcs: p.bcs || [] }; ready.p = true; ok(); render(); }, fail));
   unsubs.push(onValue(R('b'), snap => { BR = {}; for (const r of Object.values(snap.val() || {})) BR[r.key] = r; ready.b = true; ok(); render(); }, fail));
   unsubs.push(onValue(R('secs'), snap => { SECS = (snap.val() || []).filter(Boolean); render(); }, fail));
+  unsubs.push(onValue(R('layout'), snap => { LAYOUT = snap.val(); render(); }, fail));
+  unsubs.push(onValue(R('tplmeta'), snap => { TPL = snap.val(); renderTpl(); }, fail));
   unsubs.push(onValue(R('ads'), snap => { ADS = snap.val() || {}; ready.ads = true; renderDaily(); renderDay(); }, fail));
 }
-function stopData(){ unsubs.forEach(u => u()); unsubs = []; P = {}; BR = {}; ADS = {}; SECS = []; ready = { p: false, b: false, ads: false }; render(); }
+function stopData(){ unsubs.forEach(u => u()); unsubs = []; P = {}; BR = {}; ADS = {}; SECS = []; LAYOUT = null; TPL = null; ready = { p: false, b: false, ads: false }; render(); }
 
 /* ═════════ 잠금 (핀번호) ═════════ */
 const PIN_EMAIL = 'pin@dajoeun-po-split.app', PIN_SUFFIX = 'dajo';
@@ -903,7 +911,7 @@ document.addEventListener('keydown', e => { if ($('lock').hidden) return;
 $('lockBtn').onclick = () => signOut(auth);
 onAuthStateChanged(auth, user => {
   const wrap = document.querySelector('.wrap');
-  if (user){ $('lock').hidden = true; wrap.classList.remove('locked'); startData(); showTab(['products', 'vendors'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'daily'); }
+  if (user){ $('lock').hidden = true; wrap.classList.remove('locked'); startData(); showTab(location.hash === '#products' ? 'products' : 'daily'); }
   else { stopData(); $('lock').hidden = false; wrap.classList.add('locked'); }
 });
 render();
