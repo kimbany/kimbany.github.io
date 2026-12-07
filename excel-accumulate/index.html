@@ -877,7 +877,12 @@ async function exportTemplate(){
     }
     prevEff = eff; if (q){ filled++; done.push(d); }
     for (const r of newRows) fillRowFormulas(ws, S, info, rows, r);
-    if (q || madeOf.has(d)) trimRight(ws, S, info);   // 채운 날짜 시트: 개당 이익 열부터 오른쪽은 지움
+    if (q || madeOf.has(d)){
+      trimRight(ws, S, info);   // 채운 날짜 시트: 개당 이익 열부터 오른쪽은 지움
+      // 센터수수료는 모든 상품 단가의 10%
+      const cFee = info.cols['센터수수료'];
+      if (cFee != null) for (const r of rows) S.setFormula(enc(r, cFee), `${XLSX.utils.encode_col(info.cPrice)}${r + 1}*10%`);
+    }
     if (d === 1){
       for (const p of named) S.setStr(`${p.ncol || XLSX.utils.encode_col(info.cName)}${p.row}`, p.name);
       // 빈 줄에 넣은 새 상품: 예전 상품이 남긴 숫자를 지우고 중량만 넣음 (수수료율은 그 업체 값 유지)
