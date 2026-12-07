@@ -4,17 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<title>엑셀 누적 도우미</title>
+<title>출하일지 자동 누적</title>
 <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <style>
 :root{
   --bg:#f5f6f8; --panel:#fff; --fg:#16181d; --muted:#6b717b; --line:#e2e5ea;
-  --accent:#2f62e8; --accent-soft:#e8eefd; --ok:#2f7a45; --warn:#b4441f; --warn-soft:#fbeae3; --chip:#eef0f4;
+  --accent:#2f62e8; --accent-soft:#e8eefd; --ok:#2f7a45; --ok-soft:#e3f3e7; --warn:#b4441f; --warn-soft:#fbeae3;
+  --amber:#8a5a00; --amber-soft:#fff3d6; --chip:#eef0f4;
   font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Malgun Gothic",system-ui,sans-serif;
 }
 @media (prefers-color-scheme:dark){:root{
   --bg:#0f1116; --panel:#171a21; --fg:#e7e9ee; --muted:#9aa0aa; --line:#2a2e38;
-  --accent:#7ea2ff; --accent-soft:#1f2a45; --ok:#7cc28f; --warn:#f0a27f; --warn-soft:#3a241b; --chip:#232733; color-scheme:dark}}
+  --accent:#7ea2ff; --accent-soft:#1f2a45; --ok:#7cc28f; --ok-soft:#1c2f22; --warn:#f0a27f; --warn-soft:#3a241b;
+  --amber:#f2c66b; --amber-soft:#3a2f17; --chip:#232733; color-scheme:dark}}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--fg);font-size:15px;line-height:1.55}
@@ -28,382 +31,558 @@ header a{color:var(--muted);font-size:.85rem;text-decoration:none}
 .tag.b{background:#8a4fd6}
 .hint{color:var(--muted);font-size:.88rem;margin:0}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.drop{border:2px dashed var(--line);border-radius:10px;padding:22px;text-align:center;color:var(--muted);cursor:pointer;transition:.15s}
+.drop{border:2px dashed var(--line);border-radius:10px;padding:20px;text-align:center;color:var(--muted);cursor:pointer;transition:.15s}
 .drop:hover,.drop.over{border-color:var(--accent);background:var(--accent-soft);color:var(--fg)}
 .drop b{color:var(--fg)}
-button,select,input[type=text]{font:inherit;font-size:.9rem}
+button,select{font:inherit;font-size:.9rem}
 button{border:1px solid var(--line);background:var(--panel);color:var(--fg);border-radius:8px;padding:7px 14px;cursor:pointer}
 button:hover{border-color:var(--accent)}
 button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+button.big{padding:11px 20px;font-size:1rem}
 button.danger{color:var(--warn)}
+button.sm{padding:2px 9px;font-size:.8rem}
 button:disabled{opacity:.45;cursor:not-allowed}
-select,input[type=text]{border:1px solid var(--line);background:var(--panel);color:var(--fg);border-radius:8px;padding:6px 8px;min-width:0}
-.stats{display:flex;gap:10px;flex-wrap:wrap}
-.stat{background:var(--chip);border-radius:8px;padding:8px 14px}
-.stat b{font-size:1.15rem;display:block}
-.stat span{font-size:.78rem;color:var(--muted)}
-.tbl{overflow:auto;max-height:460px;border:1px solid var(--line);border-radius:8px}
-table{border-collapse:collapse;width:100%;font-size:.85rem}
-th,td{border-bottom:1px solid var(--line);padding:6px 10px;text-align:left;white-space:nowrap}
-th{background:var(--chip);position:sticky;top:0;z-index:1;font-weight:600}
-td.num{text-align:right;font-variant-numeric:tabular-nums}
-tr.dup td{color:var(--muted);text-decoration:line-through}
-.map{display:grid;grid-template-columns:minmax(120px,1fr) 24px minmax(160px,1.4fr) minmax(110px,.8fr);gap:6px 10px;align-items:center}
-.map .h{font-size:.78rem;color:var(--muted);font-weight:600}
-.map .arrow{color:var(--muted);text-align:center}
-.map .acol{font-weight:600;overflow:hidden;text-overflow:ellipsis}
-.map input.fixed{width:100%}
-.keys{display:flex;flex-wrap:wrap;gap:6px}
-.keys label{background:var(--chip);border-radius:999px;padding:3px 10px;font-size:.85rem;cursor:pointer;user-select:none}
-.keys input{margin:0 4px 0 0;vertical-align:-1px}
+select{border:1px solid var(--line);background:var(--panel);color:var(--fg);border-radius:8px;padding:5px 8px;max-width:100%}
+.file{display:flex;gap:12px;align-items:center;background:var(--chip);border-radius:10px;padding:10px 14px;flex-wrap:wrap}
+.file .nm{font-weight:600;flex:1;min-width:200px;word-break:break-all}
+.file .meta{color:var(--muted);font-size:.85rem}
+.tbl{overflow:auto;max-height:520px;border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;font-size:.86rem}
+th,td{border-bottom:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:middle}
+th{background:var(--chip);position:sticky;top:0;z-index:1;font-weight:600;white-space:nowrap}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+td.bc{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.78rem;color:var(--muted);white-space:nowrap}
+.badge{display:inline-block;font-size:.74rem;font-weight:700;border-radius:999px;padding:1px 9px;white-space:nowrap}
+.badge.ok{background:var(--ok-soft);color:var(--ok)}
+.badge.chk{background:var(--amber-soft);color:var(--amber)}
+.badge.no{background:var(--warn-soft);color:var(--warn)}
+.badge.man{background:var(--accent-soft);color:var(--accent)}
+tr.need td{background:var(--amber-soft)}
+tr.none td{background:var(--warn-soft)}
 .msg{border-radius:8px;padding:10px 14px;font-size:.9rem}
 .msg.ok{background:var(--accent-soft)}
 .msg.err{background:var(--warn-soft);color:var(--warn)}
-.batches{display:flex;flex-direction:column;gap:6px}
-.batch{display:flex;gap:10px;align-items:center;font-size:.86rem;border-bottom:1px solid var(--line);padding:4px 0}
-.batch .src{font-weight:700;font-size:.72rem;border-radius:5px;padding:1px 6px;color:#fff;background:var(--accent)}
-.batch .src.b{background:#8a4fd6}
-.batch .name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.batch .meta{color:var(--muted);white-space:nowrap}
-.batch button{padding:2px 8px;font-size:.78rem}
-details summary{cursor:pointer;font-weight:600}
-@media (max-width:640px){.map{grid-template-columns:1fr 1fr}.map .arrow,.map .h.ar{display:none}}
+.steps{margin:0;padding-left:20px;color:var(--muted);font-size:.88rem}
+.steps li{margin:2px 0}
+.price{font-size:.78rem;color:var(--amber);white-space:nowrap}
+.sync{font-size:.8rem;color:var(--muted);display:inline-flex;gap:6px;align-items:center}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.dot.on{background:var(--ok)} .dot.off{background:var(--warn)}
+.lock{position:fixed;inset:0;background:var(--bg);display:flex;align-items:center;justify-content:center;z-index:30;padding:24px 16px}
+.lockbox{display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center;width:100%;max-width:300px}
+.lockbox h1{font-size:1.4rem;margin:0}
+.pins{display:flex;gap:14px;margin:6px 0}
+.pins span{width:16px;height:16px;border-radius:50%;border:2px solid var(--muted)}
+.pins span.on{background:var(--accent);border-color:var(--accent)}
+.err{color:var(--warn);min-height:1.4em;margin:0;font-size:.9rem}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;width:100%}
+.pad button{font-size:1.3rem;padding:14px 0;border-radius:12px}
+.pad button.blank{visibility:hidden}
+.wrap.locked{visibility:hidden}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:20px;background:var(--fg);color:var(--bg);padding:9px 16px;border-radius:8px;font-size:.9rem;z-index:40}
 </style>
 </head>
 <body>
-<div class="wrap">
+<div id="lock" class="lock">
+  <div class="lockbox">
+    <h1>출하일지 자동 누적</h1>
+    <p class="hint">핀번호 4자리를 넣어 주세요.<br>(발주서 업체 분배와 같은 핀번호)</p>
+    <div class="pins" id="pins"><span></span><span></span><span></span><span></span></div>
+    <p class="err" id="pinErr"></p>
+    <div class="pad" id="pad"></div>
+  </div>
+</div>
+<div id="toast" hidden></div>
+<div class="wrap locked">
   <header>
     <a href="../index.html">← 바로가기</a>
-    <h1>엑셀 누적 도우미</h1>
-    <p>A 엑셀은 그대로 쌓고, B 엑셀은 A 양식에 맞게 정리해서 쌓습니다. 데이터는 이 브라우저에만 저장됩니다.</p>
+    <h1>출하일지 자동 누적</h1>
+    <p>쿠팡 발주 SKU 리스트(B)를 올리면 <b>입고예정일</b> 날짜 시트에 <b>입고수량</b>과 <b>공급가(단가)</b>를 채워서, 일별수익 · 종합누계까지 반영된 출하일지(A)를 받을 수 있어요.</p>
+    <div class="row" style="margin-top:8px">
+      <span class="sync"><span class="dot" id="syncDot"></span><span id="syncText">공유 저장소에 연결하는 중…</span></span>
+      <button class="sm" id="lockBtn">🔒 잠그기</button>
+    </div>
   </header>
+  <div id="migrate"></div>
 
-  <!-- 누적 현황 -->
   <section class="card">
-    <h2>📦 누적 데이터 (A 양식)</h2>
-    <div class="stats">
-      <div class="stat"><b id="stRows">0</b><span>누적 행</span></div>
-      <div class="stat"><b id="stCols">0</b><span>열</span></div>
-      <div class="stat"><b id="stBatches">0</b><span>업로드 횟수</span></div>
-    </div>
-    <p class="hint" id="noSchema">아직 A 양식이 없습니다. 아래에서 <b>A 엑셀</b>을 먼저 한 번 올려 주세요. 첫 파일의 머리글(열 이름)이 A 양식이 됩니다.</p>
-    <div id="keyBox" hidden>
-      <p class="hint" style="margin-bottom:6px">중복 판단 기준 열 — 고른 열의 값이 모두 같은 행은 다시 쌓지 않습니다. (아무것도 고르지 않으면 모든 열이 같을 때만 중복)</p>
-      <div class="keys" id="keys"></div>
-    </div>
-    <div class="row">
-      <button class="primary" id="btnExport" disabled>⬇ 누적 엑셀 받기</button>
-      <input type="text" id="search" placeholder="검색" style="flex:1;max-width:240px">
-      <span style="flex:1"></span>
-      <button id="btnBackup">백업 받기</button>
-      <button id="btnRestore">백업 복원</button>
-      <button class="danger" id="btnReset">전체 초기화</button>
-    </div>
-    <div class="tbl" id="mainTbl" hidden></div>
-    <details id="batchBox" hidden>
-      <summary>업로드 기록</summary>
-      <div class="batches" id="batches" style="margin-top:8px"></div>
-    </details>
-  </section>
-
-  <!-- A 업로드 -->
-  <section class="card">
-    <h2><span class="tag">A</span> A 엑셀 올리기 — 그대로 누적</h2>
-    <p class="hint">A 양식과 같은 열 이름을 찾아서 아래에 붙입니다. 순서가 달라도 괜찮고, A 양식에 없는 열은 무시됩니다.</p>
-    <div class="drop" id="dropA"><b>A 엑셀 파일</b>을 끌어다 놓거나 눌러서 고르세요<br><small>.xlsx · .xls · .csv</small></div>
+    <h2><span class="tag">A</span> 월별 출하일지</h2>
+    <div id="aInfo"></div>
+    <div class="drop" id="dropA"><b>출하일지 엑셀(A)</b>을 끌어다 놓거나 눌러서 고르세요<br><small>일별수익 · 종합누계 · 1일~31일 시트가 있는 .xlsx</small></div>
     <div id="msgA"></div>
   </section>
 
-  <!-- B 업로드 -->
   <section class="card">
-    <h2><span class="tag b">B</span> B 엑셀 올리기 — 정리해서 A에 누적</h2>
-    <p class="hint">B 파일의 열을 A 양식의 어느 열로 옮길지 정하면, 그 규칙이 저장되어 다음부터는 올리기만 하면 됩니다.</p>
-    <div class="drop" id="dropB"><b>B 엑셀 파일</b>을 끌어다 놓거나 눌러서 고르세요<br><small>.xlsx · .xls · .csv</small></div>
+    <h2><span class="tag b">B</span> 쿠팡 발주 SKU 리스트</h2>
+    <p class="hint">같은 발주번호 · SKU를 다시 올리면 새 값으로 바뀌고(입고수량 갱신), 두 번 더해지지 않아요.</p>
+    <div class="drop" id="dropB"><b>PO_SKU_LIST 파일(B)</b>을 끌어다 놓거나 눌러서 고르세요<br><small>.csv · .xlsx — 여러 개 한 번에 가능</small></div>
     <div id="msgB"></div>
+  </section>
 
-    <div id="bWork" hidden style="display:flex;flex-direction:column;gap:12px">
-      <div class="row">
-        <label>시트 <select id="bSheet"></select></label>
-        <label>머리글 행 <select id="bHeaderRow"></select></label>
-        <label><input type="checkbox" id="bSkipEmpty" checked> 빈 행 / 합계 행 빼기</label>
-      </div>
-      <div>
-        <p class="hint" style="margin-bottom:8px"><b>정리 규칙</b> — A의 각 열에 B의 어떤 열을 넣을지 고르세요.</p>
-        <div class="map" id="map"></div>
-      </div>
-      <p class="hint" style="margin:0"><b>미리보기</b> — <span id="bPrevInfo"></span></p>
-      <div class="tbl" id="bPrev" style="max-height:300px"></div>
-      <div class="row">
-        <button class="primary" id="btnAddB">A에 누적하기</button>
-        <button id="btnCancelB">취소</button>
-      </div>
+  <section class="card" id="dayCard" hidden>
+    <h2>📅 날짜별 누적 현황 <span class="hint">(입고예정일 기준)</span></h2>
+    <div class="tbl"><table id="dayTbl"></table></div>
+  </section>
+
+  <section class="card" id="mapCard" hidden>
+    <h2>🔗 상품 연결 <span class="hint">B 상품 → A 출하일지의 어느 행에 넣을지</span></h2>
+    <p class="hint">이름이 거의 같으면 자동으로 연결돼요. <span class="badge chk">확인 필요</span> · <span class="badge no">연결 안 됨</span> 상품은 고르거나 확인을 눌러야 반영돼요. 한 번 정하면 바코드 기준으로 기억합니다.</p>
+    <div class="tbl"><table id="mapTbl"></table></div>
+  </section>
+
+  <section class="card" id="outCard" hidden>
+    <h2>⬇ 반영된 출하일지 받기</h2>
+    <ol class="steps">
+      <li>날짜 시트(예: 7일)의 <b>수량</b> 칸에 입고수량 합계를 넣어요. (B에 없는 상품 칸은 그대로 둡니다)</li>
+      <li>공급가가 그 날 단가와 다르면 <b>단가</b> 칸을 덮어쓰고 주황색으로 표시해요. 다음 날부터는 새 단가가 이어집니다.</li>
+      <li>엑셀에서 열면 일별수익 · 종합누계가 자동으로 다시 계산돼요. (광고비는 지금처럼 엑셀에서 입력)</li>
+    </ol>
+    <div class="row"><button class="primary big" id="btnOut">출하일지 받기</button><span class="hint" id="outInfo"></span></div>
+    <div id="msgOut"></div>
+  </section>
+
+  <section class="card">
+    <div class="row">
+      <button id="btnBackup">백업 받기</button>
+      <button id="btnRestore">백업 복원</button>
+      <span style="flex:1"></span>
+      <button class="danger" id="btnClearB">B 데이터 전체 지우기</button>
     </div>
+    <p class="hint">A 파일 · B 데이터 · 상품 연결은 공유 저장소에 저장돼서, 어느 컴퓨터에서 열어도 같은 내용이 보여요. 한 사람이 올리면 다른 사람 화면에도 바로 반영돼요.</p>
   </section>
 </div>
 
-<input type="file" id="fileA" accept=".xlsx,.xls,.csv" multiple hidden>
-<input type="file" id="fileB" accept=".xlsx,.xls,.csv" hidden>
+<input type="file" id="fileA" accept=".xlsx" hidden>
+<input type="file" id="fileB" accept=".csv,.xlsx,.xls" multiple hidden>
 <input type="file" id="fileRestore" accept=".json" hidden>
 
-<script>
-/* ───────── 저장 (IndexedDB) ───────── */
-const DB_NAME = 'excel-accumulate', STORE = 'kv';
-function idb(){ return new Promise((res, rej) => { const r = indexedDB.open(DB_NAME, 1);
-  r.onupgradeneeded = () => r.result.createObjectStore(STORE); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
-async function dbGet(k){ const d = await idb(); return new Promise((res, rej) => { const r = d.transaction(STORE).objectStore(STORE).get(k); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
-async function dbSet(k, v){ const d = await idb(); return new Promise((res, rej) => { const t = d.transaction(STORE, 'readwrite'); t.objectStore(STORE).put(v, k); t.oncomplete = res; t.onerror = () => rej(t.error); }); }
+<script type="module">
+import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js';
+import {getDatabase,ref,set,get,update,remove,onValue} from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js';
+import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut} from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js';
+/* 발주서 업체 분배(po-split)와 같은 Firebase · 같은 핀번호. 데이터는 shipment/ 아래에 따로 둠 */
+const fbApp = initializeApp({
+  apiKey:"AIzaSyATxzohCE0igPXBBI0zYwa0TnpmPuvQbrQ",
+  authDomain:"dajoeun-po-split.firebaseapp.com",
+  databaseURL:"https://dajoeun-po-split-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId:"dajoeun-po-split",
+  storageBucket:"dajoeun-po-split.firebasestorage.app",
+  messagingSenderId:"570629886618",
+  appId:"1:570629886618:web:15227c384a11334d4ac523"
+});
+const auth = getAuth(fbApp), db = getDatabase(fbApp);
+const R = path => ref(db, 'shipment' + (path ? '/' + path : ''));
+const sk = k => String(k).replace(/[.#$\[\]\/]/g, '_');   // Firebase 키에 못 쓰는 글자
 
-/* state: { columns:[], keys:[], rows:[{_b:batchId, values:[]}], batches:[{id,src,name,at,count}], mapping:{ [aCol]: {from, fixed, type} } } */
-let S = { columns: [], keys: [], rows: [], batches: [], mapping: {} };
-const save = () => dbSet('state', S);
+/* 예전(이 브라우저에만 저장하던) 데이터 — 공유 저장소로 옮길 때만 씀 */
+function idb(){ return new Promise((res, rej) => { const r = indexedDB.open('shipment-accumulate', 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+async function localGet(k){ try { const d = await idb(); return await new Promise(res => { const r = d.transaction('kv').objectStore('kv').get(k); r.onsuccess = () => res(r.result); r.onerror = () => res(null); }); } catch { return null; } }
 
-/* ───────── 도우미 ───────── */
+let A = null;        // { name, buf, at }  — 원본 A 파일
+let AM = null;       // A 분석 결과 (메모리)
+let BR = {};         // { key: {po, sku, name, barcode, date, qty, price, status, center} }
+let MAP = {};        // { barcode: { row } }
+let ready = { a: false, b: false, map: false };
+
+/* ═════════ 도우미 ═════════ */
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const norm = s => String(s ?? '').replace(/\s+/g, '').replace(/[()（）\[\]_\-·.:]/g, '').toLowerCase();
+const won = n => Math.round(n).toLocaleString('ko-KR');
 const pad = n => String(n).padStart(2, '0');
-function fmtDate(d){ return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; }
-function fmtDateTime(d){ return `${fmtDate(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}`; }
-function cellVal(v){
-  if (v instanceof Date){ return (v.getHours()||v.getMinutes()||v.getSeconds()) ? fmtDateTime(v) : fmtDate(v); }
-  if (typeof v === 'string') return v.trim();
-  return v ?? '';
-}
-const isEmpty = v => v === '' || v === null || v === undefined;
-function msg(el, text, kind = 'ok'){ $(el).innerHTML = text ? `<div class="msg ${kind}">${text}</div>` : ''; }
+function toast(t){ const x = $('toast'); x.textContent = t; x.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => x.hidden = true, 3000); }
+function fbErr(e){ const c = e?.code || e?.message || ''; return /permission|PERMISSION/i.test(c) ? '공유 저장소에 쓸 권한이 없어요 (Firebase 규칙에 shipment 경로 허용 필요)' : (e?.message || String(e)); }
+function msg(el, html, kind = 'ok'){ $(el).innerHTML = html ? `<div class="msg ${kind}">${html}</div>` : ''; }
+const colNum = s => s.split('').reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0);
+const colStr = n => { let s = ''; while (n > 0){ const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
+const splitRef = ref => { const m = ref.match(/^([A-Z]+)(\d+)$/); return [m[1], +m[2]]; };
+const NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+const toNum = v => { if (typeof v === 'number') return v; const n = Number(String(v ?? '').replace(/[,\s원]/g, '')); return isNaN(n) ? 0 : n; };
 
-async function readBook(file){
+function normName(s){
+  return String(s || '').replace(/\[[^\]]*\]/g, '').replace(/샤인머스켓/g, '샤인머스캣')
+    .replace(/\s*1\s*(개|팩)\s*$/, '').replace(/[\s,()/·\-_]/g, '').toLowerCase();
+}
+function bigrams(s){ const m = new Map(); for (let i = 0; i < s.length - 1; i++){ const g = s.slice(i, i + 2); m.set(g, (m.get(g) || 0) + 1); } return m; }
+function similarity(a, b){
+  if (!a || !b) return 0; if (a === b) return 1;
+  const A_ = bigrams(a), B_ = bigrams(b); let inter = 0;
+  for (const [g, n] of A_) inter += Math.min(n, B_.get(g) || 0);
+  return (2 * inter) / (Math.max(1, a.length - 1) + Math.max(1, b.length - 1));
+}
+
+/* ═════════ A 파일 분석 ═════════ */
+async function openA(buf){
+  const zip = await JSZip.loadAsync(buf);
+  const parser = new DOMParser();
+  const xml = async p => parser.parseFromString(await zip.file(p).async('string'), 'application/xml');
+  const wbDoc = await xml('xl/workbook.xml');
+  const relDoc = await xml('xl/_rels/workbook.xml.rels');
+  const rels = {}; for (const r of relDoc.getElementsByTagName('Relationship')) rels[r.getAttribute('Id')] = r.getAttribute('Target');
+  const sheets = {};
+  for (const s of wbDoc.getElementsByTagName('sheet')){
+    let t = rels[s.getAttribute('r:id')] || rels[s.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id')];
+    t = t.replace(/^\/?xl\//, ''); sheets[s.getAttribute('name')] = 'xl/' + t;
+  }
+  let sst = [];
+  if (zip.file('xl/sharedStrings.xml')){
+    const d = await xml('xl/sharedStrings.xml');
+    sst = [...d.getElementsByTagName('si')].map(si => [...si.getElementsByTagName('t')].map(t => t.textContent).join(''));
+  }
+  return { zip, xml, wbDoc, relDoc, sheets, sst };
+}
+function cellMap(doc){ const m = new Map(); for (const c of doc.getElementsByTagName('c')) m.set(c.getAttribute('r'), c); return m; }
+function cellVal(c, sst){
+  if (!c) return null;
+  const t = c.getAttribute('t'), v = c.getElementsByTagName('v')[0];
+  if (t === 's') return v ? sst[+v.textContent] : null;
+  if (t === 'inlineStr') return [...c.getElementsByTagName('t')].map(x => x.textContent).join('');
+  if (t === 'str' || t === 'e') return v ? v.textContent : null;
+  if (t === 'b') return v ? v.textContent === '1' : null;
+  return v ? Number(v.textContent) : null;
+}
+const hasF = c => !!(c && c.getElementsByTagName('f').length);
+function findLayout(cm, sst){
+  // 머리글 행: '수량'과 '단가'가 같이 있는 행
+  for (let r = 1; r <= 40; r++){
+    const cols = {};
+    for (let c = 1; c <= 40; c++){
+      const v = cellVal(cm.get(colStr(c) + r), sst);
+      if (typeof v === 'string'){ const k = v.replace(/\s/g, ''); if (!cols[k]) cols[k] = colStr(c); }
+    }
+    if (cols['수량'] && cols['단가']) return { headRow: r, qty: cols['수량'], price: cols['단가'], name: cols['상품명'], barcode: cols['바코드'] };
+  }
+  return null;
+}
+async function analyzeA(buf, fileName){
+  const X = await openA(buf);
+  const days = {};
+  for (let d = 1; d <= 31; d++) if (X.sheets[`${d}일`]) days[d] = X.sheets[`${d}일`];
+  if (!days[1]) throw new Error("'1일' 시트를 찾지 못했어요");
+  // 달(月): 일별수익 시트의 '12/1' 같은 날짜 또는 파일 이름
+  let month = null, year = null;
+  const fm = String(fileName).match(/(\d{2,4})\s*년\s*(\d{1,2})\s*월/);
+  if (fm){ year = fm[1].length === 2 ? 2000 + +fm[1] : +fm[1]; month = +fm[2]; }
+  if (!month && X.sheets['일별수익']){
+    const cm = cellMap(await X.xml(X.sheets['일별수익']));
+    for (const [, c] of cm){ const v = cellVal(c, X.sst); const m = typeof v === 'string' && v.match(/^(\d{1,2})\/1$/); if (m){ month = +m[1]; break; } }
+  }
+  // 1일 시트에서 상품 목록
+  const doc1 = await X.xml(days[1]); const cm1 = cellMap(doc1);
+  const L1 = findLayout(cm1, X.sst); if (!L1) throw new Error("'1일' 시트에서 수량 · 단가 머리글을 찾지 못했어요");
+  const hidden1 = new Set([...doc1.getElementsByTagName('row')].filter(r => r.getAttribute('hidden') === '1').map(r => +r.getAttribute('r')));
+  let endRow = L1.headRow + 2;
+  for (let r = L1.headRow + 2; r < 1000; r++){
+    const b = cellVal(cm1.get('B' + r), X.sst);
+    if (typeof b === 'string' && /총\s*계/.test(b)){ endRow = r; break; }
+    if (r > 990) endRow = r;
+  }
+  const nameCol = L1.name || 'E';
+  const products = []; let sec = null; const firstSecRows = [];
+  for (let r = L1.headRow + 2; r < endRow; r++){
+    const b = cellVal(cm1.get('B' + r), X.sst);
+    if (typeof b === 'string' && b.trim()) sec = b.replace(/\s+/g, ' ').trim();
+    let name = cellVal(cm1.get(nameCol + r), X.sst), barcode = '';
+    if (name != null && /^[\dA-Z]{8,}$/.test(String(name).trim())){ // 바코드가 상품명 칸에 밀려 들어간 행
+      barcode = String(name).trim(); name = cellVal(cm1.get(colStr(colNum(nameCol) + 1) + r), X.sst);
+    }
+    if (L1.barcode){ const bc = cellVal(cm1.get(L1.barcode + r), X.sst); if (bc) barcode = String(bc).trim(); }
+    name = typeof name === 'string' ? name.trim() : '';
+    if (!name || /^소\s*계$/.test(name)) continue;
+    const p = { row: r, sec, name, norm: normName(name), barcode, hidden: hidden1.has(r), used: 0 };
+    if (!sec) firstSecRows.push(p);
+    products.push(p);
+  }
+  const firstSec = products.find(p => p.sec)?.sec; firstSecRows.forEach(p => p.sec = firstSec || '');
+  // 각 날짜 시트: 열 위치 + 이미 수량이 들어간 행(자동 연결 우선순위)
+  const layouts = {}; const byRow = new Map(products.map(p => [p.row, p]));
+  for (const d of Object.keys(days)){
+    const doc = d == 1 ? doc1 : await X.xml(days[d]); const cm = d == 1 ? cm1 : cellMap(doc);
+    const L = findLayout(cm, X.sst); if (!L) continue; layouts[d] = L;
+    for (const p of products){ const v = cellVal(cm.get(L.qty + p.row), X.sst); if (typeof v === 'number' && v > 0) p.used++; }
+  }
+  return { month, year, products, byRow, layouts, days: Object.keys(days).map(Number) };
+}
+
+/* ═════════ B 파일 읽기 ═════════ */
+async function readB(file){
   const buf = await file.arrayBuffer();
-  return XLSX.read(buf, { type: 'array', cellDates: true, codepage: 949 });
+  let wb;
+  if (/\.csv$/i.test(file.name)){
+    let text; try { text = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch { text = new TextDecoder('euc-kr').decode(buf); }
+    wb = XLSX.read(text.replace(/^﻿/, ''), { type: 'string', raw: true });
+  } else wb = XLSX.read(buf, { type: 'array', cellDates: true });
+  const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: '' });
+  const hi = rows.findIndex(r => r.some(v => String(v).trim() === '입고예정일') && r.some(v => /barcode|바코드/i.test(String(v))));
+  if (hi < 0) throw new Error('입고예정일 · SKU Barcode 열을 찾지 못했어요');
+  const H = rows[hi].map(v => String(v).trim());
+  const ix = (...names) => { for (const n of names){ const i = H.findIndex(h => h === n); if (i >= 0) return i; } for (const n of names){ const i = H.findIndex(h => h.includes(n)); if (i >= 0) return i; } return -1; };
+  const c = { po: ix('발주번호'), sku: ix('SKU ID'), name: ix('SKU 이름', '상품명'), bc: ix('SKU Barcode', '바코드'), date: ix('입고예정일'),
+              qty: ix('입고수량'), price: ix('공급가'), status: ix('발주현황'), center: ix('물류센터') };
+  for (const [k, i] of Object.entries({ 입고예정일: c.date, 'SKU Barcode': c.bc, 'SKU 이름': c.name, 입고수량: c.qty, 공급가: c.price })) if (i < 0) throw new Error(`'${k}' 열이 없어요`);
+  const out = [];
+  for (const r of rows.slice(hi + 1)){
+    if (!r.some(v => String(v).trim())) continue;
+    let d = r[c.date];
+    if (d instanceof Date) d = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    else if (typeof d === 'number'){ const p = XLSX.SSF.parse_date_code(d); d = `${p.y}-${pad(p.m)}-${pad(p.d)}`; }
+    else { const m = String(d).match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})/) || String(d).match(/^(\d{4})(\d{2})(\d{2})$/); d = m ? `${m[1]}-${pad(m[2])}-${pad(m[3])}` : ''; }
+    const barcode = String(r[c.bc]).trim(), name = String(r[c.name]).trim();
+    if (!d || (!barcode && !name)) continue;
+    const po = c.po >= 0 ? String(r[c.po]).trim() : '', sku = c.sku >= 0 ? String(r[c.sku]).trim() : '';
+    out.push({ key: `${po}|${sku || barcode}|${d}`, po, sku, name, barcode: barcode || name, date: d, qty: toNum(r[c.qty]), price: toNum(r[c.price]),
+               status: c.status >= 0 ? String(r[c.status]).trim() : '', center: c.center >= 0 ? String(r[c.center]).trim() : '' });
+  }
+  return out;
 }
-function sheetRows(wb, name){
-  return XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: true, defval: '', blankrows: false }).map(r => r.map(cellVal));
+
+/* ═════════ 연결 (B 바코드 → A 행) ═════════ */
+function skuList(){
+  const m = new Map();
+  for (const r of Object.values(BR)){
+    if (!m.has(r.barcode)) m.set(r.barcode, { barcode: r.barcode, name: r.name, qty: 0, dates: new Set() });
+    const s = m.get(r.barcode); s.qty += r.qty; s.dates.add(r.date); s.name = r.name;
+  }
+  return [...m.values()];
 }
-/* 머리글 행 자동 찾기: 위쪽 15행 중 글자 칸이 가장 많은 행 */
-function guessHeader(rows){
-  let best = 0, bestScore = -1;
-  rows.slice(0, 15).forEach((r, i) => {
-    const filled = r.filter(v => !isEmpty(v));
-    const score = filled.filter(v => typeof v === 'string').length * 2 + filled.length;
-    if (filled.length >= 2 && score > bestScore){ best = i; bestScore = score; }
-  });
+function suggest(name, barcode){
+  if (!AM) return null;
+  const exact = AM.products.find(p => p.barcode && p.barcode === barcode);
+  if (exact) return { row: exact.row, sim: 1 };
+  const n = normName(name); let best = null;
+  for (const p of AM.products){
+    const sim = similarity(n, p.norm);
+    const score = sim + (p.hidden ? 0 : 0.05) + (p.used ? 0.08 : 0);
+    if (!best || score > best.score) best = { row: p.row, sim, score };
+  }
   return best;
 }
-function headerNames(row){
-  const seen = {};
-  return row.map((h, i) => { let n = String(h || '').trim() || `열${i+1}`; if (seen[n]) n += `_${++seen[n]}`; else seen[n] = 1; return n; });
-}
-const rowKey = vals => JSON.stringify(S.keys.length ? S.keys.map(k => String(vals[S.columns.indexOf(k)] ?? '')) : vals.map(v => String(v ?? '')));
-function existingKeys(){ return new Set(S.rows.map(r => rowKey(r.values))); }
-function looksLikeTotal(vals){ return vals.some(v => typeof v === 'string' && /^(합\s*계|총\s*계|소\s*계|total)$/i.test(v)); }
-
-/* ───────── 누적 ───────── */
-function addRows(src, name, list){
-  const keys = existingKeys();
-  const id = Date.now().toString(36);
-  let added = 0, dup = 0;
-  for (const values of list){
-    const k = rowKey(values);
-    if (keys.has(k)){ dup++; continue; }
-    keys.add(k); S.rows.push({ _b: id, values }); added++;
-  }
-  if (added) S.batches.push({ id, src, name, at: Date.now(), count: added });
-  return { added, dup };
+// 현재 확정된 연결: { row, state: 'user'|'auto'|'check'|'none', sug }
+function resolve(s){
+  const saved = MAP[s.barcode];
+  if (saved && saved.row === 0) return { row: 0, state: 'skip' };
+  if (saved && AM?.byRow.has(saved.row)) return { row: saved.row, state: 'user' };
+  const sug = suggest(s.name, s.barcode);
+  if (!sug || sug.sim < 0.55) return { row: null, state: 'none', sug };
+  if (sug.sim >= 0.9) return { row: sug.row, state: 'auto', sug };
+  return { row: null, state: 'check', sug };
 }
 
-/* ───────── A 업로드 ───────── */
-async function handleA(files){
-  msg('msgA', '');
-  const out = [];
-  for (const file of files){
-    try {
-      const wb = await readBook(file);
-      const rows = sheetRows(wb, wb.SheetNames[0]);
-      if (!rows.length){ out.push(`⚠ ${esc(file.name)}: 비어 있음`); continue; }
-      const hi = guessHeader(rows);
-      const heads = headerNames(rows[hi]);
-      const body = rows.slice(hi + 1).filter(r => r.some(v => !isEmpty(v)));
-      if (!S.columns.length){ S.columns = heads; }
-      const idx = S.columns.map(c => heads.findIndex(h => h === c || norm(h) === norm(c)));
-      const matched = idx.filter(i => i >= 0).length;
-      if (!matched){ out.push(`⚠ ${esc(file.name)}: A 양식과 같은 열 이름이 하나도 없어요. B 엑셀이라면 아래 B 칸에 올려 주세요.`); continue; }
-      const extra = heads.filter(h => !S.columns.some(c => c === h || norm(c) === norm(h)));
-      const list = body.map(r => idx.map(i => i >= 0 ? r[i] : ''));
-      const { added, dup } = addRows('A', file.name, list);
-      out.push(`✅ ${esc(file.name)}: <b>${added}행</b> 누적` + (dup ? ` · 중복 ${dup}행 건너뜀` : '')
-        + (matched < S.columns.length ? ` · A 열 ${S.columns.length - matched}개는 파일에 없어 빈칸` : '')
-        + (extra.length ? ` · 무시한 열: ${esc(extra.join(', '))}` : ''));
-    } catch (e){ out.push(`⚠ ${esc(file.name)}: 읽지 못했어요 (${esc(e.message)})`); }
-  }
-  await save(); render();
-  msg('msgA', out.join('<br>'), out.some(s => s.startsWith('⚠')) && !out.some(s => s.startsWith('✅')) ? 'err' : 'ok');
-}
-
-/* ───────── B 업로드 ───────── */
-let B = null; // { file, wb, sheet, rows, headerRow }
-async function handleB(file){
-  msg('msgB', '');
-  if (!S.columns.length){ msg('msgB', 'A 양식이 아직 없어요. 먼저 A 엑셀을 한 번 올려 주세요.', 'err'); return; }
-  try {
-    const wb = await readBook(file);
-    B = { file, wb };
-    $('bSheet').innerHTML = wb.SheetNames.map(n => `<option>${esc(n)}</option>`).join('');
-    // 저장된 규칙의 시트 이름이 있으면 그 시트로
-    if (S.bSheet && wb.SheetNames.includes(S.bSheet)) $('bSheet').value = S.bSheet;
-    loadBSheet(true);
-    $('bWork').hidden = false;
-  } catch (e){ msg('msgB', `읽지 못했어요 (${esc(e.message)})`, 'err'); }
-}
-function loadBSheet(auto){
-  B.sheet = $('bSheet').value;
-  B.rows = sheetRows(B.wb, B.sheet);
-  const hr = auto ? guessHeader(B.rows) : B.headerRow ?? 0;
-  B.headerRow = hr;
-  $('bHeaderRow').innerHTML = B.rows.slice(0, 15).map((r, i) =>
-    `<option value="${i}">${i+1}행: ${esc(r.filter(v => !isEmpty(v)).slice(0, 3).join(' · ').slice(0, 40))}</option>`).join('');
-  $('bHeaderRow').value = hr;
-  buildMap();
-}
-function bHeads(){ return headerNames(B.rows[B.headerRow] || []); }
-function buildMap(){
-  const heads = bHeads();
-  const opts = `<option value="">— 비워 두기 —</option><option value="__fixed">✎ 직접 입력값</option><option value="__file">📄 파일 이름</option><option value="__today">📅 오늘 날짜</option>`
-    + heads.map((h, i) => `<option value="${i}">${esc(h)}</option>`).join('');
-  $('map').innerHTML = `<div class="h">A 열</div><div class="h ar"></div><div class="h">B에서 가져올 열</div><div class="h">변환</div>`
-    + S.columns.map((c, ci) => {
-      const saved = S.mapping[c];
-      return `<div class="acol" title="${esc(c)}">${esc(c)}</div><div class="arrow">←</div>
-        <div class="row" style="flex-wrap:nowrap"><select data-ci="${ci}" class="mfrom" style="flex:1">${opts}</select>
-          <input type="text" class="fixed" data-ci="${ci}" placeholder="입력값" value="${esc(saved?.fixed || '')}" hidden></div>
-        <select data-ci="${ci}" class="mtype">
-          <option value="">그대로</option><option value="num">숫자로</option><option value="date">날짜로</option><option value="text">글자로</option>
-        </select>`;
-    }).join('');
-  $('map').querySelectorAll('.mfrom').forEach(s => {
-    const c = S.columns[s.dataset.ci], saved = S.mapping[c];
-    if (saved?.from?.startsWith?.('__')) s.value = saved.from;
-    else { const i = heads.findIndex(h => h === saved?.from); s.value = saved ? (i >= 0 ? String(i) : '') : s.value; }
-    if (!saved){ // 자동 매칭
-      let i = heads.findIndex(h => norm(h) === norm(c));
-      if (i < 0) i = heads.findIndex(h => norm(h) && (norm(h).includes(norm(c)) || norm(c).includes(norm(h))));
-      s.value = i >= 0 ? String(i) : '';
-    }
-    s.nextElementSibling.hidden = s.value !== '__fixed';
-  });
-  $('map').querySelectorAll('.mtype').forEach(s => { s.value = S.mapping[S.columns[s.dataset.ci]]?.type || ''; });
-  previewB();
-}
-function readMapping(){
-  const heads = bHeads(), m = {};
-  $('map').querySelectorAll('.mfrom').forEach(s => {
-    const ci = +s.dataset.ci, c = S.columns[ci];
-    const v = s.value;
-    m[c] = {
-      from: v === '' ? '' : v.startsWith('__') ? v : heads[+v],
-      idx: v === '' || v.startsWith('__') ? -1 : +v,
-      fixed: $('map').querySelector(`.fixed[data-ci="${ci}"]`).value,
-      type: $('map').querySelector(`.mtype[data-ci="${ci}"]`).value,
-    };
-  });
-  return m;
-}
-function convert(v, type){
-  if (isEmpty(v)) return '';
-  if (type === 'num'){
-    const n = Number(String(v).replace(/[,\s원₩%]/g, ''));
-    return isNaN(n) ? v : n;
-  }
-  if (type === 'date'){
-    if (typeof v === 'number' && v > 20000 && v < 80000){ const d = XLSX.SSF.parse_date_code(v); return `${d.y}-${pad(d.m)}-${pad(d.d)}`; }
-    const s = String(v).trim();
-    let m = s.match(/^(\d{4})[.\-/년\s]+(\d{1,2})[.\-/월\s]+(\d{1,2})/);
-    if (m) return `${m[1]}-${pad(m[2])}-${pad(m[3])}`;
-    m = s.match(/^(\d{4})(\d{2})(\d{2})$/);
-    if (m) return `${m[1]}-${m[2]}-${m[3]}`;
-    return s;
-  }
-  if (type === 'text') return String(v);
-  return v;
-}
-function transformB(){
-  const m = readMapping();
-  const today = fmtDate(new Date());
-  const body = B.rows.slice(B.headerRow + 1);
-  const skip = $('bSkipEmpty').checked;
-  const out = [];
-  for (const r of body){
-    if (skip && (!r.some(v => !isEmpty(v)) || looksLikeTotal(r))) continue;
-    const vals = S.columns.map(c => {
-      const x = m[c];
-      let v = x.from === '__fixed' ? x.fixed : x.from === '__file' ? B.file.name.replace(/\.[^.]+$/, '') : x.from === '__today' ? today : x.idx >= 0 ? r[x.idx] : '';
-      return convert(v, x.type);
-    });
-    // 가져온 열(B 열)이 전부 비면 빈 행으로 보고 뺌
-    if (skip && S.columns.every((c, i) => m[c].idx < 0 || isEmpty(vals[i]))) continue;
-    out.push(vals);
-  }
-  return { m, out };
-}
-function previewB(){
-  const { out } = transformB();
-  const keys = existingKeys(), seen = new Set();
-  let dup = 0;
-  const flags = out.map(v => { const k = rowKey(v); const d = keys.has(k) || seen.has(k); seen.add(k); if (d) dup++; return d; });
-  $('bPrevInfo').textContent = `${out.length}행 정리됨` + (dup ? ` · 그중 ${dup}행은 이미 있어서 건너뜀(취소선)` : '') + (out.length > 50 ? ' · 처음 50행만 표시' : '');
-  $('bPrev').innerHTML = tableHTML(S.columns, out.slice(0, 50), flags);
-  $('btnAddB').disabled = out.length - dup <= 0;
-}
-async function commitB(){
-  const { m, out } = transformB();
-  S.mapping = Object.fromEntries(Object.entries(m).map(([k, v]) => [k, { from: v.from, fixed: v.fixed, type: v.type }]));
-  S.bSheet = B.sheet;
-  const { added, dup } = addRows('B', B.file.name, out);
-  await save(); render();
-  msg('msgB', `✅ ${esc(B.file.name)}: 정리해서 <b>${added}행</b> 누적` + (dup ? ` · 중복 ${dup}행 건너뜀` : '') + ' · 정리 규칙을 저장했어요.');
-  B = null; $('bWork').hidden = true;
-}
-
-/* ───────── 화면 ───────── */
-function tableHTML(cols, rows, dupFlags){
-  return `<table><thead><tr><th>#</th>${cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>`
-    + rows.map((r, i) => `<tr${dupFlags?.[i] ? ' class="dup"' : ''}><td class="num">${i+1}</td>${r.map(v => `<td${typeof v === 'number' ? ' class="num"' : ''}>${esc(typeof v === 'number' ? v.toLocaleString('ko-KR') : v)}</td>`).join('')}</tr>`).join('')
-    + '</tbody></table>';
-}
+/* ═════════ 화면 ═════════ */
 function render(){
-  $('stRows').textContent = S.rows.length.toLocaleString('ko-KR');
-  $('stCols').textContent = S.columns.length;
-  $('stBatches').textContent = S.batches.length;
-  $('noSchema').hidden = !!S.columns.length;
-  $('keyBox').hidden = !S.columns.length;
-  $('btnExport').disabled = !S.rows.length;
-  $('keys').innerHTML = S.columns.map(c => `<label><input type="checkbox" value="${esc(c)}" ${S.keys.includes(c) ? 'checked' : ''}>${esc(c)}</label>`).join('');
-  const q = $('search').value.trim().toLowerCase();
-  let rows = S.rows.map(r => r.values);
-  if (q) rows = rows.filter(v => v.some(x => String(x).toLowerCase().includes(q)));
-  const shown = rows.slice(-300).reverse();
-  $('mainTbl').hidden = !S.columns.length;
-  $('mainTbl').innerHTML = S.columns.length ? tableHTML(S.columns, shown) +
-    (rows.length > 300 ? `<p class="hint" style="padding:8px 10px">최근 300행만 보여요 (전체 ${rows.length.toLocaleString('ko-KR')}행은 엑셀로 받으세요)</p>` : '') : '';
-  $('batchBox').hidden = !S.batches.length;
-  $('batches').innerHTML = S.batches.slice().reverse().map(b => `<div class="batch">
-      <span class="src ${b.src === 'B' ? 'b' : ''}">${b.src}</span><span class="name" title="${esc(b.name)}">${esc(b.name)}</span>
-      <span class="meta">${fmtDateTime(new Date(b.at))} · ${b.count}행</span>
-      <button data-undo="${b.id}">되돌리기</button></div>`).join('');
+  // A
+  if (A && AM){
+    $('aInfo').innerHTML = `<div class="file"><span class="nm">📗 ${esc(A.name)}</span>
+      <span class="meta">${AM.year ? AM.year + '년 ' : ''}${AM.month ? AM.month + '월' : '월 미확인'} · 상품 ${AM.products.length}개 · 날짜 시트 ${AM.days.length}개 · ${new Date(A.at).toLocaleString('ko-KR')} 올림</span></div>`;
+    $('dropA').innerHTML = '<b>다른 출하일지로 바꾸기</b> — 엑셀에서 광고비 등을 고친 뒤 다시 올려도 돼요';
+  } else { $('aInfo').innerHTML = ''; }
+
+  const all = Object.values(BR);
+  const skus = skuList(); const res = new Map(skus.map(s => [s.barcode, resolve(s)]));
+  // 날짜별
+  $('dayCard').hidden = !all.length;
+  const byDate = {};
+  for (const r of all){ (byDate[r.date] ||= []).push(r); }
+  const dates = Object.keys(byDate).sort();
+  $('dayTbl').innerHTML = `<thead><tr><th>입고예정일</th><th>넣을 시트</th><th class="num">SKU</th><th class="num">입고수량</th><th class="num">공급가 × 입고수량</th><th>연결</th><th></th></tr></thead><tbody>`
+    + dates.map(d => {
+      const rs = byDate[d]; const [y, m, dd] = d.split('-').map(Number);
+      const okMonth = !AM?.month || (AM.month === m && (!AM.year || AM.year === y));
+      const sheet = okMonth ? (AM?.days.includes(dd) ? `${dd}일` : '시트 없음') : '다른 달';
+      const unl = new Set(rs.filter(r => { const x = res.get(r.barcode); return x.row == null; }).map(r => r.barcode)).size;
+      return `<tr${okMonth ? '' : ' class="none"'}><td>${d}</td><td>${sheet}</td><td class="num">${new Set(rs.map(r => r.barcode)).size}</td>
+        <td class="num">${won(rs.reduce((a, r) => a + r.qty, 0))}</td><td class="num">${won(rs.reduce((a, r) => a + r.qty * r.price, 0))}</td>
+        <td>${unl ? `<span class="badge chk">${unl}개 미연결</span>` : '<span class="badge ok">모두 연결</span>'}</td>
+        <td><button class="sm danger" data-deldate="${d}">이 날짜 지우기</button></td></tr>`;
+    }).join('') + '</tbody>';
+
+  // 연결
+  $('mapCard').hidden = !skus.length || !AM;
+  if (AM){
+    const opts = ['<option value="">— 고르세요 —</option>', '<option value="0">✕ 넣지 않음</option>'];
+    let curSec = null;
+    for (const p of AM.products){
+      if (p.sec !== curSec){ if (curSec !== null) opts.push('</optgroup>'); opts.push(`<optgroup label="${esc(p.sec || '-')}">`); curSec = p.sec; }
+      opts.push(`<option value="${p.row}">${esc(p.name)}${p.hidden ? ' (숨김행)' : ''} · ${p.row}행</option>`);
+    }
+    opts.push('</optgroup>'); const optHtml = opts.join('');
+    const order = { none: 0, check: 1, auto: 2, user: 3, skip: 4 };
+    skus.sort((a, b) => order[res.get(a.barcode).state] - order[res.get(b.barcode).state] || a.name.localeCompare(b.name));
+    $('mapTbl').innerHTML = `<thead><tr><th>바코드</th><th>B 상품명 (쿠팡)</th><th class="num">입고수량</th><th>A 출하일지 상품</th><th>상태</th></tr></thead><tbody>`
+      + skus.map(s => {
+        const x = res.get(s.barcode);
+        const badge = { user: '<span class="badge man">연결됨</span>', auto: '<span class="badge ok">자동 연결</span>',
+          check: `<span class="badge chk">확인 필요</span> <button class="sm" data-confirm="${esc(s.barcode)}" data-row="${x.sug?.row}">맞아요</button>`,
+          none: '<span class="badge no">연결 안 됨</span>', skip: '<span class="badge">넣지 않음</span>' }[x.state];
+        const selVal = x.row != null ? x.row : (x.state === 'check' ? x.sug.row : '');
+        const p = AM.byRow.get(selVal);
+        return `<tr class="${x.state === 'check' ? 'need' : x.state === 'none' ? 'none' : ''}"><td class="bc">${esc(s.barcode)}</td><td>${esc(s.name)}</td>
+          <td class="num">${won(s.qty)}</td>
+          <td><select data-bc="${esc(s.barcode)}" data-val="${selVal}">${optHtml}</select>${p ? `<div class="hint" style="font-size:.76rem">${esc(p.sec || '')}</div>` : ''}</td>
+          <td>${badge}</td></tr>`;
+      }).join('') + '</tbody>';
+    $('mapTbl').querySelectorAll('select').forEach(s => s.value = s.dataset.val);
+  }
+  // 받기
+  $('outCard').hidden = !(A && AM && all.length);
+  const pending = skus.filter(s => res.get(s.barcode).row == null).length;
+  $('outInfo').textContent = pending ? `⚠ 연결 안 된 상품 ${pending}개는 빠져요` : '';
 }
 
-/* ───────── 내보내기 / 백업 ───────── */
-function download(blob, name){ const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
-function exportXlsx(){
-  const aoa = [S.columns, ...S.rows.map(r => r.values)];
-  const ws = XLSX.utils.aoa_to_sheet(aoa);
-  ws['!cols'] = S.columns.map((c, i) => ({ wch: Math.min(40, Math.max(6, ...aoa.slice(0, 200).map(r => String(r[i] ?? '').length * 1.6))) }));
-  S.columns.forEach((c, i) => { const ref = XLSX.utils.encode_cell({ r: 0, c: i }); ws[ref].s = { font: { bold: true }, fill: { fgColor: { rgb: 'E8EEFD' } } }; });
-  ws['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: aoa.length - 1, c: S.columns.length - 1 } }) };
-  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, '누적');
-  XLSX.writeFile(wb, `누적_${fmtDate(new Date())}.xlsx`);
+/* ═════════ 엑셀 쓰기 ═════════ */
+function translateFormula(f, dr, dc){
+  // 따옴표 문자열은 건드리지 않고, 상대 참조만 옮김
+  return f.split(/("(?:[^"]|"")*")/).map((part, i) => i % 2 ? part :
+    part.replace(/(?<![A-Za-z_\d.])(\$?)([A-Z]{1,3})(\$?)(\d+)(?![\d(A-Za-z_])/g, (m, d1, col, d2, row) =>
+      `${d1}${d1 ? col : colStr(colNum(col) + dc)}${d2}${d2 ? row : +row + dr}`)).join('');
+}
+function removeFormula(doc, c){
+  const f = c.getElementsByTagName('f')[0]; if (!f) return;
+  if (f.getAttribute('t') === 'shared' && f.hasAttribute('ref')){
+    // 공유 수식의 기준 칸이면, 남은 칸 중 첫 칸을 새 기준으로
+    const si = f.getAttribute('si');
+    const kids = [...doc.getElementsByTagName('f')].filter(x => x !== f && x.getAttribute('t') === 'shared' && x.getAttribute('si') === si);
+    if (kids.length){
+      const [mc, mr] = splitRef(c.getAttribute('r'));
+      const k0 = kids[0]; const [kc, kr] = splitRef(k0.parentNode.getAttribute('r'));
+      k0.textContent = translateFormula(f.textContent, kr - mr, colNum(kc) - colNum(mc));
+      let r1 = 1e9, r2 = 0, c1 = 1e9, c2 = 0;
+      for (const k of kids){ const [cc, rr] = splitRef(k.parentNode.getAttribute('r')); r1 = Math.min(r1, rr); r2 = Math.max(r2, rr); c1 = Math.min(c1, colNum(cc)); c2 = Math.max(c2, colNum(cc)); }
+      k0.setAttribute('ref', `${colStr(c1)}${r1}:${colStr(c2)}${r2}`);
+    }
+  }
+  f.remove();
+}
+function getCell(doc, rowMap, ref){
+  const [col, r] = splitRef(ref);
+  let row = rowMap.get(r);
+  if (!row){
+    row = doc.createElementNS(NS, 'row'); row.setAttribute('r', r);
+    const sd = doc.getElementsByTagName('sheetData')[0];
+    const after = [...sd.getElementsByTagName('row')].find(x => +x.getAttribute('r') > r);
+    sd.insertBefore(row, after || null); rowMap.set(r, row);
+  }
+  for (const c of row.getElementsByTagName('c')) if (c.getAttribute('r') === ref) return c;
+  const c = doc.createElementNS(NS, 'c'); c.setAttribute('r', ref);
+  const next = [...row.getElementsByTagName('c')].find(x => colNum(splitRef(x.getAttribute('r'))[0]) > colNum(col));
+  row.insertBefore(c, next || null);
+  // 같은 행 왼쪽 칸 서식 이어받기 대신 열 기본 서식 유지
+  return c;
+}
+function setNumber(doc, rowMap, ref, num, styleFn){
+  const c = getCell(doc, rowMap, ref);
+  removeFormula(doc, c);
+  c.removeAttribute('t');
+  for (const x of [...c.childNodes]) c.removeChild(x);
+  const v = doc.createElementNS(NS, 'v'); v.textContent = String(num); c.appendChild(v);
+  if (styleFn) c.setAttribute('s', styleFn(c.getAttribute('s') || '0'));
 }
 
-/* ───────── 이벤트 ───────── */
+async function buildOutput(){
+  const X = await openA(A.buf);
+  const ser = new XMLSerializer();
+  // 주황색 서식 준비
+  const stDoc = await X.xml('xl/styles.xml');
+  const fills = stDoc.getElementsByTagName('fills')[0];
+  const fill = stDoc.createElementNS(NS, 'fill');
+  fill.innerHTML = ''; const pf = stDoc.createElementNS(NS, 'patternFill'); pf.setAttribute('patternType', 'solid');
+  const fg = stDoc.createElementNS(NS, 'fgColor'); fg.setAttribute('rgb', 'FFFFC000'); const bg = stDoc.createElementNS(NS, 'bgColor'); bg.setAttribute('indexed', '64');
+  pf.appendChild(fg); pf.appendChild(bg); fill.appendChild(pf); fills.appendChild(fill);
+  const fillId = fills.getElementsByTagName('fill').length - 1; fills.setAttribute('count', fillId + 1);
+  const xfs = stDoc.getElementsByTagName('cellXfs')[0]; const xfList = [...xfs.getElementsByTagName('xf')];
+  const orangeCache = {};
+  const orange = s => {
+    if (orangeCache[s] != null) return orangeCache[s];
+    const base = xfList[+s] || xfList[0]; const x = base.cloneNode(true);
+    x.setAttribute('fillId', fillId); x.setAttribute('applyFill', '1'); xfs.appendChild(x);
+    const idx = xfs.getElementsByTagName('xf').length - 1; xfs.setAttribute('count', idx + 1);
+    return (orangeCache[s] = String(idx));
+  };
+
+  // 날짜별 · 행별 합계
+  const skus = skuList(); const res = new Map(skus.map(s => [s.barcode, resolve(s)]));
+  const plan = {}; // day -> row -> {qty, prices:Map}
+  let skippedMonth = 0, skippedSheet = 0;
+  for (const r of Object.values(BR)){
+    const x = res.get(r.barcode); if (x.row == null || x.row === 0) continue;
+    const [y, m, d] = r.date.split('-').map(Number);
+    if (AM.month && (AM.month !== m || (AM.year && AM.year !== y))){ skippedMonth++; continue; }
+    if (!AM.layouts[d]){ skippedSheet++; continue; }
+    const day = (plan[d] ||= new Map());
+    const e = day.get(x.row) || { qty: 0, prices: new Map() };
+    e.qty += r.qty; if (r.price) e.prices.set(r.price, (e.prices.get(r.price) || 0) + Math.max(1, r.qty));
+    day.set(x.row, e);
+  }
+  // 1일부터 차례로: 단가는 '앞 날짜 값을 이어받는' 수식이므로 실제 단가를 따라가며 비교
+  const eff = new Map(); let qtyCells = 0, priceCells = 0; const report = [];
+  for (const d of AM.days){
+    const L = AM.layouts[d]; if (!L) continue;
+    const path = X.sheets[`${d}일`]; const day = plan[d];
+    const doc = await X.xml(path); const cm = cellMap(doc);
+    const rowMap = new Map([...doc.getElementsByTagName('row')].map(r => [+r.getAttribute('r'), r]));
+    for (const p of AM.products){
+      const c = cm.get(L.price + p.row);
+      if (!hasF(c)){ const v = cellVal(c, X.sst); eff.set(p.row, typeof v === 'number' ? v : toNum(v)); }
+    }
+    if (!day) continue;
+    let changedPrice = 0;
+    for (const [row, e] of day){
+      setNumber(doc, rowMap, L.qty + row, e.qty); qtyCells++;
+      if (e.prices.size){
+        const price = [...e.prices.entries()].sort((a, b) => b[1] - a[1])[0][0];
+        if (Math.abs((eff.get(row) ?? NaN) - price) > 0.0001 || !eff.has(row)){
+          setNumber(doc, rowMap, L.price + row, price, orange); eff.set(row, price); priceCells++; changedPrice++;
+        }
+      }
+    }
+    report.push(`${d}일: 수량 ${day.size}칸${changedPrice ? ` · 단가 변경 ${changedPrice}칸` : ''}`);
+    X.zip.file(path, ser.serializeToString(doc));
+  }
+  X.zip.file('xl/styles.xml', ser.serializeToString(stDoc));
+  // 열 때 전체 다시 계산 + calcChain 제거(수식이 바뀐 칸이 있으므로)
+  let calc = X.wbDoc.getElementsByTagName('calcPr')[0];
+  if (!calc){ calc = X.wbDoc.createElementNS(NS, 'calcPr'); X.wbDoc.documentElement.appendChild(calc); }
+  calc.setAttribute('fullCalcOnLoad', '1');
+  X.zip.file('xl/workbook.xml', ser.serializeToString(X.wbDoc));
+  if (X.zip.file('xl/calcChain.xml')){
+    X.zip.remove('xl/calcChain.xml');
+    for (const r of [...X.relDoc.getElementsByTagName('Relationship')]) if (/calcChain/.test(r.getAttribute('Type'))) r.remove();
+    X.zip.file('xl/_rels/workbook.xml.rels', ser.serializeToString(X.relDoc));
+    const ct = await X.xml('[Content_Types].xml');
+    for (const o of [...ct.getElementsByTagName('Override')]) if (/calcChain/.test(o.getAttribute('PartName'))) o.remove();
+    X.zip.file('[Content_Types].xml', ser.serializeToString(ct));
+  }
+  const blob = await X.zip.generateAsync({ type: 'blob', compression: 'DEFLATE', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  return { blob, qtyCells, priceCells, report, skippedMonth, skippedSheet };
+}
+
+/* ═════════ 이벤트 ═════════ */
+async function loadA(file){
+  msg('msgA', '읽는 중…');
+  try {
+    const buf = await file.arrayBuffer();
+    const am = await analyzeA(buf, file.name);
+    const at = Date.now();
+    await update(R(), { aFile: b64(buf), aMeta: { name: file.name, at, size: buf.byteLength } });
+    A = { name: file.name, buf, at }; AM = am;
+    msg('msgA', `✅ 불러왔어요. ${am.month ? am.month + '월 · ' : ''}상품 ${am.products.length}개`);
+    render();
+  } catch (e){ console.error(e); msg('msgA', `올리지 못했어요: ${esc(fbErr(e))}`, 'err'); }
+}
+async function loadB(files){
+  const out = []; let ok = false;
+  for (const f of files){
+    try {
+      const rows = await readB(f); let add = 0, upd = 0; const patch = {};
+      for (const r of rows){ if (BR[r.key]) upd++; else add++; BR[r.key] = r; patch[sk(r.key)] = r; }
+      await update(R('b'), patch);
+      const ds = [...new Set(rows.map(r => r.date))].sort();
+      out.push(`✅ ${esc(f.name)}: ${rows.length}줄 (새로 ${add} · 갱신 ${upd}) · 입고예정일 ${ds.join(', ')}`); ok = true;
+    } catch (e){ out.push(`⚠ ${esc(f.name)}: ${esc(fbErr(e))}`); }
+  }
+  render();
+  msg('msgB', out.join('<br>') + (ok && !A ? '<br>이제 A 출하일지를 올려 주세요.' : ''), ok ? 'ok' : 'err');
+}
 function bindDrop(zone, input, fn){
   zone.onclick = () => input.click();
   input.onchange = () => { if (input.files.length) fn([...input.files]); input.value = ''; };
@@ -411,44 +590,139 @@ function bindDrop(zone, input, fn){
   zone.ondragleave = () => zone.classList.remove('over');
   zone.ondrop = e => { e.preventDefault(); zone.classList.remove('over'); if (e.dataTransfer.files.length) fn([...e.dataTransfer.files]); };
 }
-bindDrop($('dropA'), $('fileA'), handleA);
-bindDrop($('dropB'), $('fileB'), fs => handleB(fs[0]));
-$('bSheet').onchange = () => loadBSheet(true);
-$('bHeaderRow').onchange = () => { B.headerRow = +$('bHeaderRow').value; buildMap(); };
-$('bSkipEmpty').onchange = previewB;
-$('map').addEventListener('change', e => {
-  if (e.target.classList.contains('mfrom')) e.target.nextElementSibling.hidden = e.target.value !== '__fixed';
-  previewB();
+bindDrop($('dropA'), $('fileA'), fs => loadA(fs[0]));
+bindDrop($('dropB'), $('fileB'), loadB);
+
+$('mapTbl').addEventListener('change', async e => {
+  const s = e.target.closest('select'); if (!s) return;
+  const bc = s.dataset.bc;
+  try {
+    if (s.value === ''){ delete MAP[bc]; await remove(R('map/' + sk(bc))); }
+    else { MAP[bc] = { row: +s.value }; await set(R('map/' + sk(bc)), { bc, row: +s.value }); }
+  } catch (err){ toast(fbErr(err)); }
+  render();
 });
-$('map').addEventListener('input', e => { if (e.target.classList.contains('fixed')) previewB(); });
-$('btnAddB').onclick = commitB;
-$('btnCancelB').onclick = () => { B = null; $('bWork').hidden = true; msg('msgB', ''); };
-$('keys').addEventListener('change', async () => { S.keys = [...$('keys').querySelectorAll('input:checked')].map(i => i.value); await save(); });
-$('search').oninput = render;
-$('btnExport').onclick = exportXlsx;
-$('batches').addEventListener('click', async e => {
-  const id = e.target.dataset.undo; if (!id) return;
-  const b = S.batches.find(x => x.id === id);
-  if (!confirm(`「${b.name}」에서 쌓은 ${b.count}행을 지울까요?`)) return;
-  S.rows = S.rows.filter(r => r._b !== id); S.batches = S.batches.filter(x => x.id !== id);
-  await save(); render();
+$('mapTbl').addEventListener('click', async e => {
+  const b = e.target.closest('[data-confirm]'); if (!b) return;
+  const bc = b.dataset.confirm; MAP[bc] = { row: +b.dataset.row };
+  try { await set(R('map/' + sk(bc)), { bc, row: +b.dataset.row }); } catch (err){ toast(fbErr(err)); }
+  render();
 });
-$('btnBackup').onclick = () => download(new Blob([JSON.stringify(S)], { type: 'application/json' }), `누적백업_${fmtDate(new Date())}.json`);
+$('dayTbl').addEventListener('click', async e => {
+  const d = e.target.closest('[data-deldate]')?.dataset.deldate; if (!d) return;
+  if (!confirm(`입고예정일 ${d}의 B 데이터를 지울까요?`)) return;
+  const patch = {}; for (const k of Object.keys(BR)) if (BR[k].date === d){ delete BR[k]; patch[sk(k)] = null; }
+  try { await update(R('b'), patch); } catch (err){ toast(fbErr(err)); }
+  render();
+});
+$('btnOut').onclick = async () => {
+  const btn = $('btnOut'); btn.disabled = true; msg('msgOut', '만드는 중…');
+  try {
+    const r = await buildOutput();
+    const a = document.createElement('a'); a.href = URL.createObjectURL(r.blob); a.download = A.name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    msg('msgOut', `✅ 받았어요 — 수량 ${r.qtyCells}칸 · 단가 변경 ${r.priceCells}칸<br>${r.report.join('<br>')}`
+      + (r.skippedMonth ? `<br>⚠ 다른 달 입고예정일 ${r.skippedMonth}줄은 넣지 않았어요` : '')
+      + (r.skippedSheet ? `<br>⚠ 날짜 시트가 없어 ${r.skippedSheet}줄은 넣지 않았어요` : ''));
+  } catch (e){ console.error(e); msg('msgOut', `만들지 못했어요: ${esc(e.message)}`, 'err'); }
+  btn.disabled = false;
+};
+$('btnClearB').onclick = async () => { if (!confirm('올린 B 데이터를 모두 지울까요? (A 파일과 상품 연결은 남아요)')) return; BR = {}; try { await remove(R('b')); } catch (err){ toast(fbErr(err)); } render(); };
+
+function b64(buf){ let s = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); }
+function unb64(s){ const b = atob(s); const u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u.buffer; }
+$('btnBackup').onclick = () => {
+  const data = { v: 1, A: A ? { name: A.name, at: A.at, buf: b64(A.buf) } : null, B: BR, MAP };
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
+  const d = new Date(); a.download = `출하일지_백업_${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.json`; a.click();
+};
 $('btnRestore').onclick = () => $('fileRestore').click();
 $('fileRestore').onchange = async () => {
   const f = $('fileRestore').files[0]; $('fileRestore').value = ''; if (!f) return;
-  try { const d = JSON.parse(await f.text()); if (!Array.isArray(d.columns) || !Array.isArray(d.rows)) throw new Error('형식이 달라요');
-    if (!confirm('지금 데이터를 백업 파일 내용으로 바꿀까요?')) return;
-    S = { columns: [], keys: [], rows: [], batches: [], mapping: {}, ...d }; await save(); render(); alert('복원했어요.');
+  try {
+    const d = JSON.parse(await f.text()); if (!d.B || !d.MAP) throw new Error('형식이 달라요');
+    if (!confirm('지금 데이터를 백업 내용으로 바꿀까요?')) return;
+    await pushAll(d.A ? { name: d.A.name, at: Date.now(), buf: unb64(d.A.buf) } : null, d.B, d.MAP);
+    alert('복원했어요.');
   } catch (e){ alert('복원 실패: ' + e.message); }
 };
-$('btnReset').onclick = async () => {
-  if (!confirm('누적 데이터, A 양식, B 정리 규칙을 모두 지울까요? (먼저 "누적 엑셀 받기"나 "백업 받기"를 해 두세요)')) return;
-  S = { columns: [], keys: [], rows: [], batches: [], mapping: {} }; await save(); render();
-  B = null; $('bWork').hidden = true; msg('msgA', ''); msg('msgB', '');
-};
 
-(async () => { const d = await dbGet('state'); if (d) S = { ...S, ...d }; render(); })();
+/* ═════════ 공유 저장소 ═════════ */
+async function pushAll(a, b, map){
+  const body = {
+    b: Object.fromEntries(Object.values(b || {}).map(r => [sk(r.key), r])),
+    map: Object.fromEntries(Object.entries(map || {}).map(([bc, v]) => [sk(bc), { bc, row: v.row }])),
+  };
+  if (a){ body.aFile = b64(a.buf); body.aMeta = { name: a.name, at: a.at, size: a.buf.byteLength }; }
+  await update(R(), body);
+}
+function setSync(state, text){ $('syncDot').className = 'dot ' + state; $('syncText').textContent = text; }
+let unsubs = [], aLoading = null;
+function startData(){
+  setSync('', '공유 저장소에 연결하는 중…');
+  const fail = e => { setSync('off', fbErr(e)); };
+  unsubs.push(onValue(R('aMeta'), async snap => {
+    const m = snap.val(); ready.a = true;
+    if (!m){ A = null; AM = null; render(); checkMigrate(); return; }
+    if (A && A.at === m.at) return;
+    const token = aLoading = m.at; msg('msgA', '공유 저장소에서 출하일지를 불러오는 중…');
+    try {
+      const f = await get(R('aFile')); if (token !== aLoading) return;
+      const buf = unb64(f.val()); const am = await analyzeA(buf, m.name);
+      A = { name: m.name, at: m.at, buf }; AM = am; msg('msgA', ''); render();
+    } catch (e){ console.error(e); msg('msgA', `출하일지를 불러오지 못했어요: ${esc(fbErr(e))}`, 'err'); }
+  }, fail));
+  unsubs.push(onValue(R('b'), snap => {
+    const v = snap.val() || {}; BR = {}; for (const r of Object.values(v)) BR[r.key] = r;
+    ready.b = true; setSync('on', '공유 저장소 연결됨 · 어느 컴퓨터에서나 같은 데이터'); render(); checkMigrate();
+  }, fail));
+  unsubs.push(onValue(R('map'), snap => {
+    const v = snap.val() || {}; MAP = {}; for (const x of Object.values(v)) MAP[x.bc] = { row: x.row };
+    ready.map = true; render();
+  }, fail));
+}
+function stopData(){ unsubs.forEach(u => u()); unsubs = []; A = null; AM = null; BR = {}; MAP = {}; ready = { a: false, b: false, map: false }; render(); }
+
+/* 예전에 이 브라우저에만 저장한 데이터가 있고 공유 저장소가 비어 있으면 옮기기 제안 */
+async function checkMigrate(){
+  if (!ready.a || !ready.b) return;
+  const la = await localGet('A'), lb = (await localGet('B')) || {}, lm = (await localGet('MAP')) || {};
+  const needA = !A && la, needB = !Object.keys(BR).length && Object.keys(lb).length;
+  if (!needA && !needB){ $('migrate').innerHTML = ''; return; }
+  $('migrate').innerHTML = `<div class="msg ok">이 컴퓨터에 예전에 저장해 둔 데이터가 있어요${la ? ` (${esc(la.name)})` : ''}. 공유 저장소로 올리면 다른 컴퓨터에서도 보여요.
+    <button class="sm primary" id="btnMigrate" style="margin-left:6px">공유 저장소로 올리기</button></div>`;
+  $('btnMigrate').onclick = async () => {
+    try { await pushAll(needA ? { ...la, at: Date.now() } : null, needB ? lb : {}, lm); $('migrate').innerHTML = ''; toast('올렸어요.'); }
+    catch (e){ toast(fbErr(e)); }
+  };
+}
+
+/* ═════════ 잠금 (핀번호) ═════════ */
+const PIN_EMAIL = 'pin@dajoeun-po-split.app', PIN_SUFFIX = 'dajo';
+let pin = '', busy = false;
+const drawPins = () => [...$('pins').children].forEach((x, i) => x.classList.toggle('on', i < pin.length));
+async function tryPin(){
+  busy = true; $('pinErr').textContent = '확인 중…';
+  try { await signInWithEmailAndPassword(auth, PIN_EMAIL, pin + PIN_SUFFIX); $('pinErr').textContent = ''; }
+  catch (e){ const c = e?.code || '';
+    $('pinErr').textContent = c.includes('too-many-requests') ? '너무 많이 틀렸어요. 잠시 뒤 다시 해 주세요.'
+      : c.includes('network') ? '인터넷 연결을 확인해 주세요.' : '핀번호가 맞지 않아요.'; }
+  pin = ''; drawPins(); busy = false;
+}
+function press(k){ if (busy) return;
+  if (k === 'del') pin = pin.slice(0, -1); else if (/^[0-9]$/.test(k) && pin.length < 4) pin += k;
+  drawPins(); if (pin.length === 4) tryPin(); }
+['1','2','3','4','5','6','7','8','9','','0','del'].forEach(k => { const b = document.createElement('button');
+  if (!k){ b.className = 'blank'; b.tabIndex = -1; } b.textContent = k === 'del' ? '⌫' : k; b.onclick = () => press(k); $('pad').append(b); });
+document.addEventListener('keydown', e => { if ($('lock').hidden) return;
+  if (/^[0-9]$/.test(e.key)) press(e.key); else if (e.key === 'Backspace') press('del'); });
+$('lockBtn').onclick = () => signOut(auth);
+onAuthStateChanged(auth, user => {
+  const wrap = document.querySelector('.wrap');
+  if (user){ $('lock').hidden = true; wrap.classList.remove('locked'); startData(); }
+  else { stopData(); $('lock').hidden = false; wrap.classList.add('locked'); }
+});
+render();
 </script>
 </body>
 </html>
