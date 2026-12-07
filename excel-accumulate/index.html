@@ -1332,6 +1332,8 @@ $('btnClearB').onclick = async () => {
   if (!confirm('올린 발주 데이터와, 출하일지 표에서 고치고 저장한 내용(수기로 추가한 제품 포함)을 모두 지울까요? (상품 기본 데이터와 광고비는 남아요)')) return;
   try {
     BR = {}; DAYS = {}; for (const k of Object.keys(DRAFT)) delete DRAFT[k]; FILL.clear();
+    // 화면도 처음 상태로: 올린 출하일지(메모리) · 지난 업로드 안내 · 표
+    A_FILE = null; AIDX = null; gridDate = null; msg('msgB', ''); msg('msgOut', ''); renderTpl();
     await saveLocalB(); await saveLocalDays();
     await Promise.all([remove(R('b')), remove(R('days'))]).catch(() => {});
     render(); renderGrid(); toast('지웠어요');
