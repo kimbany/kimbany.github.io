@@ -144,7 +144,7 @@ input.bc{width:100%;min-width:200px}
   <!-- ───── 발주 · 일별수익 ───── -->
   <section class="card" data-tab="daily">
     <h2>📂 오늘 파일 올리기</h2>
-    <p class="hint"><b>어제까지 쌓인 출하일지 엑셀</b>과 오늘 <b>쿠팡 발주 SKU 리스트(PO_SKU_LIST)</b>를 같이 끌어다 놓으세요. 발주 리스트의 <b>입고예정일</b> 날짜의 출하일지 표가 아래에 만들어져요. 출하일지 엑셀은 사이트에 저장하지 않아요.</p>
+    <p class="hint"><b>어제까지 쌓인 출하일지 엑셀</b>과 오늘 <b>쿠팡 발주 SKU 리스트(PO_SKU_LIST)</b>를 같이 끌어다 놓으세요. 발주 리스트의 <b>입고예정일</b> 날짜의 출하일지 표가 아래에 만들어져요. 출하일지 엑셀은 공유 저장소에 올리지 않고 <b>이 컴퓨터 브라우저에만</b> 기억해 둬서, 새로고침해도 바로 엑셀을 받을 수 있어요.</p>
     <div class="drop" id="dropB"><b>출하일지 엑셀 + PO_SKU_LIST</b>를 끌어다 놓거나 눌러서 고르세요<br><small>한 번에 여러 개 가능 · 발주 리스트만 따로 더 올려도 돼요</small></div>
     <div id="msgB"></div>
     <div id="todayInfo"></div>
@@ -240,7 +240,7 @@ const sk = k => String(k).replace(/[.#$\[\]\/]/g, '_');
 /* products: { id: {id, sec, name, bcs:[], kg, settle, work, rate, event, order, hidden} }
    BR: { key: {key, po, sku, name, barcode, date, qty, price} }   ADS: { 'YYYY-MM-DD': 광고비(부가세 별도) } */
 let P = {}, BR = {}, ADS = {}, SECS = [], LAYOUT = null, TPL = null;
-let A_FILE = null, FILL = new Set();   // 이번에 올린 출하일지 엑셀 (메모리에만), 이번에 올린 발주 리스트의 입고예정일   // LAYOUT: 양식의 업체 · 줄 정보, TPL: 양식 파일 이름 등
+let A_FILE = null, FILL = new Set();   // 마지막으로 올린 출하일지 엑셀 (이 브라우저 IndexedDB 에만 보관, 서버에는 안 올림), 이번에 올린 발주 리스트의 입고예정일   // LAYOUT: 양식의 업체 · 줄 정보, TPL: 양식 파일 이름 등
 let DAYS = {}, AIDX = null;
 const DRAFT = {};   // date → { rows, del:Set, dirty }
 let gridDate = null;
@@ -461,7 +461,7 @@ function isSubtotal(ws, info, r){
 }
 function productRows(ws, info){ const out = []; for (let r = info.first; r < info.total; r++) if (!isSubtotal(ws, info, r)) out.push(r); return out; }
 
-async function registerTemplate(file){
+async function registerTemplate(file, fromLocal){
   const bytes = new Uint8Array(await file.arrayBuffer());
   const wb = XLSX.read(bytes, { type: 'array' });
   const idx = indexBook(wb); const ds = Object.keys(idx.days).map(Number).sort((a, b) => a - b);
@@ -477,6 +477,7 @@ async function registerTemplate(file){
     have.set(x.key, p); P[p.id] = p; patch[sk(p.id)] = p; added++;
   }
   AIDX = idx; A_FILE = { name: file.name, bytes };
+  if (!fromLocal) localA.put(A_FILE).catch(e => console.warn(e));
   if (TPL?.stored !== false) remove(R('template')).catch(() => {});
   const layout = { month: idx.month, blocks: secs.map(sec => ({ sec })) };
   await update(R(), { layout, secs, tplmeta: { name: file.name, at: Date.now(), size: bytes.length, stored: false } });
@@ -1499,15 +1500,27 @@ async function saveGrid(){
 $('btnSave').onclick = async () => {
   try { await saveGrid(); toast('저장했어요'); renderGrid(); } catch (e){ msg('msgOut', esc(fbErr(e)), 'err'); }
 };
-/* 출하일지 엑셀은 사이트에 저장하지 않아서, 새로고침했거나 다른 컴퓨터면 받기 전에 다시 골라야 함 */
+/* 출하일지 엑셀은 서버에 올리지 않고 이 브라우저(IndexedDB)에만 기억 → 새로고침해도 그걸로 바로 받기 */
+const localA = (() => {
+  const open = () => new Promise((ok, no) => { const q = indexedDB.open('excel-accumulate', 1); q.onupgradeneeded = () => q.result.createObjectStore('f'); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); });
+  const run = (mode, fn) => open().then(db => new Promise((ok, no) => { const t = db.transaction('f', mode); const q = fn(t.objectStore('f')); t.oncomplete = () => ok(q.result); t.onerror = () => no(t.error); }));
+  return { put: v => run('readwrite', s => s.put({ name: v.name, bytes: v.bytes, at: Date.now() }, 'A')), get: () => run('readonly', s => s.get('A')) };
+})();
+async function loadLocalA(){
+  const v = await localA.get(); if (!v?.bytes) return false;
+  await registerTemplate(new File([v.bytes], v.name), true); renderTpl(); return true;
+}
 $('fileA').onchange = async () => {
   const f = $('fileA').files[0]; $('fileA').value = ''; if (!f) return;
   msg('msgOut', '출하일지 읽는 중…');
   try { await registerTemplate(f); renderTpl(); await downloadOut(); }
   catch (e){ console.error(e); msg('msgOut', '출하일지를 읽지 못했어요: ' + esc(fbErr(e)), 'err'); }
 };
-$('btnOut').onclick = () => {
-  if (!A_FILE){ msg('msgOut', '📄 엑셀을 만들 <b>출하일지 엑셀(어제까지 쌓인 파일)</b>을 골라 주세요. 출하일지 파일은 사이트에 저장하지 않아서, 새로고침했거나 다른 컴퓨터에서는 다시 골라야 해요. 저장한 표 내용은 그대로 들어가요.'); $('fileA').click(); return; }
+$('btnOut').onclick = async () => {
+  if (!A_FILE){
+    let ok = false; try { ok = await loadLocalA(); } catch (e){ console.error(e); }
+    if (!ok){ msg('msgOut', '📄 이 컴퓨터에는 아직 출하일지 엑셀이 없어요. <b>출하일지 엑셀(어제까지 쌓인 파일)</b>을 한 번만 골라 주세요. 저장한 표 내용으로 바로 받아지고, 다음부터는 고르지 않아도 돼요.'); $('fileA').click(); return; }
+  }
   downloadOut();
 };
 async function downloadOut(){
