@@ -53,6 +53,9 @@ td.bc{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.78rem;color:v
 tr.sum td{font-weight:700;background:var(--chip)}
 tr.empty td{color:var(--muted)}
 tr.dim td{opacity:.55}
+tr.shared td{background:var(--shc)}
+tr.shared td:first-child{box-shadow:inset 4px 0 0 var(--shb)}
+.shtag{font-size:.74rem;color:var(--shb);font-weight:600}
 td.neg{color:var(--warn)}
 .badge{display:inline-block;font-size:.74rem;font-weight:700;border-radius:999px;padding:1px 9px;white-space:nowrap;background:var(--chip)}
 .badge.ok{background:var(--ok-soft);color:var(--ok)}
@@ -154,7 +157,7 @@ input.bc{width:100%;min-width:200px}
   <!-- ───── 상품 관리 ───── -->
   <section class="card" data-tab="products" hidden>
     <h2>🔗 바코드 매칭표 올리기</h2>
-    <p class="hint">상품 목록은 발주 탭에서 올린 <b>출하일지 엑셀</b>의 줄에서 만들어져요. <b>SKU Barcode · 구분(협력사) · 상품명</b> 열이 있는 엑셀을 올리면 바코드를 그 업체의 그 상품 줄에 한꺼번에 연결해요. 상품명이 <b>정확히 같은</b> 상품에만 붙이고, 상품 하나에는 바코드 하나만 둬요. 협력사가 "다조은, 에스엘"처럼 여러 곳이면 그 업체들 상품에 모두 붙이고, 발주 수량은 한 곳(상품 목록에서 "수량 받기"로 정함)으로 들어가요. 양식에 없는 상품은 그 업체의 빈 줄에 새로 넣어요.</p>
+    <p class="hint">상품 목록은 발주 탭에서 올린 <b>출하일지 엑셀</b>의 줄에서 만들어져요. <b>SKU Barcode · 구분(협력사) · 상품명</b> 열이 있는 엑셀을 올리면 바코드를 그 업체의 그 상품 줄에 한꺼번에 연결해요. 상품명이 <b>정확히 같은</b> 상품에만 붙이고, 상품 하나에는 바코드 하나만 둬요. 협력사가 "다조은, 에스엘"처럼 여러 곳이면 그 업체들 상품에 모두 붙이고, 발주 수량도 그 업체들 줄에 모두 들어가요 (상품 목록에 같은 색으로 표시). 양식에 없는 상품은 그 업체의 빈 줄에 새로 넣어요.</p>
     <div class="drop" id="dropMap"><b>바코드 매칭표 엑셀</b>을 끌어다 놓거나 눌러서 고르세요</div>
     <div id="msgMap"></div>
   </section>
@@ -247,12 +250,20 @@ function similarity(a, b){
 
 /* ═════════ 상품 · 바코드 ═════════ */
 function prodList(){ return Object.values(P).sort((a, b) => (a.row ?? a.order ?? 1e9) - (b.row ?? b.order ?? 1e9) || a.name.localeCompare(b.name)); }
-/* 상품 하나 = 바코드 하나. 바코드 하나는 여러 업체의 상품에 있을 수 있고, 그때 수량은 기본 상품(수량이 더 많이 들어간 줄)으로 */
+/* 상품 하나 = 바코드 하나. 바코드 하나는 여러 업체의 상품에 있을 수 있고, 그때 발주 수량은 그 업체들 상품에 모두 들어감 */
 function owners(bc){ return Object.values(P).filter(p => (p.bcs || []).includes(bc)); }
 const primaryOf = list => list.slice().sort((a, b) => (b.main ? 1 : 0) - (a.main ? 1 : 0) || (b.used || 0) - (a.used || 0) || (a.row ?? 1e9) - (b.row ?? 1e9))[0];
-function byBarcode(){
-  const m = new Map(); for (const p of Object.values(P)) for (const bc of p.bcs || []) if (bc) (m.get(bc) || m.set(bc, []).get(bc)).push(p);
-  return new Map([...m].map(([bc, l]) => [bc, primaryOf(l)]));
+function byBarcodeAll(){
+  const m = new Map(); for (const p of prodList()) for (const bc of p.bcs || []) if (bc) (m.get(bc) || m.set(bc, []).get(bc)).push(p);
+  return m;
+}
+function byBarcode(){ return new Map([...byBarcodeAll()].map(([bc, l]) => [bc, primaryOf(l)])); }
+/* 여러 업체에 같이 들어간 바코드마다 색 하나 */
+const SHARE_COLORS = [['#fff3d6', '#d08a00'], ['#e3f1ff', '#2b73c8'], ['#e9f8e6', '#3a9a2e'], ['#fbe6f1', '#c23d84'], ['#efe8ff', '#7650c9'], ['#e0f6f6', '#1f8f8f']];
+function shareColors(){
+  const out = new Map(); let i = 0;
+  for (const [bc, l] of byBarcodeAll()) if (l.length > 1) out.set(bc, SHARE_COLORS[i++ % SHARE_COLORS.length]);
+  return out;
 }
 const oneBc = v => [...new Set(String(v || '').split(/[,\s]+/).map(x => x.trim()).filter(Boolean))];
 function secOrder(){
@@ -288,7 +299,7 @@ async function autoLink(){
 /* ═════════ 계산 ═════════ */
 function monthsOf(){ return [...new Set(Object.values(BR).map(r => r.date.slice(0, 7)))].sort(); }
 function dayItems(date){
-  const bcMap = byBarcode(); const agg = new Map();
+  const bcMap = byBarcodeAll(); const agg = new Map();
   for (const r of Object.values(BR)){
     if (r.date !== date) continue;
     const e = agg.get(r.barcode) || { bc: r.barcode, bname: r.name, qty: 0, prices: new Map() };
@@ -296,8 +307,7 @@ function dayItems(date){
     agg.set(r.barcode, e);
   }
   const items = [];
-  for (const e of agg.values()){
-    const p = bcMap.get(e.bc);
+  for (const e of agg.values()) for (const p of bcMap.get(e.bc) || [null]){   // 바코드가 여러 업체에 있으면 업체마다 같은 수량
     const price = e.prices.size ? [...e.prices.entries()].sort((a, b) => b[1] - a[1])[0][0] : 0;
     const it = { bc: e.bc, sec: p?.sec || UNSORTED, name: p?.name || cleanName(e.bname), pid: p?.id || null,
       kg: p?.kg || 0, qty: e.qty, price, settle: p?.settle || 0, work: p?.work || 0, rate: p?.rate || 0, event: p?.event || 0, order: p?.row ?? p?.order ?? 1e9 };
@@ -412,9 +422,7 @@ function shareTag(p){
   const bc = (p.bcs || [])[0]; if (!bc) return '';
   const os = owners(bc); if (os.length < 2) return '';
   const others = os.filter(q => q !== p).map(q => esc(q.sec)).join(', ');
-  return byBarcode().get(bc) === p
-    ? `<div class="hint" style="font-size:.74rem">같은 바코드: ${others} · <b>발주 수량은 여기로</b></div>`
-    : `<div class="hint" style="font-size:.74rem">같은 바코드: ${others} · <button class="sm" data-main="${p.id}">수량 받기</button></div>`;
+  return `<div class="shtag">🔗 같은 바코드: ${others} · 발주 수량이 모든 업체에 똑같이 들어가요</div>`;
 }
 function renderProducts(){
   const list = prodList(); const f = $('prodFilter').value; const sf = $('prodSecFilter').value; const q = $('prodSearch').value.trim().toLowerCase();
@@ -430,16 +438,17 @@ function renderProducts(){
   const secSel = cur => `<select data-f="sec">${(secs.includes(cur) ? secs : [...secs, cur]).map(x => `<option${x === cur ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select>`;
   const groups = new Map(); for (const p of shown){ const k = p.sec || UNSORTED; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p); }
   const order = [...secs, ...[...groups.keys()].filter(k => !secs.includes(k))];
+  const SC = shareColors();
   let html = `<thead><tr><th>업체</th><th>관리 상품명</th><th>바코드 (쿠팡 SKU Barcode)</th><th class="num">엑셀 줄</th><th></th></tr></thead><tbody>`;
   for (const sec of order){
     const ps = groups.get(sec); if (!ps) continue;
     html += `<tr class="grp"><td colspan="5">${esc(sec)} · ${ps.length}개</td></tr>`;
-    html += ps.map(p => `<tr class="${p.hidden && !(p.bcs || []).length ? 'dim' : ''}" data-id="${p.id}">
+    html += ps.map(p => { const sc = SC.get((p.bcs || [])[0]); return `<tr class="${p.hidden && !(p.bcs || []).length ? 'dim' : ''}${sc ? ' shared' : ''}"${sc ? ` style="--shc:${sc[0]};--shb:${sc[1]}"` : ''} data-id="${p.id}">
       <td>${secSel(p.sec || UNSORTED)}</td>
       <td><input class="w" data-f="name" value="${esc(p.name)}"></td>
       <td><input class="bc mono" data-f="bcs" value="${esc((p.bcs || []).join(', '))}" placeholder="바코드 입력">${shareTag(p)}</td>
       <td class="num" style="white-space:nowrap">${p.row ? `${p.row}행${LAYOUT?.rows?.[p.row] ? '' : ' <span class="badge chk">새 줄</span>'}` : (LAYOUT ? '<span class="neg">⚠ 빈 줄 없음</span>' : '')}</td>
-      <td><button class="sm danger" data-del="${p.id}">삭제</button></td></tr>`).join('');
+      <td><button class="sm danger" data-del="${p.id}">삭제</button></td></tr>`; }).join('');
   }
   if (!shown.length) html += `<tr class="empty"><td colspan="5">${list.length ? '해당하는 상품이 없어요' : '아직 등록된 상품이 없어요. 위에서 출하일지 양식을 올리면 양식의 상품이 모두 들어와요.'}</td></tr>`;
   $('prodTbl').innerHTML = html + '</tbody>';
@@ -1103,10 +1112,9 @@ bindDrop($('dropMap'), $('fileMap'), async files => {
   msg('msgMap', '읽는 중…');
   try {
     const r = await importMapping(files[0]);
-    const multi = r.multi.map(m => { const pr = primaryOf(m.ids.map(id => P[id]).filter(Boolean));
-      return `${esc(m.name)}: ${m.ids.map(id => P[id]).filter(Boolean).map(p => p === pr ? `<b>${esc(p.sec)}</b>` : esc(p.sec)).join(' · ')}`; });
+    const multi = r.multi.map(m => `${esc(m.name)}: ${m.ids.map(id => P[id]).filter(Boolean).map(p => esc(p.sec)).join(' · ')}`);
     msg('msgMap', `✅ 매칭표대로 바코드 연결 ${r.linked}개 · 이미 같음 ${r.same}개${r.created ? ` · 새 상품 ${r.created}개` : ''}${r.cleaned ? ` · 잘못 붙어 있던 바코드 정리 ${r.cleaned}개` : ''}`
-      + (multi.length ? `<br>협력사가 여러 곳인 바코드 ${multi.length}개는 그 업체들 상품에 모두 붙였어요. 발주 수량은 <b>굵은 업체</b>로 들어가요 (상품 목록에서 "수량 받기"로 바꿀 수 있어요):<br>${multi.join('<br>')}` : '')
+      + (multi.length ? `<br>협력사가 여러 곳인 바코드 ${multi.length}개는 그 업체들 상품에 모두 붙였어요. 발주 수량은 양쪽 업체에 모두 들어가요 (상품 목록에 색으로 표시):<br>${multi.join('<br>')}` : '')
       + (r.conflict.length ? `<br>⚠ 매칭표에서 상품명은 같은데 바코드가 다른 것 ${r.conflict.length}개 — 첫 번째 바코드만 붙였어요: ${r.conflict.map(esc).join(' · ')}` : '')
       + (r.fail.length ? `<br>⚠ 양식에 없고 그 업체에 빈 줄도 없는 상품 ${r.fail.length}개는 바코드만 연결해 뒀어요. 이 상품이 발주에 들어오면 엑셀 양식에 줄을 추가해서 다시 올려 주세요.<details><summary>목록 보기</summary>${r.fail.map(esc).join('<br>')}</details>` : ''), r.conflict.length ? 'err' : 'ok');
     render();
@@ -1217,12 +1225,6 @@ $('prodTbl').addEventListener('change', async e => {
   try { await set(R(`products/${sk(id)}/${f}`), v); p[f] = v; toast('저장했어요'); render(); } catch (err){ toast(fbErr(err)); }
 });
 $('prodTbl').addEventListener('click', async e => {
-  const mid = e.target.closest('[data-main]')?.dataset.main;
-  if (mid){
-    const p = P[mid]; const patch = {}; for (const q of owners(p.bcs[0])){ q.main = q === p; patch[sk(q.id) + '/main'] = q === p; }
-    try { await update(R('products'), patch); toast(`이 바코드 발주 수량은 [${p.sec}] ${p.name}로 들어가요`); render(); } catch (err){ toast(fbErr(err)); }
-    return;
-  }
   const id = e.target.closest('[data-del]')?.dataset.del; if (!id) return;
   if (!confirm(`"${P[id].name}" 상품을 지울까요?`)) return;
   try { await remove(R('products/' + sk(id))); delete P[id]; render(); } catch (err){ toast(fbErr(err)); }
