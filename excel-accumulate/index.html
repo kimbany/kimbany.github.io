@@ -705,6 +705,7 @@ function sheetDom(doc, ws){
       else if (typeof res === 'boolean'){ el.setAttribute('t', 'b'); el.appendChild(mk('v', res ? '1' : '0')); }
       else { el.removeAttribute('t'); el.appendChild(mk('v', String(+(+res).toPrecision(15)))); }
     },
+    drop(el){ unshare(el); el.parentNode.removeChild(el); },
     hide(n, h){ const el = row(n); if (h) el.setAttribute('hidden', '1'); else el.removeAttribute('hidden'); },
     xml(){ return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n' + new XMLSerializer().serializeToString(doc).replace(/^<\?xml[^>]*\?>\s*/, ''); },
   };
@@ -728,6 +729,52 @@ function fillRowFormulas(ws, S, info, rows, target, fix = f => f){
     const g = fix(f) ?? f;
     S.setFormula(enc(target, c), /\//.test(g) && !/^IFERROR\(/i.test(g) ? `IFERROR(${g},0)` : g);   // 수량 0인 새 줄에서 #DIV/0! 안 나게
   }
+}
+/* 다른 날짜 시트에서 '같은 이름의 열' 칸 찾기 (1일 시트는 바코드 열이 있어 한 칸씩 밀려 있음) */
+function refMapper(wb){
+  const infos = {}, memo = new Map();
+  const inf = n => n in infos ? infos[n] : (infos[n] = wb.Sheets[n] ? sheetInfo(wb.Sheets[n]) : null);
+  const label = (ws, r, c, hr) => {
+    let lr = null;
+    if (r > hr) lr = hr;
+    else for (let k = r - 1; k >= 0; k--){ const x = ws[enc(k, c)]; if (x && !x.f && typeof x.v === 'string' && x.v.trim()){ lr = k; break; } }
+    if (lr == null) return null;
+    const lab = normH(ws[enc(lr, c)]?.v); if (!lab) return null;
+    let k = 0; for (let j = 0; j < c; j++) if (normH(ws[enc(lr, j)]?.v) === lab) k++;
+    return { lr, lab, k };
+  };
+  return (s0, ref, s1) => {
+    ref = ref.replace(/\$/g, ''); if (s0 === s1) return ref;
+    const key = s0 + '|' + ref + '|' + s1; if (memo.has(key)) return memo.get(key);
+    let out = ref;
+    const w0 = wb.Sheets[s0], w1 = wb.Sheets[s1], i0 = inf(s0), i1 = inf(s1);
+    if (w0 && w1 && i0 && i1){
+      const { r, c } = XLSX.utils.decode_cell(ref); const L = label(w0, r, c, i0.hr);
+      if (L){
+        const lr = L.lr === i0.hr ? i1.hr : L.lr; let k = 0;
+        for (let j = 0; j < 80; j++) if (normH(w1[enc(lr, j)]?.v) === L.lab){ if (k === L.k){ out = enc(r, j); break; } k++; }
+      }
+    }
+    memo.set(key, out); return out;
+  };
+}
+/* 날짜 시트에서 '개당 이익' 열부터 오른쪽(상품 표 부분)을 모두 지움. 남는 수식이 그 칸을 쓰면(센터수수료율 등) 숫자로 바꿔 넣음 */
+function trimRight(ws, S, info){
+  let cut = null;
+  for (let c = 0; c < 80; c++) if (normH(ws[enc(info.hr, c)]?.v) === '개당이익'){ cut = c; break; }
+  if (cut == null) return;
+  const top = info.hr - 1, gone = (r, c) => c >= cut && r >= top;
+  for (const ref of Object.keys(ws)){
+    if (ref[0] === '!') continue; const x = ws[ref]; if (!x?.f) continue;
+    const { r, c } = XLSX.utils.decode_cell(ref); if (gone(r, c)) continue;
+    let ch = false;
+    const nf = x.f.replace(/((?:'(?:[^']|'')+'|[A-Za-z0-9_ㄱ-힣.]+)!)?\$?([A-Z]{1,3})\$?(\d+)(?![\d(A-Za-z_])/g, (m, sh, col, row) => {
+      if (sh) return m; const cc = XLSX.utils.decode_col(col), rr = +row - 1; if (!gone(rr, cc)) return m;
+      ch = true; return String(toNum(ws[enc(rr, cc)]?.v));
+    });
+    if (ch) S.setFormula(ref, nf);
+  }
+  for (const el of S.cells()){ const { r, c } = XLSX.utils.decode_cell(el.getAttribute('r')); if (gone(r, c)) S.drop(el); }
 }
 /* 출하일지에 아직 없는 날짜 시트(예: 4일)를 바로 전날 시트를 그대로 복사해서 만듦 */
 async function addDaySheets(zip, days){
@@ -792,6 +839,7 @@ async function exportTemplate(){
   const bytes = made.length ? await zip.generateAsync({ type: 'uint8array' }) : A_FILE.bytes;
   const wb = XLSX.read(bytes, { type: 'array', cellFormula: true });
   const paths = await sheetPaths(zip); const madeOf = new Map(made.map(x => [x.d, x.src]));
+  const mapRef = refMapper(wb);
   const docs = {};
   const dom = async n => { if (!docs[n]){ const doc = new DOMParser().parseFromString(await zip.file(paths[n]).async('string'), 'application/xml'); docs[n] = sheetDom(doc, wb.Sheets[n]); } return docs[n]; };
   const m = +ym.slice(5), nd = daysInMonth(ym);
@@ -829,6 +877,7 @@ async function exportTemplate(){
     }
     prevEff = eff; if (q){ filled++; done.push(d); }
     for (const r of newRows) fillRowFormulas(ws, S, info, rows, r);
+    if (q || madeOf.has(d)) trimRight(ws, S, info);   // 채운 날짜 시트: 개당 이익 열부터 오른쪽은 지움
     if (d === 1){
       for (const p of named) S.setStr(`${p.ncol || XLSX.utils.encode_col(info.cName)}${p.row}`, p.name);
       // 빈 줄에 넣은 새 상품: 예전 상품이 남긴 숫자를 지우고 중량만 넣음 (수수료율은 그 업체 값 유지)
@@ -856,11 +905,11 @@ async function exportTemplate(){
       const dayList = Object.keys(paths).map(n => n.match(/^(\d{1,2})일$/)).filter(Boolean).map(x => +x[1]).sort((a, b) => a - b);
       const daySum = f => {
         if (!/^\s*=?\s*(?:(?:'\d{1,2}일'!\$?[A-Z]+\$?\d+|#REF!)\s*\+\s*)*(?:'\d{1,2}일'!\$?[A-Z]+\$?\d+|#REF!)\s*$/.test(f)) return null;
-        // 날짜 시트는 줄 배치가 같으니, 가장 앞 날짜(1일)가 가리키는 칸을 모든 날짜에 똑같이 씀
+        // 가장 앞 날짜(1일)가 가리키는 칸을 기준으로, 날짜 시트마다 같은 이름의 열 칸을 더함
         const terms = [...f.matchAll(/'(\d{1,2})일'!(\$?[A-Z]+\$?\d+)/g)].sort((a, b) => a[1] - b[1]);
         if (!terms.length) return null;
-        const cell = terms[0][2].replace(/\$/g, '');
-        return dayList.map(k => `'${k}일'!${cell}`).join('+');
+        const s0 = `${terms[0][1]}일`, cell = terms[0][2];
+        return dayList.map(k => `'${k}일'!${mapRef(s0, cell, `${k}일`)}`).join('+');
       };
       for (const ref of Object.keys(ts)){
         const f = ts[ref]?.f; if (!f || ref[0] === '!') continue;
@@ -870,6 +919,36 @@ async function exportTemplate(){
       for (const r of newRows) fillRowFormulas(ts, S, info, rows, r, daySum);
       for (const p of named){ const off = p.ncol ? XLSX.utils.decode_col(p.ncol) - (sheetInfo(wb.Sheets['1일'])?.cName ?? 0) : 0; S.setStr(enc(p.row - 1, info.cName + off), p.name); }
       if (LAYOUT?.month && LAYOUT.month !== m && typeof ts.B3?.v === 'string') S.setStr('B3', ts.B3.v.replace(/\d{1,2}\s*월/, `${m}월`));
+    }
+  }
+  // 일별수익: 날짜 시트가 있는 날은 그 시트를 가리키는 수식, 없는 날은 0 ('-'로 보임)
+  const dsh = wb.Sheets['일별수익'];
+  if (dsh && paths['일별수익']){
+    const S = await dom('일별수익');
+    const dayRows = [];
+    for (let r = 0; r < 80; r++){ const v = dsh[enc(r, 1)]?.v; const mm = typeof v === 'string' && v.match(/^\s*\d{1,2}\/(\d{1,2})\s*$/); if (mm) dayRows.push({ r, d: +mm[1] }); }
+    const ok = ({ r, d }) => {
+      if (!paths[`${d}일`]) return false; let any = false;
+      for (let c = 2; c < 30; c++){ const f = dsh[enc(r, c)]?.f; if (!f) continue; if (/#REF!/.test(f)) return false;
+        for (const x of f.matchAll(/'(\d{1,2})일'!/g)){ any = true; if (+x[1] !== d) return false; } }
+      return any;
+    };
+    const good = dayRows.filter(ok);
+    for (const row of dayRows){
+      if (good.includes(row)) continue;
+      const ref = good.slice().sort((a, b) => ((a.d > row.d) - (b.d > row.d)) || Math.abs(a.d - row.d) - Math.abs(b.d - row.d))[0];
+      if (!ref) continue;
+      const has = !!paths[`${row.d}일`];
+      for (let c = 2; c < 30; c++){
+        const f = dsh[enc(ref.r, c)]?.f; if (!f) continue;
+        const cell = enc(row.r, c);
+        if (!has && /'\d{1,2}일'!/.test(f)){ S.setNum(cell, 0); continue; }
+        const nf = f.replace(/'(\d{1,2})일'!(\$?[A-Z]{1,3}\$?\d+)|(?<![!A-Za-z0-9_'])(\$?)([A-Z]{1,3})(\$?)(\d+)(?![\d(A-Za-z_!])/g, (m, k, dref, a, col, b, rw) => {
+          if (k) return `'${row.d}일'!${mapRef(`${k}일`, dref, `${row.d}일`)}`;
+          return +rw === ref.r + 1 && !b ? `${a}${col}${row.r + 1}` : m;
+        });
+        S.setFormula(cell, nf);
+      }
     }
   }
   // 다른 달로 내보낼 때 일별수익의 날짜 · 요일 · 제목 바꾸기
