@@ -714,6 +714,8 @@ function sheetDom(doc, ws){
       else if (typeof res === 'boolean'){ el.setAttribute('t', 'b'); el.appendChild(mk('v', res ? '1' : '0')); }
       else { el.removeAttribute('t'); el.appendChild(mk('v', String(+(+res).toPrecision(15)))); }
     },
+    styleOf(ref){ return +(cell(ref).getAttribute('s') || 0); },
+    setStyle(ref, n){ cell(ref).setAttribute('s', n); },
     drop(el){ unshare(el); el.parentNode.removeChild(el); },
     hide(n, h){ const el = row(n); if (h) el.setAttribute('hidden', '1'); else el.removeAttribute('hidden'); },
     xml(){ return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n' + new XMLSerializer().serializeToString(doc).replace(/^<\?xml[^>]*\?>\s*/, ''); },
@@ -785,6 +787,32 @@ function trimRight(ws, S, info){
   }
   for (const el of S.cells()){ const { r, c } = XLSX.utils.decode_cell(el.getAttribute('r')); if (gone(r, c)) S.drop(el); }
 }
+/* styles.xml 에 배경색 칸 서식을 더함 (원래 서식은 그대로, 채우기 색만 바꾼 복사본) */
+async function styleBook(zip){
+  let x = await zip.file('xl/styles.xml')?.async('string');
+  const fM = x?.match(/<fills count="\d+">([\s\S]*?)<\/fills>/), cM = x?.match(/<cellXfs count="\d+">([\s\S]*?)<\/cellXfs>/);
+  if (!fM || !cM) return { fill: s => s, save(){} };
+  const nFills = (fM[1].match(/<fill>|<fill\b[^>]*[^/]>/g) || []).length;
+  const xfs = [...cM[1].matchAll(/<xf\b[^>]*?(?:\/>|>[\s\S]*?<\/xf>)/g)].map(m => m[0]);
+  const fills = [], extra = [], fillOf = new Map(), xfOf = new Map();
+  return {
+    fill(sIdx, rgb){
+      if (!fillOf.has(rgb)){ fillOf.set(rgb, nFills + fills.length); fills.push(`<fill><patternFill patternType="solid"><fgColor rgb="FF${rgb}"/><bgColor indexed="64"/></patternFill></fill>`); }
+      const k = sIdx + '|' + rgb;
+      if (!xfOf.has(k)){
+        const xf = (xfs[sIdx] || xfs[0]).replace(/\s(fillId|applyFill)="[^"]*"/g, '').replace(/^<xf\b/, `<xf fillId="${fillOf.get(rgb)}" applyFill="1"`);
+        xfOf.set(k, xfs.length + extra.length); extra.push(xf);
+      }
+      return xfOf.get(k);
+    },
+    save(){
+      if (!extra.length) return;
+      x = x.replace(fM[0], `<fills count="${nFills + fills.length}">${fM[1]}${fills.join('')}</fills>`)
+           .replace(cM[0], `<cellXfs count="${xfs.length + extra.length}">${cM[1]}${extra.join('')}</cellXfs>`);
+      zip.file('xl/styles.xml', x);
+    },
+  };
+}
 /* 출하일지에 아직 없는 날짜 시트(예: 4일)를 바로 전날 시트를 그대로 복사해서 만듦 */
 async function addDaySheets(zip, days){
   const made = [];
@@ -849,6 +877,13 @@ async function exportTemplate(){
   const wb = XLSX.read(bytes, { type: 'array', cellFormula: true });
   const paths = await sheetPaths(zip); const madeOf = new Map(made.map(x => [x.d, x.src]));
   const mapRef = refMapper(wb);
+  // 여러 업체에 같이 들어간 바코드의 상품 줄: 상품명 칸에 상품 관리 화면과 같은 색
+  const SB = await styleBook(zip), SC = shareColors(), rowColor = {};
+  for (const p of Object.values(P)){ const c = p.row && SC.get((p.bcs || [])[0]); if (c) rowColor[p.row - 1] = c[0].slice(1).toUpperCase(); }
+  const paint = (S, info) => {
+    const last = info.cKg != null && info.cKg > info.cName ? info.cKg - 1 : info.cName;
+    for (const [r, rgb] of Object.entries(rowColor)) for (let c = info.cName; c <= last; c++){ const ref = enc(+r, c); S.setStyle(ref, SB.fill(S.styleOf(ref), rgb)); }
+  };
   const docs = {};
   const dom = async n => { if (!docs[n]){ const doc = new DOMParser().parseFromString(await zip.file(paths[n]).async('string'), 'application/xml'); docs[n] = sheetDom(doc, wb.Sheets[n]); } return docs[n]; };
   const m = +ym.slice(5), nd = daysInMonth(ym);
@@ -888,6 +923,7 @@ async function exportTemplate(){
     for (const r of newRows) fillRowFormulas(ws, S, info, rows, r);
     if (q || madeOf.has(d)){
       trimRight(ws, S, info);   // 채운 날짜 시트: 개당 이익 열부터 오른쪽은 지움
+      paint(S, info);
       // 센터수수료는 모든 상품 단가의 10%
       const cFee = info.cols['센터수수료'];
       if (cFee != null) for (const r of rows) S.setFormula(enc(r, cFee), `${XLSX.utils.encode_col(info.cPrice)}${r + 1}*10%`);
@@ -930,6 +966,7 @@ async function exportTemplate(){
         const nf = daySum(f); if (nf && nf !== f.replace(/^=/, '')) S.setFormula(ref, nf);
       }
       for (const r of rows) S.hide(r + 1, !tot[r]);
+      paint(S, info);
       for (const r of newRows) fillRowFormulas(ts, S, info, rows, r, daySum);
       for (const p of named){ const off = p.ncol ? XLSX.utils.decode_col(p.ncol) - (sheetInfo(wb.Sheets['1일'])?.cName ?? 0) : 0; S.setStr(enc(p.row - 1, info.cName + off), p.name); }
       if (LAYOUT?.month && LAYOUT.month !== m && typeof ts.B3?.v === 'string') S.setStr('B3', ts.B3.v.replace(/\d{1,2}\s*월/, `${m}월`));
@@ -995,6 +1032,7 @@ async function exportTemplate(){
   evaluateBook(book);
   for (const [S, el, c] of els) S.cache(el, c.res);
   for (const [n, S] of Object.entries(docs)) zip.file(paths[n], S.xml());
+  SB.save();
   // 계산 순서 파일을 지우고, 열 때 모두 다시 계산
   if (zip.file('xl/calcChain.xml')){
     zip.remove('xl/calcChain.xml');
