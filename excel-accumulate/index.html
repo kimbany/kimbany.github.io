@@ -1329,8 +1329,9 @@ $('prodTbl').addEventListener('click', async e => {
   try { await remove(R('products/' + sk(id))); delete P[id]; render(); } catch (err){ toast(fbErr(err)); }
 });
 $('btnClearB').onclick = async () => {
-  if (!confirm('올린 발주 데이터를 모두 지울까요? (상품 기본 데이터와 광고비는 남아요)')) return;
-  try { await remove(R('b')); } catch (e){ toast(fbErr(e)); }
+  if (!confirm('올린 발주 데이터와, 출하일지 표에서 고치고 저장한 내용(수기로 추가한 제품 포함)을 모두 지울까요? (상품 기본 데이터와 광고비는 남아요)')) return;
+  try { await Promise.all([remove(R('b')), remove(R('days'))]); for (const k of Object.keys(DRAFT)) delete DRAFT[k]; FILL.clear(); toast('지웠어요'); }
+  catch (e){ toast(fbErr(e)); }
 };
 $('btnBackup').onclick = () => {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ v: 4, secs: secOrder(), layout: LAYOUT, products: P, b: BR, ads: ADS })], { type: 'application/json' }));
