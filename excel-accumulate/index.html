@@ -574,7 +574,7 @@ const XERR = msg => ({ err: msg });
 const isErr = v => v && typeof v === 'object' && 'err' in v;
 function tokenize(f){
   const out = []; let i = 0;
-  const re = /\s+|('(?:[^']|'')+'|[A-Za-z0-9_ㄱ-힣.]+)!(\$?[A-Z]{1,3}\$?\d+)(?::(\$?[A-Z]{1,3}\$?\d+))?|(\$?[A-Z]{1,3}\$?\d+)(?::(\$?[A-Z]{1,3}\$?\d+))?(?![A-Za-z0-9_(])|(\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+)|"((?:[^"]|"")*)"|([A-Za-z_][A-Za-z0-9_.]*)\(|(<>|<=|>=|[-+*/^&%(),=<>])/y;
+  const re = /\s+|('(?:[^']|'')+'|[A-Za-z0-9_ㄱ-힣.]+)!(\$?[A-Z]{1,3}\$?\d+)(?::(\$?[A-Z]{1,3}\$?\d+))?|(\$?[A-Z]{1,3}\$?\d+)(?::(\$?[A-Z]{1,3}\$?\d+))?(?![A-Za-z0-9_(])|(\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+)|"((?:[^"]|"")*)"|([A-Za-z_][A-Za-z0-9_.]*)\(|(<>|<=|>=|[-+*/^&%(),=<>])|(#(?:REF!|DIV\/0!|N\/A|VALUE!|NAME\?|NUM!|NULL!))/y;
   while (i < f.length){
     re.lastIndex = i; const m = re.exec(f); if (!m) throw new Error('수식을 읽지 못했어요: ' + f);
     i = re.lastIndex; if (/^\s+$/.test(m[0])) continue;
@@ -583,6 +583,7 @@ function tokenize(f){
     else if (m[6] != null) out.push({ t: 'num', v: +m[6] });
     else if (m[7] != null) out.push({ t: 'str', v: m[7].replace(/""/g, '"') });
     else if (m[8]) out.push({ t: 'fn', v: m[8].toUpperCase().replace(/^_XLFN\./, '') });
+    else if (m[10]) out.push({ t: 'err', v: m[10] });
     else out.push({ t: 'op', v: m[9] });
   }
   return out;
@@ -594,6 +595,7 @@ function parseFormula(f){
   function prim(){
     const t = next(); if (!t) throw new Error('수식이 끝났어요');
     if (t.t === 'num' || t.t === 'str') return { k: 'lit', v: t.v };
+    if (t.t === 'err') return { k: 'lit', v: XERR(t.v) };
     if (t.t === 'ref') return { k: 'ref', sheet: t.sheet, a: t.a, b: t.b };
     if (t.t === 'fn'){ const args = []; if (!isOp(')')) do { args.push(expr()); } while (isOp(',') && next()); if (!isOp(')')) throw new Error(') 없음'); next(); return { k: 'fn', f: t.v, args }; }
     if (t.t === 'op' && t.v === '('){ const e = expr(); next(); return e; }
@@ -714,7 +716,7 @@ async function sheetPaths(zip){
   return out;
 }
 /* 빈 줄에 새 상품을 넣을 때: 같은 시트의 다른 상품 줄 수식을 그 줄 번호로 옮겨 채움 */
-function fillRowFormulas(ws, S, info, rows, target){
+function fillRowFormulas(ws, S, info, rows, target, fix = f => f){
   let ref = null, best = -1;
   for (const r of rows){ let n = 0; for (let c = 0; c <= 40; c++) if (ws[enc(r, c)]?.f) n++; if (n > best){ best = n; ref = r; } }
   if (ref == null) return;
@@ -723,8 +725,60 @@ function fillRowFormulas(ws, S, info, rows, target){
     if (!src?.f || c === info.cQty || c === info.cPrice) continue;
     if (dst && (dst.f || (dst.v != null && dst.v !== ''))) continue;
     const f = src.f.replace(/(\$?[A-Z]{1,3})(\$?)(\d+)(?![\d(])/g, (m, a, d, n) => +n === ref + 1 ? `${a}${d}${target + 1}` : m);
-    S.setFormula(enc(target, c), f);
+    const g = fix(f) ?? f;
+    S.setFormula(enc(target, c), /\//.test(g) && !/^IFERROR\(/i.test(g) ? `IFERROR(${g},0)` : g);   // 수량 0인 새 줄에서 #DIV/0! 안 나게
   }
+}
+/* 출하일지에 아직 없는 날짜 시트(예: 4일)를 바로 전날 시트를 그대로 복사해서 만듦 */
+async function addDaySheets(zip, days){
+  const made = [];
+  for (const d of [...days].sort((a, b) => a - b)){
+    const paths = await sheetPaths(zip); if (paths[`${d}일`]) continue;
+    const have = Object.keys(paths).map(n => n.match(/^(\d{1,2})일$/)).filter(Boolean).map(m => +m[1]);
+    if (!have.length) continue;
+    const src = have.filter(x => x < d).sort((a, b) => b - a)[0] ?? Math.min(...have);
+    let x = await zip.file(paths[`${src}일`]).async('string');
+    // 다른 날짜 시트를 가리키는 수식은 날짜 차이만큼 옮김 ('2일'! → '3일'!)
+    x = x.replace(/(<f\b[^>]*>)([^<]*)(<\/f>)/g, (s, a, f, b) => a + f.replace(/(?:'|&apos;)(\d{1,2})일(?:'|&apos;)!/g, (t, k) => { const n = +k + d - src; return n >= 1 && n <= 31 ? `'${n}일'!` : t; }) + b);
+    // 메모 · 그림 · 인쇄설정 연결은 복사하지 않음
+    x = x.replace(/<(drawing|legacyDrawing|legacyDrawingHF|picture)\b[^>]*\/>/g, '').replace(/<tableParts\b[\s\S]*?<\/tableParts>|<tableParts\b[^>]*\/>/g, '')
+         .replace(/\s+r:id="[^"]*"/g, '').replace(/\s+tabSelected="1"/g, '').replace(/<sheetView\b/, '<sheetView tabSelected="1"');
+    // 다른 시트의 선택 표시는 지움 (엑셀을 열면 새 날짜 시트가 보이게)
+    for (const f of Object.values(paths)){ const t = await zip.file(f)?.async('string'); if (t && /tabSelected="1"/.test(t)) zip.file(f, t.replace(/\s+tabSelected="1"/g, '')); }
+    const nums = Object.keys(zip.files).map(f => f.match(/^xl\/worksheets\/sheet(\d+)\.xml$/)).filter(Boolean).map(m => +m[1]);
+    const file = `xl/worksheets/sheet${Math.max(0, ...nums) + 1}.xml`;
+    zip.file(file, x);
+    let rel = await zip.file('xl/_rels/workbook.xml.rels').async('string');
+    const ids = [...rel.matchAll(/Id="rId(\d+)"/g)].map(m => +m[1]); const rid = `rId${Math.max(0, ...ids) + 1}`;
+    rel = rel.replace('</Relationships>', `<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="${file.slice(3)}"/></Relationships>`);
+    zip.file('xl/_rels/workbook.xml.rels', rel);
+    let ct = await zip.file('[Content_Types].xml').async('string');
+    ct = ct.replace('</Types>', `<Override PartName="/${file}" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`);
+    zip.file('[Content_Types].xml', ct);
+    // workbook.xml: 날짜 순서 자리에 시트 넣기, 시트 번호로 걸린 이름(인쇄 영역 등) 번호 밀기
+    let wx = await zip.file('xl/workbook.xml').async('string');
+    const sheets = [...wx.matchAll(/<sheet\b[^>]*\/>/g)].map(m => m[0]);
+    const nameOf = s => (s.match(/name="([^"]+)"/)?.[1] || '').replace(/&amp;/g, '&');
+    const dayOf = s => +(nameOf(s).match(/^(\d{1,2})일$/)?.[1] || 0);
+    let pos = sheets.length; for (let i = 0; i < sheets.length; i++) if (dayOf(sheets[i]) > d){ pos = i; break; }
+    if (pos === sheets.length){ let last = -1; sheets.forEach((s, i) => { if (dayOf(s)) last = i; }); pos = last + 1; }
+    const srcIdx = sheets.findIndex(s => nameOf(s) === `${src}일`);
+    const sid = Math.max(0, ...sheets.map(s => +(s.match(/sheetId="(\d+)"/)?.[1] || 0))) + 1;
+    const el = `<sheet name="${d}일" sheetId="${sid}" r:id="${rid}"/>`;
+    wx = pos < sheets.length ? wx.replace(sheets[pos], el + sheets[pos]) : wx.replace(sheets[sheets.length - 1], sheets[sheets.length - 1] + el);
+    const extra = [];
+    wx = wx.replace(/<definedName\b([^>]*)>([^<]*)<\/definedName>/g, (s, a, v) => {
+      const m = a.match(/localSheetId="(\d+)"/); if (!m) return s;
+      const i = +m[1];
+      if (i === srcIdx && /_xlnm\.Print_Area|_xlnm\.Print_Titles/.test(a)) extra.push(`<definedName${a.replace(/localSheetId="\d+"/, `localSheetId="${pos}"`)}>${v.replace(/(?:'|&apos;)\d{1,2}일(?:'|&apos;)!/g, `'${d}일'!`)}</definedName>`);
+      return i >= pos ? s.replace(/localSheetId="\d+"/, `localSheetId="${i + 1}"`) : s;
+    });
+    if (extra.length) wx = wx.replace('</definedNames>', extra.join('') + '</definedNames>');
+    wx = /activeTab="/.test(wx) ? wx.replace(/activeTab="\d+"/, `activeTab="${pos}"`) : wx.replace(/<workbookView\b/, `<workbookView activeTab="${pos}"`);
+    zip.file('xl/workbook.xml', wx);
+    made.push({ d, src });
+  }
+  return made;
 }
 async function exportTemplate(){
   if (!A_FILE) throw new Error('출하일지 엑셀을 같이 올려 주세요 (어제까지 쌓인 파일)');
@@ -732,9 +786,12 @@ async function exportTemplate(){
   if (months.length > 1) throw new Error(`발주 리스트에 여러 달(${months.join(', ')})이 섞여 있어요. 한 달씩 올려 주세요`);
   const ym = months[0] || curMonth || new Date().toISOString().slice(0, 7);
   if (LAYOUT?.month && fill.length && +ym.slice(5) !== LAYOUT.month) throw new Error(`올린 출하일지는 ${LAYOUT.month}월 파일인데 발주 리스트의 입고예정일은 ${+ym.slice(5)}월이에요. ${+ym.slice(5)}월 출하일지를 올려 주세요`);
-  const bytes = A_FILE.bytes;
+  // 없는 날짜 시트는 전날 시트를 복사해서 만들고 나서 채움
+  const zip = await JSZip.loadAsync(A_FILE.bytes);
+  const made = await addDaySheets(zip, fill.map(x => +x.slice(8)));
+  const bytes = made.length ? await zip.generateAsync({ type: 'uint8array' }) : A_FILE.bytes;
   const wb = XLSX.read(bytes, { type: 'array', cellFormula: true });
-  const zip = await JSZip.loadAsync(bytes); const paths = await sheetPaths(zip);
+  const paths = await sheetPaths(zip); const madeOf = new Map(made.map(x => [x.d, x.src]));
   const docs = {};
   const dom = async n => { if (!docs[n]){ const doc = new DOMParser().parseFromString(await zip.file(paths[n]).async('string'), 'application/xml'); docs[n] = sheetDom(doc, wb.Sheets[n]); } return docs[n]; };
   const m = +ym.slice(5), nd = daysInMonth(ym);
@@ -768,7 +825,7 @@ async function exportTemplate(){
       eff[r] = cur;
       if (q?.[r] && pr?.[r] && pr[r] !== cur){ S.setNum(pRef, pr[r]); eff[r] = pr[r]; }
       tot[r] = (tot[r] || 0) + qty;
-      S.hide(r + 1, !qty);
+      if (q) S.hide(r + 1, !qty);   // 이번에 채운 날짜 시트만 빈 줄 숨기기
     }
     prevEff = eff; if (q){ filled++; done.push(d); }
     for (const r of newRows) fillRowFormulas(ws, S, info, rows, r);
@@ -780,9 +837,14 @@ async function exportTemplate(){
         for (const h of ['단가', '협력사정산가', '작업비', '행사비']) if (info.cols[h] != null && !q?.[r]) S.setNum(enc(r, info.cols[h]), null);
       }
     }
-    // 광고비 (부가세 별도 × 1.1)
+    // 새로 만든 시트: 제목의 날짜 바꾸기
+    if (madeOf.has(d)){
+      const src = madeOf.get(d);
+      for (let r = 0; r < 6; r++) for (let c = 0; c < 30; c++){ const v = ws[enc(r, c)]; if (v && !v.f && typeof v.v === 'string' && v.v.includes(`${src}일`)) S.setStr(enc(r, c), v.v.replace(new RegExp(`(^|\\D)${src}일`), `$1${d}일`)); }
+    }
+    // 광고비 (부가세 별도 × 1.1) — 새로 만든 시트는 전날 광고비가 남지 않게 0이라도 넣음
     const ad = d <= nd && FILL.has(`${ym}-${pad(d)}`) ? toNum(ADS[`${ym}-${pad(d)}`]) : 0;
-    if (ad){ const ac = adCell(ws); if (ac) S.setFormula(ac, `(${ad}*1.1)`); }
+    if (ad || madeOf.has(d)){ const ac = adCell(ws); if (ac) S.setFormula(ac, `(${ad}*1.1)`); }
   }
   // 종합누계: 새 상품 이름 · 수식, 한 달 동안 수량 없는 줄 숨기기
   const ts = wb.Sheets['종합누계'];
@@ -790,8 +852,22 @@ async function exportTemplate(){
     const info = sheetInfo(ts);
     if (info){
       const S = await dom('종합누계'); const rows = productRows(ts, info);
+      // '1일'!I20+'2일'!I20+…+#REF! 같은 날짜 합계 수식을 지금 있는 날짜 시트 전체 합으로 다시 씀
+      const dayList = Object.keys(paths).map(n => n.match(/^(\d{1,2})일$/)).filter(Boolean).map(x => +x[1]).sort((a, b) => a - b);
+      const daySum = f => {
+        if (!/^\s*=?\s*(?:(?:'\d{1,2}일'!\$?[A-Z]+\$?\d+|#REF!)\s*\+\s*)*(?:'\d{1,2}일'!\$?[A-Z]+\$?\d+|#REF!)\s*$/.test(f)) return null;
+        // 날짜 시트는 줄 배치가 같으니, 가장 앞 날짜(1일)가 가리키는 칸을 모든 날짜에 똑같이 씀
+        const terms = [...f.matchAll(/'(\d{1,2})일'!(\$?[A-Z]+\$?\d+)/g)].sort((a, b) => a[1] - b[1]);
+        if (!terms.length) return null;
+        const cell = terms[0][2].replace(/\$/g, '');
+        return dayList.map(k => `'${k}일'!${cell}`).join('+');
+      };
+      for (const ref of Object.keys(ts)){
+        const f = ts[ref]?.f; if (!f || ref[0] === '!') continue;
+        const nf = daySum(f); if (nf && nf !== f.replace(/^=/, '')) S.setFormula(ref, nf);
+      }
       for (const r of rows) S.hide(r + 1, !tot[r]);
-      for (const r of newRows) fillRowFormulas(ts, S, info, rows, r);
+      for (const r of newRows) fillRowFormulas(ts, S, info, rows, r, daySum);
       for (const p of named){ const off = p.ncol ? XLSX.utils.decode_col(p.ncol) - (sheetInfo(wb.Sheets['1일'])?.cName ?? 0) : 0; S.setStr(enc(p.row - 1, info.cName + off), p.name); }
       if (LAYOUT?.month && LAYOUT.month !== m && typeof ts.B3?.v === 'string') S.setStr('B3', ts.B3.v.replace(/\d{1,2}\s*월/, `${m}월`));
     }
@@ -840,7 +916,7 @@ async function exportTemplate(){
   a.download = A_FILE.name.replace(/\.xls[xm]?$/i, '') + '.xlsx'; document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
   const missing = fill.filter(d => !done.includes(+d.slice(8)));
-  return { filled, done, missing, skipped: [...skipped.entries()] };
+  return { filled, done, missing, made: made.map(x => x.d), skipped: [...skipped.entries()] };
 }
 function adCell(ws){
   for (let r = 0; r < 15; r++) for (let c = 0; c < 40; c++) if (normH(ws[enc(r, c)]?.v) === '광고비') return enc(r + 2, c);
@@ -1071,7 +1147,7 @@ $('btnOut').onclick = async () => {
   const b = $('btnOut'); b.disabled = true; const t0 = b.textContent; b.textContent = '만드는 중…';
   try {
     const r = await exportTemplate();
-    msg('msgOut', (r.done.length ? `✅ ${r.done.map(d => `'${d}일'`).join(', ')} 시트에 수량을 채우고 종합누계 · 일별수익까지 다시 계산했어요` : '⚠ 수량을 채운 날짜 시트가 없어요. 발주 리스트를 같이 올렸는지 확인해 주세요')
+    msg('msgOut', (r.made.length ? `✅ 출하일지에 ${r.made.map(d => `'${d}일'`).join(', ')} 시트를 새로 만들었어요 (전날 시트 복사)<br>` : '') + (r.done.length ? `✅ ${r.done.map(d => `'${d}일'`).join(', ')} 시트에 수량을 채우고 종합누계까지 다시 계산했어요` : '⚠ 수량을 채운 날짜 시트가 없어요. 발주 리스트를 같이 올렸는지 확인해 주세요')
       + (r.missing.length ? `<br>⚠ 출하일지에 ${r.missing.map(d => `'${+d.slice(8)}일'`).join(', ')} 시트가 없어서 못 채웠어요` : '') + (r.skipped.length ? `<br>⚠ 엑셀에 자리가 없어 빠진 상품 ${r.skipped.length}개: ${r.skipped.map(([k, q]) => `${esc(k)} (${won(q)}개)`).join(', ')}<br>처음 보는 바코드를 상품에 연결하거나, 상품 관리에서 엑셀 줄을 확인해 주세요.` : ''), (r.skipped.length || r.missing.length || !r.done.length) ? 'err' : 'ok');
   } catch (e){ console.error(e); msg('msgOut', '만들지 못했어요: ' + esc(e.message), 'err'); }
   b.disabled = false; b.textContent = t0;
