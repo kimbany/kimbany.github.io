@@ -158,7 +158,7 @@ input.bc{width:100%;min-width:200px}
 
   <section class="card" data-tab="daily" id="gridCard" hidden>
     <h2>📋 출하일지 <select id="gridDate"></select> <span id="gridState"></span></h2>
-    <p class="hint">엑셀 날짜 시트와 같은 표예요. 칸을 눌러 바로 고치고(엔터 · ↑↓로 이동), 업체마다 <b>＋ 제품 추가</b>로 줄을 넣어 직접 적을 수 있어요. 줄은 <b>업체별 · 상품명 순</b>으로 정리돼요. <b>저장하기</b>를 누르면 이 컴퓨터 브라우저에 보관되고(온라인에는 안 올림), <b>엑셀 다운받기</b>를 누르면 이 내용으로 그 날짜 시트 · 종합누계 · 일별수익을 채운 출하일지를 받아요. 센터수수료는 단가의 10%예요.</p>
+    <p class="hint">엑셀 날짜 시트와 같은 표예요. 칸을 눌러 바로 고치고(엔터 · ↑↓로 이동), 업체마다 <b>＋ 제품 추가</b>로 줄을 넣어 직접 적을 수 있어요. 줄은 <b>업체별 · 상품명 순</b>으로 정리돼요. <b>저장하기</b>는 지금 표 내용을 확정하는 거예요(어디에도 올리지 않아요). <b>엑셀 다운받기</b>를 누르면 이 내용으로 그 날짜 시트 · 종합누계 · 일별수익을 채운 출하일지를 받아요. 센터수수료는 단가의 10%예요.</p>
     <div class="row">
       <label class="hint">광고비 (부가세 별도) <input class="n" id="gridAd" placeholder="0" style="width:120px"></label>
       <div class="secs" id="gridSum"></div>
@@ -210,7 +210,7 @@ input.bc{width:100%;min-width:200px}
       <span style="flex:1"></span>
       <button class="danger" id="btnClearB">발주 데이터 전체 지우기</button>
     </div>
-    <p class="hint">업체 · 상품 · 바코드 · 광고비는 공유 저장소에 저장돼서 어느 컴퓨터에서나 같은 내용이 보여요. <b>발주 데이터와 표에서 저장한 내용(단가 · 수량)은 온라인에 올리지 않고 이 컴퓨터 브라우저에만</b> 보관해요.</p>
+    <p class="hint">업체 · 상품 · 바코드 · 광고비는 공유 저장소에 저장돼서 어느 컴퓨터에서나 같은 내용이 보여요. <b>발주 데이터와 표에서 고친 내용(단가 · 수량)은 어디에도 저장하지 않아요</b> — 이 화면에서만 쓰고, 새로고침하면 사라져요.</p>
   </section>
 </div>
 
@@ -1346,7 +1346,7 @@ $('fileRestore').onchange = async () => {
   const f = $('fileRestore').files[0]; $('fileRestore').value = ''; if (!f) return;
   try {
     const d = JSON.parse(await f.text()); if (!d.products || !d.b) throw new Error('형식이 달라요');
-    if (!confirm('백업 내용으로 바꿀까요? (상품 · 광고비는 모든 컴퓨터에, 발주 데이터는 이 컴퓨터에만 반영돼요)')) return;
+    if (!confirm('백업 내용으로 바꿀까요? (상품 · 광고비는 모든 컴퓨터에, 발주 데이터는 이 화면에만 반영돼요)')) return;
     BR = {}; for (const r of Object.values(d.b)) BR[r.key] = r; await saveLocalB();
     await update(R(), {
       layout: d.layout || null,
@@ -1509,24 +1509,16 @@ const localA = (() => {
   const open = () => new Promise((ok, no) => { const q = indexedDB.open('excel-accumulate', 1); q.onupgradeneeded = () => q.result.createObjectStore('f'); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); });
   const run = (mode, fn) => open().then(db => new Promise((ok, no) => { const t = db.transaction('f', mode); const q = fn(t.objectStore('f')); t.oncomplete = () => ok(q.result); t.onerror = () => no(t.error); }));
   return { put: v => run('readwrite', s => s.put({ name: v.name, bytes: v.bytes, at: Date.now() }, 'A')), get: () => run('readonly', s => s.get('A')),
-    getK: k => run('readonly', s => s.get(k)), setK: (k, v) => run('readwrite', s => s.put(v, k)) };
+};
 })();
-/* 발주 데이터(BR)와 표에서 저장한 내용(DAYS)은 단가가 있어서 온라인 DB에 두지 않고 이 브라우저에만 보관 */
-const saveLocalB = () => localA.setK('B', BR);
-const saveLocalDays = () => localA.setK('DAYS', DAYS);
+/* 발주 데이터(BR)와 표에서 확정한 내용(DAYS)은 단가가 있어서 어디에도 보관하지 않고 이 화면(메모리)에서만 씀.
+   저장하기 = 지금 표를 확정해서 엑셀 다운받기에 쓰겠다는 뜻 (새로고침하면 사라짐) */
+const saveLocalB = async () => {};
+const saveLocalDays = async () => {};
 async function loadLocalData(){
-  BR = (await localA.getK('B').catch(() => null)) || {}; DAYS = (await localA.getK('DAYS').catch(() => null)) || {};
-  // 예전에 온라인 DB에 올라가 있던 발주 데이터 · 저장한 표는 이 브라우저로 옮기고 온라인에서는 지움
-  try {
-    const [ob, od] = await Promise.all([get(R('b')), get(R('days'))]);
-    if (ob.exists() || od.exists()){
-      for (const r of Object.values(ob.val() || {})) if (!BR[r.key]) BR[r.key] = r;
-      for (const [k, v] of Object.entries(od.val() || {})) if (!DAYS[k]) DAYS[k] = v;
-      await saveLocalB(); await saveLocalDays();
-      await Promise.all([remove(R('b')), remove(R('days'))]);
-    }
-  } catch (e){ console.warn(e); }
-  ready.b = true; render(); if (!DRAFT[gridDate]?.dirty) renderGrid();
+  // 예전 버전이 온라인 DB에 올려 둔 발주 데이터 · 저장한 표는 지움
+  try { await Promise.all([remove(R('b')), remove(R('days'))]); } catch (e){ console.warn(e); }
+  ready.b = true; render();
 }
 async function loadLocalA(){
   const v = await localA.get(); if (!v?.bytes) return false;
