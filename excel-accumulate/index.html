@@ -127,7 +127,6 @@ input.bc{width:100%;min-width:200px}
 
 <div class="wrap locked">
   <header>
-    <a href="../index.html">← 바로가기</a>
     <h1>출하일지 자동 누적</h1>
     <p>쿠팡 발주 SKU 리스트를 올리면 <b>바코드</b>로 상품과 업체(삼영 · 다조은 · 휘프레시 …)를 구분해서 <b>입고예정일</b>별로 쌓고, 일별수익 · 종합누계 · 날짜별 시트가 있는 출하일지 엑셀로 만들어 드려요.</p>
     <div class="row" style="margin-top:8px">
@@ -1456,6 +1455,25 @@ $('gridTbl').addEventListener('input', e => {
   const x = DRAFT[gridDate].rows.find(r => r.k === i.dataset.k); if (!x) return;
   const f = i.dataset.f; x[f] = ['name', 'note'].includes(f) ? i.value : toNum(i.value); (x.ed ||= {})[f] = 1;
   markDirty(); gridTotals();
+});
+/* 수기로 넣은 줄: 상품명을 적고 나면, 올린 출하일지의 전날 → 그 전날 … 시트에서 같은 업체 · 같은 상품명을 찾아
+   중량 · 단가 · 협력사 정산가 · 작업비 · 행사비를 채움 (이미 적은 칸은 그대로) */
+function prevFor(sec, name, d){
+  const key = keyOf(sec, name);
+  if (AIDX) for (let k = d - 1; k >= 1; k--){ const hit = AIDX.days[k]?.byKey.get(key)?.find(x => x.price || x.settle) || AIDX.days[k]?.byKey.get(key)?.[0]; if (hit) return { ...hit, day: k }; }
+  const p = Object.values(P).find(q => keyOf(q.sec, q.name) === key || (q.tname && keyOf(q.sec, q.tname) === key));
+  return p && (p.settle || p.work || p.event || p.kg) ? { kg: p.kg, settle: p.settle, work: p.work, event: p.event, price: 0, day: 0 } : null;
+}
+$('gridTbl').addEventListener('change', e => {
+  const i = e.target.closest('input[data-f="name"]'); if (!i) return;
+  const x = DRAFT[gridDate]?.rows.find(r => r.k === i.dataset.k); if (!x?.manual || !x.name.trim()) return;
+  const h = prevFor(x.sec, x.name.trim(), gridDay(gridDate)); if (!h) return;
+  const got = [];
+  for (const f of ['kg', 'price', 'settle', 'work', 'event']) if (!x[f] && h[f]){ x[f] = h[f]; got.push(f); }
+  if (!got.length) return;
+  markDirty(); renderGrid();
+  document.querySelector(`#gridTbl input[data-k="${CSS.escape(x.k)}"][data-f="qty"]`)?.focus();   // 다음엔 수량을 적도록
+  toast(h.day ? `${h.day}일 시트의 값으로 채웠어요` : '상품 관리의 값으로 채웠어요');
 });
 $('gridTbl').addEventListener('keydown', e => {
   const i = e.target.closest('input.gi'); if (!i || !['Enter', 'ArrowDown', 'ArrowUp'].includes(e.key)) return;
