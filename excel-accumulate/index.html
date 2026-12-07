@@ -63,9 +63,16 @@ tr.shared td:first-child{box-shadow:inset 4px 0 0 var(--shb)}
 .sheet td.sec{font-weight:700;text-align:center;background:var(--chip);white-space:nowrap}
 .sheet input.gi{border:0;border-radius:0;background:transparent;width:78px;text-align:right;padding:4px 5px;font-size:.8rem}
 .sheet input.gi.t{text-align:left;width:100%;min-width:90px}
-.sheet td.name{min-width:300px;display:flex;align-items:center;gap:4px}
+.sheet td.name .nm{display:flex;align-items:center;gap:4px}
+/* 구분 · 상품명 열은 옆으로 넘겨도 왼쪽에 고정 */
+.sheet th.k0,.sheet td.sec,.sheet td.k0{position:sticky;left:0;z-index:2;width:76px;min-width:76px;max-width:76px}
+.sheet th.k1,.sheet td.k1{position:sticky;left:var(--k1,76px);z-index:2;width:320px;min-width:320px;max-width:320px;box-shadow:2px 0 0 var(--line)}
+.sheet th.k0,.sheet th.k1{z-index:4}
+.sheet td.k1{background:var(--panel)}
+.sheet tr.sum td.k0,.sheet tr.sum td.k1{background:var(--chip)}
+.sheet tr.total td.k0{width:auto;max-width:none}
 .sheet input.gi:focus{outline:2px solid var(--accent);background:var(--panel)}
-.sheet tr.addrow td{background:transparent;padding:3px 6px}
+.sheet tr.addrow td{background:var(--panel);padding:3px 6px}
 .sheet tr.total td{background:#e3ecd6;font-weight:700}
 @media (prefers-color-scheme:dark){.sheet td.g.y{background:#3a3618}.sheet tr.total td{background:#2a3322}}
 td.neg{color:var(--warn)}
@@ -1404,23 +1411,25 @@ function renderGrid(){
   const so = secOrder(); const secs = [...so]; for (const r of rows) if (!secs.includes(r.sec)) secs.push(r.sec);
   const num = (x, f, cls = '') => `<td class="g ${cls}"><input class="gi" data-k="${esc(x.k)}" data-f="${f}" value="${x[f] ? x[f] : ''}" inputmode="decimal"></td>`;
   const c = (k, f, v, cls = '') => `<td class="num ${cls}" data-k="${esc(k)}" data-c="${f}">${v}</td>`;
-  let html = `<thead><tr><th>구분</th><th>상품명</th><th class="num">중량(kg)</th><th class="num">수량</th><th class="num">총중량</th><th class="num">단가</th><th class="num">매출액</th><th>비고</th>
+  let html = `<thead><tr><th class="k0">구분</th><th class="k1">상품명</th><th class="num">중량(kg)</th><th class="num">수량</th><th class="num">총중량</th><th class="num">단가</th><th class="num">매출액</th><th>비고</th>
     <th class="num">협력사 정산가</th><th class="num">정산가 소계</th><th class="num">작업비</th><th class="num">센터수수료</th><th class="num">행사비</th><th class="num">회사수익</th><th></th></tr></thead><tbody>`;
   for (const sec of secs){
     const list = rows.filter(r => r.sec === sec);
     if (!list.length && !so.includes(sec)) continue;
     html += list.map((x, i) => { const k = calc(x); const sc = SC.get(x.bc);
       return `<tr data-k="${esc(x.k)}">${i === 0 ? `<td class="sec" rowspan="${list.length + 2}">${esc(sec)}</td>` : ''}
-        <td class="g name"${sc ? ` style="background:${sc[0]}"` : ''}><input class="gi t" data-k="${esc(x.k)}" data-f="name" value="${esc(x.name)}" placeholder="상품명">${x.manual ? '<span class="badge chk">직접 입력</span>' : ''}</td>
+        <td class="g name k1"${sc ? ` style="background:${sc[0]}"` : ''}><div class="nm"><input class="gi t" data-k="${esc(x.k)}" data-f="name" value="${esc(x.name)}" placeholder="상품명">${x.manual ? '<span class="badge chk">직접 입력</span>' : ''}</div></td>
         ${num(x, 'kg')}${num(x, 'qty', 'y')}${c(x.k, 'tkg', won(k.tkg))}${num(x, 'price', 'y')}${c(x.k, 'sales', won(k.sales))}
         <td class="g"><input class="gi t" data-k="${esc(x.k)}" data-f="note" value="${esc(x.note || '')}"></td>
         ${num(x, 'settle', 'y')}${c(x.k, 'settleSum', won(k.settleSum))}${num(x, 'work')}${c(x.k, 'fee', won(k.fee))}${num(x, 'event', 'y')}${c(x.k, 'profit', won(k.profit), k.profit < 0 ? 'neg' : '')}
         <td><button class="sm danger" data-gdel="${esc(x.k)}" title="이 줄 지우기">✕</button></td></tr>`; }).join('');
-    html += `<tr class="addrow">${list.length ? '' : `<td class="sec" rowspan="2">${esc(sec)}</td>`}<td colspan="14"><button class="sm" data-gadd="${esc(sec)}">＋ 제품 추가</button></td></tr>`;
-    html += `<tr class="sum" data-sub="${esc(sec)}"><td>소계</td><td></td>${c('s:' + sec, 'qty', '')}${c('s:' + sec, 'tkg', '')}<td></td>${c('s:' + sec, 'sales', '')}<td></td><td></td>${c('s:' + sec, 'settleSum', '')}<td></td><td></td><td></td>${c('s:' + sec, 'profit', '')}<td></td></tr>`;
+    html += `<tr class="addrow">${list.length ? '' : `<td class="sec" rowspan="2">${esc(sec)}</td>`}<td class="k1"><button class="sm" data-gadd="${esc(sec)}">＋ 제품 추가</button></td><td colspan="13"></td></tr>`;
+    html += `<tr class="sum" data-sub="${esc(sec)}"><td class="k1">소계</td><td></td>${c('s:' + sec, 'qty', '')}${c('s:' + sec, 'tkg', '')}<td></td>${c('s:' + sec, 'sales', '')}<td></td><td></td>${c('s:' + sec, 'settleSum', '')}<td></td><td></td><td></td>${c('s:' + sec, 'profit', '')}<td></td></tr>`;
   }
-  html += `<tr class="sum total"><td colspan="3">총 계</td>${c('t', 'qty', '')}${c('t', 'tkg', '')}<td></td>${c('t', 'sales', '')}<td></td><td></td>${c('t', 'settleSum', '')}<td></td><td></td><td></td>${c('t', 'profit', '')}<td></td></tr></tbody>`;
+  html += `<tr class="sum total"><td class="k0" colspan="2">총 계</td><td></td>${c('t', 'qty', '')}${c('t', 'tkg', '')}<td></td>${c('t', 'sales', '')}<td></td><td></td>${c('t', 'settleSum', '')}<td></td><td></td><td></td>${c('t', 'profit', '')}<td></td></tr></tbody>`;
   $('gridTbl').innerHTML = html;
+  // 상품명 열은 구분 열 바로 옆에 붙여 고정 (구분 열의 실제 너비만큼)
+  const th0 = $('gridTbl').querySelector('th.k0'); if (th0) $('gridTbl').style.setProperty('--k1', (th0.getBoundingClientRect().width - 1) + 'px');
   $('gridAd').value = ADS[gridDate] || '';
   gridTotals();
   $('gridState').innerHTML = DRAFT[gridDate].dirty ? '<span class="badge chk">저장 안 한 변경 있음</span>' : DAYS[sk(gridDate)] ? `<span class="badge ok">저장됨</span>` : '';
