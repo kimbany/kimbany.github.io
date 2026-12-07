@@ -121,10 +121,16 @@ input.bc{width:100%;min-width:200px}
 
   <!-- ───── 발주 · 일별수익 ───── -->
   <section class="card" data-tab="daily">
-    <h2>쿠팡 발주 SKU 리스트 올리기</h2>
-    <p class="hint">입고예정일 · SKU Barcode · SKU 이름 · 입고수량 · 공급가를 씁니다. 바코드로 상품 · 업체를 찾아요. 같은 발주번호 · SKU를 다시 올리면 새 값으로 바뀌고 두 번 더해지지 않아요.</p>
-    <div class="drop" id="dropB"><b>PO_SKU_LIST 파일</b>을 끌어다 놓거나 눌러서 고르세요<br><small>.csv · .xlsx — 여러 개 한 번에 가능</small></div>
+    <h2>📂 오늘 파일 올리기</h2>
+    <p class="hint"><b>어제까지 쌓인 출하일지 엑셀</b>과 오늘 <b>쿠팡 발주 SKU 리스트(PO_SKU_LIST)</b>를 같이 끌어다 놓으세요. 발주 리스트의 <b>입고예정일</b> 날짜 시트에 바코드로 찾은 상품 줄마다 수량 · 단가를 넣고, 나머지는 출하일지의 수식 그대로 둬요. 수량이 없는 상품 줄은 숨겨요. 출하일지 엑셀은 사이트에 저장하지 않아요.</p>
+    <div class="drop" id="dropB"><b>출하일지 엑셀 + PO_SKU_LIST</b>를 끌어다 놓거나 눌러서 고르세요<br><small>한 번에 여러 개 가능 · 발주 리스트만 따로 더 올려도 돼요</small></div>
     <div id="msgB"></div>
+    <div id="todayInfo"></div>
+    <div id="msgOut"></div>
+    <div class="row">
+      <button class="primary big" id="btnOut">⬇ 수량 채운 출하일지 받기</button>
+      <span class="hint">올린 출하일지와 같은 이름으로 받아져요. 엑셀에서 수량 · 광고비를 고쳐도 다시 계산돼요.</span>
+    </div>
   </section>
 
   <section class="card" data-tab="daily" id="unkCard" hidden>
@@ -137,11 +143,6 @@ input.bc{width:100%;min-width:200px}
     <h2>📅 일별 수익 <select id="monthSel"></select></h2>
     <p class="hint">광고비는 <b>부가세 별도 금액</b>을 넣으면 ×1.1 해서 계산해요. 날짜를 누르면 그날 상품별 내역이 보여요.</p>
     <div class="tbl"><table id="dailyTbl"></table></div>
-    <div id="msgOut"></div>
-    <div class="row">
-      <button class="primary big" id="btnOut">⬇ 출하일지 엑셀 받기</button>
-      <span class="hint">등록한 출하일지 양식에 수량 · 단가를 채운 파일이에요. 나머지는 모두 양식의 수식 그대로라 엑셀에서 고쳐도 다시 계산돼요.</span>
-    </div>
   </section>
 
   <section class="card" data-tab="daily" id="dayCard" hidden>
@@ -152,16 +153,8 @@ input.bc{width:100%;min-width:200px}
 
   <!-- ───── 상품 관리 ───── -->
   <section class="card" data-tab="products" hidden>
-    <h2>📄 출하일지 양식</h2>
-    <p class="hint">지금 쓰는 <b>출하일지 엑셀</b>을 양식으로 등록하면, 내보낼 때 이 파일의 시트 · 줄 · 숨긴 열 · 수식을 그대로 두고 <b>날짜 시트의 수량 · 단가만</b> 채워요. 수량이 없는 상품 줄은 숨겨요. 상품 줄 순서를 바꾸거나 상품을 엑셀에서 추가했을 때 다시 올리면 돼요. (바코드 연결은 그대로 남아요)</p>
-    <div id="tplInfo"></div>
-    <div class="drop" id="dropTpl"><b>출하일지 엑셀</b>을 끌어다 놓거나 눌러서 고르세요 <small>(.xlsx)</small></div>
-    <div id="msgTpl"></div>
-  </section>
-
-  <section class="card" data-tab="products" hidden>
     <h2>🔗 바코드 매칭표 올리기</h2>
-    <p class="hint"><b>SKU Barcode · 구분(협력사) · 상품명</b> 열이 있는 엑셀을 올리면 바코드를 그 업체의 그 상품 줄에 한꺼번에 연결해요. 협력사가 "다조은, 에스엘"처럼 여러 곳이면 지금까지 수량이 더 많이 들어간 업체로 정해요 (상품 목록에서 바꿀 수 있어요). 양식에 없는 상품은 그 업체의 빈 줄에 새로 넣어요.</p>
+    <p class="hint">상품 목록은 발주 탭에서 올린 <b>출하일지 엑셀</b>의 줄에서 만들어져요. <b>SKU Barcode · 구분(협력사) · 상품명</b> 열이 있는 엑셀을 올리면 바코드를 그 업체의 그 상품 줄에 한꺼번에 연결해요. 협력사가 "다조은, 에스엘"처럼 여러 곳이면 지금까지 수량이 더 많이 들어간 업체로 정해요 (상품 목록에서 바꿀 수 있어요). 양식에 없는 상품은 그 업체의 빈 줄에 새로 넣어요.</p>
     <div class="drop" id="dropMap"><b>바코드 매칭표 엑셀</b>을 끌어다 놓거나 눌러서 고르세요</div>
     <div id="msgMap"></div>
   </section>
@@ -200,7 +193,6 @@ input.bc{width:100%;min-width:200px}
   </section>
 </div>
 
-<input type="file" id="fileTpl" accept=".xlsx" hidden>
 <input type="file" id="fileMap" accept=".xlsx,.xls,.csv" hidden>
 <input type="file" id="fileB" accept=".csv,.xlsx,.xls" multiple hidden>
 <input type="file" id="fileRestore" accept=".json" hidden>
@@ -225,7 +217,8 @@ const sk = k => String(k).replace(/[.#$\[\]\/]/g, '_');
 
 /* products: { id: {id, sec, name, bcs:[], kg, settle, work, rate, event, order, hidden} }
    BR: { key: {key, po, sku, name, barcode, date, qty, price} }   ADS: { 'YYYY-MM-DD': 광고비(부가세 별도) } */
-let P = {}, BR = {}, ADS = {}, SECS = [], LAYOUT = null, TPL = null;   // LAYOUT: 양식의 업체 · 줄 정보, TPL: 양식 파일 이름 등
+let P = {}, BR = {}, ADS = {}, SECS = [], LAYOUT = null, TPL = null;
+let A_FILE = null, FILL = new Set();   // 이번에 올린 출하일지 엑셀 (메모리에만), 이번에 올린 발주 리스트의 입고예정일   // LAYOUT: 양식의 업체 · 줄 정보, TPL: 양식 파일 이름 등
 let ready = { p: false, b: false, ads: false };
 const UNSORTED = '미분류';
 
@@ -438,10 +431,10 @@ function renderProducts(){
   $('prodTbl').innerHTML = html + '</tbody>';
 }
 function renderTpl(){
-  const b = LAYOUT?.blocks || [];
-  $('tplInfo').innerHTML = TPL ? `<div class="msg ok">✅ 등록된 양식: <b>${esc(TPL.name)}</b> · ${new Date(TPL.at).toLocaleString('ko-KR')}<br>
-    업체 ${b.length}곳 · 상품 줄 ${Object.keys(LAYOUT?.rows || {}).length}개 · 새 상품용 빈 줄 ${b.reduce((s, x) => s + (x.free || []).length, 0)}개</div>`
-    : `<div class="msg err">아직 양식이 없어요. 출하일지 엑셀을 아래에 올려 주세요. 양식이 있어야 엑셀로 내보낼 수 있어요.</div>`;
+  const fill = [...FILL].sort().map(d => `${+d.slice(5, 7)}/${+d.slice(8)}`);
+  $('todayInfo').innerHTML = (A_FILE || FILL.size) ? `<div class="secs"><span>📄 출하일지: ${A_FILE ? `<b>${esc(A_FILE.name)}</b>` : '<span class="neg">아직 안 올림</span>'}</span>
+    <span>📦 채울 날짜: ${fill.length ? `<b>${fill.join(', ')}</b>` : '<span class="neg">발주 리스트를 올려 주세요</span>'}</span></div>` : '';
+  $('btnOut').disabled = !A_FILE;
 }
 
 /* ═════════ 출하일지 양식 (엑셀 파일 그대로 채워서 내보내기) ═════════
@@ -513,8 +506,6 @@ function analyzeTemplate(wb){
   const t = wb.Sheets['일별수익']?.B2?.v; const mm = String(t || '').match(/(\d{1,2})\s*월/);
   return { blocks, rows, month: mm ? +mm[1] : null };
 }
-const b64Of = bytes => { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s); };
-const bytesOf = b64 => { const s = atob(b64); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; };
 
 /* 비어 있는 줄 찾기 (새 상품 자리) */
 function freeRow(sec, exceptId){
@@ -555,8 +546,9 @@ async function registerTemplate(file){
     out[rec.id] = rec; addBcs(rec, q.bcs);
   }
   const products = Object.fromEntries(Object.values(out).map(p => [sk(p.id), p]));
-  await set(R('template'), { name: file.name, at: Date.now(), size: bytes.length, b64: b64Of(bytes) });
-  await update(R(), { layout: L, products, secs: L.blocks.map(b => b.sec), tplmeta: { name: file.name, at: Date.now(), size: bytes.length } });
+  A_FILE = { name: file.name, bytes };
+  if (TPL?.stored !== false) remove(R('template')).catch(() => {});   // 예전에 저장해 둔 양식 파일은 지움
+  await update(R(), { layout: L, products, secs: L.blocks.map(b => b.sec), tplmeta: { name: file.name, at: Date.now(), size: bytes.length, stored: false } });
   P = Object.fromEntries(Object.values(out).map(p => [p.id, p]));
   const linked = await autoLink();
   return { rows: trows.length, added, kept, moved, dropped, homeless, linked, free: L.blocks.reduce((s, b) => s + b.free.length, 0) };
@@ -617,10 +609,12 @@ function fillRowFormulas(ws, S, info, rows, target){
     S.setFormula(enc(target, c), f);
   }
 }
-async function exportTemplate(ym){
-  const snap = await get(R('template'));
-  if (!snap.exists()) throw new Error('먼저 상품 관리 탭에서 출하일지 양식(엑셀)을 등록해 주세요');
-  const t = snap.val(); const bytes = bytesOf(t.b64);
+async function exportTemplate(){
+  if (!A_FILE) throw new Error('출하일지 엑셀을 같이 올려 주세요 (어제까지 쌓인 파일)');
+  const fill = [...FILL].sort(); const months = [...new Set(fill.map(d => d.slice(0, 7)))];
+  if (months.length > 1) throw new Error(`발주 리스트에 여러 달(${months.join(', ')})이 섞여 있어요. 한 달씩 올려 주세요`);
+  const ym = months[0] || curMonth || new Date().toISOString().slice(0, 7);
+  const bytes = A_FILE.bytes;
   const wb = XLSX.read(bytes, { type: 'array', cellFormula: true });
   const zip = await JSZip.loadAsync(bytes); const paths = await sheetPaths(zip);
   const docs = {};
@@ -629,6 +623,7 @@ async function exportTemplate(ym){
   // 날짜별 · 줄별 수량과 단가
   const Q = {}, PR = {}, skipped = new Map();
   for (let d = 1; d <= nd; d++){
+    if (!FILL.has(`${ym}-${pad(d)}`)) continue;   // 이번에 올린 발주 날짜만 채우고, 다른 날짜는 엑셀에 있던 그대로
     const items = dayItems(`${ym}-${pad(d)}`); if (!items.length) continue;
     Q[d] = {}; PR[d] = {};
     for (const it of items){
@@ -668,7 +663,7 @@ async function exportTemplate(ym){
       }
     }
     // 광고비 (부가세 별도 × 1.1)
-    const ad = d <= nd ? toNum(ADS[`${ym}-${pad(d)}`]) : 0;
+    const ad = d <= nd && FILL.has(`${ym}-${pad(d)}`) ? toNum(ADS[`${ym}-${pad(d)}`]) : 0;
     if (ad){ const ac = adCell(ws); if (ac) S.setFormula(ac, `(${ad}*1.1)`); }
   }
   // 종합누계: 새 상품 이름 · 수식, 한 달 동안 수량 없는 줄 숨기기
@@ -703,9 +698,9 @@ async function exportTemplate(ym){
   zip.file('xl/workbook.xml', wx);
   const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
-  a.download = `다조은_일일_작업_출하일지${ym.slice(2, 4)}년${m}월.xlsx`; document.body.append(a); a.click(); a.remove();
+  a.download = A_FILE.name.replace(/\.xls[xm]?$/i, '') + '.xlsx'; document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
-  return { filled, skipped: [...skipped.entries()] };
+  return { filled, dates: fill, skipped: [...skipped.entries()] };
 }
 function adCell(ws){
   for (let r = 0; r < 15; r++) for (let c = 0; c < 40; c++) if (normH(ws[enc(r, c)]?.v) === '광고비') return enc(r + 2, c);
@@ -798,21 +793,8 @@ function bindDrop(zone, input, fn){
   zone.ondragleave = () => zone.classList.remove('over');
   zone.ondrop = e => { e.preventDefault(); zone.classList.remove('over'); if (e.dataTransfer.files.length) fn([...e.dataTransfer.files]); };
 }
-async function doTpl(files){
-  msg('msgTpl', '양식을 읽는 중…');
-  try {
-    const r = await registerTemplate(files[0]);
-    toast('양식을 등록했어요');
-    msg('msgTpl', `✅ 양식 등록: 상품 줄 ${r.rows}개 (기존 상품과 연결 ${r.kept}개 · 새로 ${r.added}개)`
-      + (r.moved ? `<br>양식에 없던 상품 ${r.moved}개는 그 업체의 빈 줄에 넣었어요` : '')
-      + (r.homeless ? `<br>⚠ 양식에 없고 넣을 빈 줄도 없는 상품 ${r.homeless}개 — 상품 목록에서 "빈 줄 없음"으로 보여요` : '')
-      + (r.linked.length ? `<br>🔗 바코드 자동 연결 ${r.linked.length}개` : ''));
-    render();
-  } catch (e){ console.error(e); msg('msgTpl', '등록하지 못했어요: ' + esc(fbErr(e)), 'err'); }
-}
-bindDrop($('dropTpl'), $('fileTpl'), doTpl);
 bindDrop($('dropMap'), $('fileMap'), async files => {
-  if (!LAYOUT && !confirm('출하일지 양식을 아직 등록하지 않았어요. 양식을 먼저 올리면 상품 줄과 바로 연결돼요. 그래도 계속할까요?')) return;
+  if (!LAYOUT && !confirm('출하일지 엑셀을 아직 올린 적이 없어요. 발주 탭에서 출하일지 엑셀을 먼저 올리면 상품 줄과 바로 연결돼요. 그래도 계속할까요?')) return;
   msg('msgMap', '읽는 중…');
   try {
     const r = await importMapping(files[0]);
@@ -824,20 +806,32 @@ bindDrop($('dropMap'), $('fileMap'), async files => {
 });
 
 bindDrop($('dropB'), $('fileB'), async files => {
-  const out = []; let ok = false;
+  const out = []; let ok = false; const bs = [];
+  msg('msgB', '읽는 중…');
   for (const f of files){
+    let isA = false;
+    if (/\.xls[xm]?$/i.test(f.name)){ try { isA = XLSX.read(await f.arrayBuffer(), { type: 'array', bookSheets: true }).SheetNames.includes('1일'); } catch {} }
+    if (!isA){ bs.push(f); continue; }
+    try {
+      const r = await registerTemplate(f);
+      out.push(`📄 출하일지 <b>${esc(f.name)}</b>: 상품 줄 ${r.rows}개` + (r.added && r.kept ? ` (새 상품 줄 ${r.added}개)` : '')
+        + (r.linked.length ? ` · 🔗 바코드 자동 연결 ${r.linked.length}개` : ''));
+    } catch (e){ console.error(e); out.push(`⚠ ${esc(f.name)}: 출하일지를 읽지 못했어요 — ${esc(fbErr(e))}`); }
+  }
+  for (const f of bs){
     try {
       const rows = await readB(f); let add = 0, upd = 0; const patch = {};
       for (const r of rows){ if (BR[r.key]) upd++; else add++; BR[r.key] = r; patch[sk(r.key)] = r; }
       await update(R('b'), patch);
       const ds = [...new Set(rows.map(r => r.date))].sort();
       out.push(`✅ ${esc(f.name)}: ${rows.length}줄 (새로 ${add} · 갱신 ${upd}) · 입고예정일 ${ds.join(', ')}`); ok = true;
+      ds.forEach(d => FILL.add(d));
       curMonth = ds[ds.length - 1]?.slice(0, 7) || curMonth;
     } catch (e){ out.push(`⚠ ${esc(f.name)}: ${esc(fbErr(e))}`); }
   }
   if (ok && Object.keys(P).length){ try { const l = await autoLink(); if (l.length) out.push(`🔗 바코드 자동 연결 ${l.length}개`); } catch (e){ out.push('⚠ ' + esc(fbErr(e))); } }
   render();
-  msg('msgB', out.join('<br>') + (ok && !Object.keys(P).length ? '<br>등록된 상품이 아직 없어서 모두 미분류로 들어가요. <b>상품 관리</b> 탭에서 출하일지 양식을 먼저 올려 주세요.' : ''), ok ? 'ok' : 'err');
+  msg('msgB', out.join('<br>') + (ok && !Object.keys(P).length ? '<br>등록된 상품이 아직 없어서 모두 미분류로 들어가요. 출하일지 엑셀을 같이 올려 주세요.' : ''), out.some(x => x.startsWith('⚠')) ? 'err' : 'ok');
 });
 $('unkTbl').addEventListener('click', async e => {
   const b = e.target.closest('[data-link]'); if (!b) return;
@@ -917,8 +911,8 @@ $('prodTbl').addEventListener('click', async e => {
 $('btnOut').onclick = async () => {
   const b = $('btnOut'); b.disabled = true; const t0 = b.textContent; b.textContent = '만드는 중…';
   try {
-    const r = await exportTemplate(curMonth);
-    msg('msgOut', `✅ 날짜 시트 ${r.filled}개에 수량을 채웠어요` + (r.skipped.length ? `<br>⚠ 엑셀에 자리가 없어 빠진 상품 ${r.skipped.length}개: ${r.skipped.map(([k, q]) => `${esc(k)} (${won(q)}개)`).join(', ')}<br>처음 보는 바코드를 상품에 연결하거나, 상품 관리에서 엑셀 줄을 확인해 주세요.` : ''), r.skipped.length ? 'err' : 'ok');
+    const r = await exportTemplate();
+    msg('msgOut', `✅ ${r.dates.map(d => `${+d.slice(8)}일`).join(', ') || '(채운 날짜 없음)'} 시트에 수량을 채웠어요` + (r.skipped.length ? `<br>⚠ 엑셀에 자리가 없어 빠진 상품 ${r.skipped.length}개: ${r.skipped.map(([k, q]) => `${esc(k)} (${won(q)}개)`).join(', ')}<br>처음 보는 바코드를 상품에 연결하거나, 상품 관리에서 엑셀 줄을 확인해 주세요.` : ''), r.skipped.length ? 'err' : 'ok');
   } catch (e){ console.error(e); msg('msgOut', '만들지 못했어요: ' + esc(e.message), 'err'); }
   b.disabled = false; b.textContent = t0;
 };
