@@ -1,0 +1,454 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>엑셀 누적 도우미</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
+<style>
+:root{
+  --bg:#f5f6f8; --panel:#fff; --fg:#16181d; --muted:#6b717b; --line:#e2e5ea;
+  --accent:#2f62e8; --accent-soft:#e8eefd; --ok:#2f7a45; --warn:#b4441f; --warn-soft:#fbeae3; --chip:#eef0f4;
+  font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Malgun Gothic",system-ui,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0f1116; --panel:#171a21; --fg:#e7e9ee; --muted:#9aa0aa; --line:#2a2e38;
+  --accent:#7ea2ff; --accent-soft:#1f2a45; --ok:#7cc28f; --warn:#f0a27f; --warn-soft:#3a241b; --chip:#232733; color-scheme:dark}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--fg);font-size:15px;line-height:1.55}
+.wrap{max-width:1100px;margin:0 auto;padding:28px 16px 64px;display:flex;flex-direction:column;gap:18px}
+header h1{margin:0;font-size:1.55rem}
+header p{margin:4px 0 0;color:var(--muted)}
+header a{color:var(--muted);font-size:.85rem;text-decoration:none}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px 20px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.card h2{margin:0;font-size:1.05rem;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.tag{font-size:.75rem;font-weight:700;background:var(--accent);color:#fff;border-radius:6px;padding:2px 8px}
+.tag.b{background:#8a4fd6}
+.hint{color:var(--muted);font-size:.88rem;margin:0}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.drop{border:2px dashed var(--line);border-radius:10px;padding:22px;text-align:center;color:var(--muted);cursor:pointer;transition:.15s}
+.drop:hover,.drop.over{border-color:var(--accent);background:var(--accent-soft);color:var(--fg)}
+.drop b{color:var(--fg)}
+button,select,input[type=text]{font:inherit;font-size:.9rem}
+button{border:1px solid var(--line);background:var(--panel);color:var(--fg);border-radius:8px;padding:7px 14px;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+button.danger{color:var(--warn)}
+button:disabled{opacity:.45;cursor:not-allowed}
+select,input[type=text]{border:1px solid var(--line);background:var(--panel);color:var(--fg);border-radius:8px;padding:6px 8px;min-width:0}
+.stats{display:flex;gap:10px;flex-wrap:wrap}
+.stat{background:var(--chip);border-radius:8px;padding:8px 14px}
+.stat b{font-size:1.15rem;display:block}
+.stat span{font-size:.78rem;color:var(--muted)}
+.tbl{overflow:auto;max-height:460px;border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;font-size:.85rem}
+th,td{border-bottom:1px solid var(--line);padding:6px 10px;text-align:left;white-space:nowrap}
+th{background:var(--chip);position:sticky;top:0;z-index:1;font-weight:600}
+td.num{text-align:right;font-variant-numeric:tabular-nums}
+tr.dup td{color:var(--muted);text-decoration:line-through}
+.map{display:grid;grid-template-columns:minmax(120px,1fr) 24px minmax(160px,1.4fr) minmax(110px,.8fr);gap:6px 10px;align-items:center}
+.map .h{font-size:.78rem;color:var(--muted);font-weight:600}
+.map .arrow{color:var(--muted);text-align:center}
+.map .acol{font-weight:600;overflow:hidden;text-overflow:ellipsis}
+.map input.fixed{width:100%}
+.keys{display:flex;flex-wrap:wrap;gap:6px}
+.keys label{background:var(--chip);border-radius:999px;padding:3px 10px;font-size:.85rem;cursor:pointer;user-select:none}
+.keys input{margin:0 4px 0 0;vertical-align:-1px}
+.msg{border-radius:8px;padding:10px 14px;font-size:.9rem}
+.msg.ok{background:var(--accent-soft)}
+.msg.err{background:var(--warn-soft);color:var(--warn)}
+.batches{display:flex;flex-direction:column;gap:6px}
+.batch{display:flex;gap:10px;align-items:center;font-size:.86rem;border-bottom:1px solid var(--line);padding:4px 0}
+.batch .src{font-weight:700;font-size:.72rem;border-radius:5px;padding:1px 6px;color:#fff;background:var(--accent)}
+.batch .src.b{background:#8a4fd6}
+.batch .name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.batch .meta{color:var(--muted);white-space:nowrap}
+.batch button{padding:2px 8px;font-size:.78rem}
+details summary{cursor:pointer;font-weight:600}
+@media (max-width:640px){.map{grid-template-columns:1fr 1fr}.map .arrow,.map .h.ar{display:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a href="../index.html">← 바로가기</a>
+    <h1>엑셀 누적 도우미</h1>
+    <p>A 엑셀은 그대로 쌓고, B 엑셀은 A 양식에 맞게 정리해서 쌓습니다. 데이터는 이 브라우저에만 저장됩니다.</p>
+  </header>
+
+  <!-- 누적 현황 -->
+  <section class="card">
+    <h2>📦 누적 데이터 (A 양식)</h2>
+    <div class="stats">
+      <div class="stat"><b id="stRows">0</b><span>누적 행</span></div>
+      <div class="stat"><b id="stCols">0</b><span>열</span></div>
+      <div class="stat"><b id="stBatches">0</b><span>업로드 횟수</span></div>
+    </div>
+    <p class="hint" id="noSchema">아직 A 양식이 없습니다. 아래에서 <b>A 엑셀</b>을 먼저 한 번 올려 주세요. 첫 파일의 머리글(열 이름)이 A 양식이 됩니다.</p>
+    <div id="keyBox" hidden>
+      <p class="hint" style="margin-bottom:6px">중복 판단 기준 열 — 고른 열의 값이 모두 같은 행은 다시 쌓지 않습니다. (아무것도 고르지 않으면 모든 열이 같을 때만 중복)</p>
+      <div class="keys" id="keys"></div>
+    </div>
+    <div class="row">
+      <button class="primary" id="btnExport" disabled>⬇ 누적 엑셀 받기</button>
+      <input type="text" id="search" placeholder="검색" style="flex:1;max-width:240px">
+      <span style="flex:1"></span>
+      <button id="btnBackup">백업 받기</button>
+      <button id="btnRestore">백업 복원</button>
+      <button class="danger" id="btnReset">전체 초기화</button>
+    </div>
+    <div class="tbl" id="mainTbl" hidden></div>
+    <details id="batchBox" hidden>
+      <summary>업로드 기록</summary>
+      <div class="batches" id="batches" style="margin-top:8px"></div>
+    </details>
+  </section>
+
+  <!-- A 업로드 -->
+  <section class="card">
+    <h2><span class="tag">A</span> A 엑셀 올리기 — 그대로 누적</h2>
+    <p class="hint">A 양식과 같은 열 이름을 찾아서 아래에 붙입니다. 순서가 달라도 괜찮고, A 양식에 없는 열은 무시됩니다.</p>
+    <div class="drop" id="dropA"><b>A 엑셀 파일</b>을 끌어다 놓거나 눌러서 고르세요<br><small>.xlsx · .xls · .csv</small></div>
+    <div id="msgA"></div>
+  </section>
+
+  <!-- B 업로드 -->
+  <section class="card">
+    <h2><span class="tag b">B</span> B 엑셀 올리기 — 정리해서 A에 누적</h2>
+    <p class="hint">B 파일의 열을 A 양식의 어느 열로 옮길지 정하면, 그 규칙이 저장되어 다음부터는 올리기만 하면 됩니다.</p>
+    <div class="drop" id="dropB"><b>B 엑셀 파일</b>을 끌어다 놓거나 눌러서 고르세요<br><small>.xlsx · .xls · .csv</small></div>
+    <div id="msgB"></div>
+
+    <div id="bWork" hidden style="display:flex;flex-direction:column;gap:12px">
+      <div class="row">
+        <label>시트 <select id="bSheet"></select></label>
+        <label>머리글 행 <select id="bHeaderRow"></select></label>
+        <label><input type="checkbox" id="bSkipEmpty" checked> 빈 행 / 합계 행 빼기</label>
+      </div>
+      <div>
+        <p class="hint" style="margin-bottom:8px"><b>정리 규칙</b> — A의 각 열에 B의 어떤 열을 넣을지 고르세요.</p>
+        <div class="map" id="map"></div>
+      </div>
+      <p class="hint" style="margin:0"><b>미리보기</b> — <span id="bPrevInfo"></span></p>
+      <div class="tbl" id="bPrev" style="max-height:300px"></div>
+      <div class="row">
+        <button class="primary" id="btnAddB">A에 누적하기</button>
+        <button id="btnCancelB">취소</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<input type="file" id="fileA" accept=".xlsx,.xls,.csv" multiple hidden>
+<input type="file" id="fileB" accept=".xlsx,.xls,.csv" hidden>
+<input type="file" id="fileRestore" accept=".json" hidden>
+
+<script>
+/* ───────── 저장 (IndexedDB) ───────── */
+const DB_NAME = 'excel-accumulate', STORE = 'kv';
+function idb(){ return new Promise((res, rej) => { const r = indexedDB.open(DB_NAME, 1);
+  r.onupgradeneeded = () => r.result.createObjectStore(STORE); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+async function dbGet(k){ const d = await idb(); return new Promise((res, rej) => { const r = d.transaction(STORE).objectStore(STORE).get(k); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+async function dbSet(k, v){ const d = await idb(); return new Promise((res, rej) => { const t = d.transaction(STORE, 'readwrite'); t.objectStore(STORE).put(v, k); t.oncomplete = res; t.onerror = () => rej(t.error); }); }
+
+/* state: { columns:[], keys:[], rows:[{_b:batchId, values:[]}], batches:[{id,src,name,at,count}], mapping:{ [aCol]: {from, fixed, type} } } */
+let S = { columns: [], keys: [], rows: [], batches: [], mapping: {} };
+const save = () => dbSet('state', S);
+
+/* ───────── 도우미 ───────── */
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const norm = s => String(s ?? '').replace(/\s+/g, '').replace(/[()（）\[\]_\-·.:]/g, '').toLowerCase();
+const pad = n => String(n).padStart(2, '0');
+function fmtDate(d){ return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; }
+function fmtDateTime(d){ return `${fmtDate(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}`; }
+function cellVal(v){
+  if (v instanceof Date){ return (v.getHours()||v.getMinutes()||v.getSeconds()) ? fmtDateTime(v) : fmtDate(v); }
+  if (typeof v === 'string') return v.trim();
+  return v ?? '';
+}
+const isEmpty = v => v === '' || v === null || v === undefined;
+function msg(el, text, kind = 'ok'){ $(el).innerHTML = text ? `<div class="msg ${kind}">${text}</div>` : ''; }
+
+async function readBook(file){
+  const buf = await file.arrayBuffer();
+  return XLSX.read(buf, { type: 'array', cellDates: true, codepage: 949 });
+}
+function sheetRows(wb, name){
+  return XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: true, defval: '', blankrows: false }).map(r => r.map(cellVal));
+}
+/* 머리글 행 자동 찾기: 위쪽 15행 중 글자 칸이 가장 많은 행 */
+function guessHeader(rows){
+  let best = 0, bestScore = -1;
+  rows.slice(0, 15).forEach((r, i) => {
+    const filled = r.filter(v => !isEmpty(v));
+    const score = filled.filter(v => typeof v === 'string').length * 2 + filled.length;
+    if (filled.length >= 2 && score > bestScore){ best = i; bestScore = score; }
+  });
+  return best;
+}
+function headerNames(row){
+  const seen = {};
+  return row.map((h, i) => { let n = String(h || '').trim() || `열${i+1}`; if (seen[n]) n += `_${++seen[n]}`; else seen[n] = 1; return n; });
+}
+const rowKey = vals => JSON.stringify(S.keys.length ? S.keys.map(k => String(vals[S.columns.indexOf(k)] ?? '')) : vals.map(v => String(v ?? '')));
+function existingKeys(){ return new Set(S.rows.map(r => rowKey(r.values))); }
+function looksLikeTotal(vals){ return vals.some(v => typeof v === 'string' && /^(합\s*계|총\s*계|소\s*계|total)$/i.test(v)); }
+
+/* ───────── 누적 ───────── */
+function addRows(src, name, list){
+  const keys = existingKeys();
+  const id = Date.now().toString(36);
+  let added = 0, dup = 0;
+  for (const values of list){
+    const k = rowKey(values);
+    if (keys.has(k)){ dup++; continue; }
+    keys.add(k); S.rows.push({ _b: id, values }); added++;
+  }
+  if (added) S.batches.push({ id, src, name, at: Date.now(), count: added });
+  return { added, dup };
+}
+
+/* ───────── A 업로드 ───────── */
+async function handleA(files){
+  msg('msgA', '');
+  const out = [];
+  for (const file of files){
+    try {
+      const wb = await readBook(file);
+      const rows = sheetRows(wb, wb.SheetNames[0]);
+      if (!rows.length){ out.push(`⚠ ${esc(file.name)}: 비어 있음`); continue; }
+      const hi = guessHeader(rows);
+      const heads = headerNames(rows[hi]);
+      const body = rows.slice(hi + 1).filter(r => r.some(v => !isEmpty(v)));
+      if (!S.columns.length){ S.columns = heads; }
+      const idx = S.columns.map(c => heads.findIndex(h => h === c || norm(h) === norm(c)));
+      const matched = idx.filter(i => i >= 0).length;
+      if (!matched){ out.push(`⚠ ${esc(file.name)}: A 양식과 같은 열 이름이 하나도 없어요. B 엑셀이라면 아래 B 칸에 올려 주세요.`); continue; }
+      const extra = heads.filter(h => !S.columns.some(c => c === h || norm(c) === norm(h)));
+      const list = body.map(r => idx.map(i => i >= 0 ? r[i] : ''));
+      const { added, dup } = addRows('A', file.name, list);
+      out.push(`✅ ${esc(file.name)}: <b>${added}행</b> 누적` + (dup ? ` · 중복 ${dup}행 건너뜀` : '')
+        + (matched < S.columns.length ? ` · A 열 ${S.columns.length - matched}개는 파일에 없어 빈칸` : '')
+        + (extra.length ? ` · 무시한 열: ${esc(extra.join(', '))}` : ''));
+    } catch (e){ out.push(`⚠ ${esc(file.name)}: 읽지 못했어요 (${esc(e.message)})`); }
+  }
+  await save(); render();
+  msg('msgA', out.join('<br>'), out.some(s => s.startsWith('⚠')) && !out.some(s => s.startsWith('✅')) ? 'err' : 'ok');
+}
+
+/* ───────── B 업로드 ───────── */
+let B = null; // { file, wb, sheet, rows, headerRow }
+async function handleB(file){
+  msg('msgB', '');
+  if (!S.columns.length){ msg('msgB', 'A 양식이 아직 없어요. 먼저 A 엑셀을 한 번 올려 주세요.', 'err'); return; }
+  try {
+    const wb = await readBook(file);
+    B = { file, wb };
+    $('bSheet').innerHTML = wb.SheetNames.map(n => `<option>${esc(n)}</option>`).join('');
+    // 저장된 규칙의 시트 이름이 있으면 그 시트로
+    if (S.bSheet && wb.SheetNames.includes(S.bSheet)) $('bSheet').value = S.bSheet;
+    loadBSheet(true);
+    $('bWork').hidden = false;
+  } catch (e){ msg('msgB', `읽지 못했어요 (${esc(e.message)})`, 'err'); }
+}
+function loadBSheet(auto){
+  B.sheet = $('bSheet').value;
+  B.rows = sheetRows(B.wb, B.sheet);
+  const hr = auto ? guessHeader(B.rows) : B.headerRow ?? 0;
+  B.headerRow = hr;
+  $('bHeaderRow').innerHTML = B.rows.slice(0, 15).map((r, i) =>
+    `<option value="${i}">${i+1}행: ${esc(r.filter(v => !isEmpty(v)).slice(0, 3).join(' · ').slice(0, 40))}</option>`).join('');
+  $('bHeaderRow').value = hr;
+  buildMap();
+}
+function bHeads(){ return headerNames(B.rows[B.headerRow] || []); }
+function buildMap(){
+  const heads = bHeads();
+  const opts = `<option value="">— 비워 두기 —</option><option value="__fixed">✎ 직접 입력값</option><option value="__file">📄 파일 이름</option><option value="__today">📅 오늘 날짜</option>`
+    + heads.map((h, i) => `<option value="${i}">${esc(h)}</option>`).join('');
+  $('map').innerHTML = `<div class="h">A 열</div><div class="h ar"></div><div class="h">B에서 가져올 열</div><div class="h">변환</div>`
+    + S.columns.map((c, ci) => {
+      const saved = S.mapping[c];
+      return `<div class="acol" title="${esc(c)}">${esc(c)}</div><div class="arrow">←</div>
+        <div class="row" style="flex-wrap:nowrap"><select data-ci="${ci}" class="mfrom" style="flex:1">${opts}</select>
+          <input type="text" class="fixed" data-ci="${ci}" placeholder="입력값" value="${esc(saved?.fixed || '')}" hidden></div>
+        <select data-ci="${ci}" class="mtype">
+          <option value="">그대로</option><option value="num">숫자로</option><option value="date">날짜로</option><option value="text">글자로</option>
+        </select>`;
+    }).join('');
+  $('map').querySelectorAll('.mfrom').forEach(s => {
+    const c = S.columns[s.dataset.ci], saved = S.mapping[c];
+    if (saved?.from?.startsWith?.('__')) s.value = saved.from;
+    else { const i = heads.findIndex(h => h === saved?.from); s.value = saved ? (i >= 0 ? String(i) : '') : s.value; }
+    if (!saved){ // 자동 매칭
+      let i = heads.findIndex(h => norm(h) === norm(c));
+      if (i < 0) i = heads.findIndex(h => norm(h) && (norm(h).includes(norm(c)) || norm(c).includes(norm(h))));
+      s.value = i >= 0 ? String(i) : '';
+    }
+    s.nextElementSibling.hidden = s.value !== '__fixed';
+  });
+  $('map').querySelectorAll('.mtype').forEach(s => { s.value = S.mapping[S.columns[s.dataset.ci]]?.type || ''; });
+  previewB();
+}
+function readMapping(){
+  const heads = bHeads(), m = {};
+  $('map').querySelectorAll('.mfrom').forEach(s => {
+    const ci = +s.dataset.ci, c = S.columns[ci];
+    const v = s.value;
+    m[c] = {
+      from: v === '' ? '' : v.startsWith('__') ? v : heads[+v],
+      idx: v === '' || v.startsWith('__') ? -1 : +v,
+      fixed: $('map').querySelector(`.fixed[data-ci="${ci}"]`).value,
+      type: $('map').querySelector(`.mtype[data-ci="${ci}"]`).value,
+    };
+  });
+  return m;
+}
+function convert(v, type){
+  if (isEmpty(v)) return '';
+  if (type === 'num'){
+    const n = Number(String(v).replace(/[,\s원₩%]/g, ''));
+    return isNaN(n) ? v : n;
+  }
+  if (type === 'date'){
+    if (typeof v === 'number' && v > 20000 && v < 80000){ const d = XLSX.SSF.parse_date_code(v); return `${d.y}-${pad(d.m)}-${pad(d.d)}`; }
+    const s = String(v).trim();
+    let m = s.match(/^(\d{4})[.\-/년\s]+(\d{1,2})[.\-/월\s]+(\d{1,2})/);
+    if (m) return `${m[1]}-${pad(m[2])}-${pad(m[3])}`;
+    m = s.match(/^(\d{4})(\d{2})(\d{2})$/);
+    if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+    return s;
+  }
+  if (type === 'text') return String(v);
+  return v;
+}
+function transformB(){
+  const m = readMapping();
+  const today = fmtDate(new Date());
+  const body = B.rows.slice(B.headerRow + 1);
+  const skip = $('bSkipEmpty').checked;
+  const out = [];
+  for (const r of body){
+    if (skip && (!r.some(v => !isEmpty(v)) || looksLikeTotal(r))) continue;
+    const vals = S.columns.map(c => {
+      const x = m[c];
+      let v = x.from === '__fixed' ? x.fixed : x.from === '__file' ? B.file.name.replace(/\.[^.]+$/, '') : x.from === '__today' ? today : x.idx >= 0 ? r[x.idx] : '';
+      return convert(v, x.type);
+    });
+    // 가져온 열(B 열)이 전부 비면 빈 행으로 보고 뺌
+    if (skip && S.columns.every((c, i) => m[c].idx < 0 || isEmpty(vals[i]))) continue;
+    out.push(vals);
+  }
+  return { m, out };
+}
+function previewB(){
+  const { out } = transformB();
+  const keys = existingKeys(), seen = new Set();
+  let dup = 0;
+  const flags = out.map(v => { const k = rowKey(v); const d = keys.has(k) || seen.has(k); seen.add(k); if (d) dup++; return d; });
+  $('bPrevInfo').textContent = `${out.length}행 정리됨` + (dup ? ` · 그중 ${dup}행은 이미 있어서 건너뜀(취소선)` : '') + (out.length > 50 ? ' · 처음 50행만 표시' : '');
+  $('bPrev').innerHTML = tableHTML(S.columns, out.slice(0, 50), flags);
+  $('btnAddB').disabled = out.length - dup <= 0;
+}
+async function commitB(){
+  const { m, out } = transformB();
+  S.mapping = Object.fromEntries(Object.entries(m).map(([k, v]) => [k, { from: v.from, fixed: v.fixed, type: v.type }]));
+  S.bSheet = B.sheet;
+  const { added, dup } = addRows('B', B.file.name, out);
+  await save(); render();
+  msg('msgB', `✅ ${esc(B.file.name)}: 정리해서 <b>${added}행</b> 누적` + (dup ? ` · 중복 ${dup}행 건너뜀` : '') + ' · 정리 규칙을 저장했어요.');
+  B = null; $('bWork').hidden = true;
+}
+
+/* ───────── 화면 ───────── */
+function tableHTML(cols, rows, dupFlags){
+  return `<table><thead><tr><th>#</th>${cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>`
+    + rows.map((r, i) => `<tr${dupFlags?.[i] ? ' class="dup"' : ''}><td class="num">${i+1}</td>${r.map(v => `<td${typeof v === 'number' ? ' class="num"' : ''}>${esc(typeof v === 'number' ? v.toLocaleString('ko-KR') : v)}</td>`).join('')}</tr>`).join('')
+    + '</tbody></table>';
+}
+function render(){
+  $('stRows').textContent = S.rows.length.toLocaleString('ko-KR');
+  $('stCols').textContent = S.columns.length;
+  $('stBatches').textContent = S.batches.length;
+  $('noSchema').hidden = !!S.columns.length;
+  $('keyBox').hidden = !S.columns.length;
+  $('btnExport').disabled = !S.rows.length;
+  $('keys').innerHTML = S.columns.map(c => `<label><input type="checkbox" value="${esc(c)}" ${S.keys.includes(c) ? 'checked' : ''}>${esc(c)}</label>`).join('');
+  const q = $('search').value.trim().toLowerCase();
+  let rows = S.rows.map(r => r.values);
+  if (q) rows = rows.filter(v => v.some(x => String(x).toLowerCase().includes(q)));
+  const shown = rows.slice(-300).reverse();
+  $('mainTbl').hidden = !S.columns.length;
+  $('mainTbl').innerHTML = S.columns.length ? tableHTML(S.columns, shown) +
+    (rows.length > 300 ? `<p class="hint" style="padding:8px 10px">최근 300행만 보여요 (전체 ${rows.length.toLocaleString('ko-KR')}행은 엑셀로 받으세요)</p>` : '') : '';
+  $('batchBox').hidden = !S.batches.length;
+  $('batches').innerHTML = S.batches.slice().reverse().map(b => `<div class="batch">
+      <span class="src ${b.src === 'B' ? 'b' : ''}">${b.src}</span><span class="name" title="${esc(b.name)}">${esc(b.name)}</span>
+      <span class="meta">${fmtDateTime(new Date(b.at))} · ${b.count}행</span>
+      <button data-undo="${b.id}">되돌리기</button></div>`).join('');
+}
+
+/* ───────── 내보내기 / 백업 ───────── */
+function download(blob, name){ const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
+function exportXlsx(){
+  const aoa = [S.columns, ...S.rows.map(r => r.values)];
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  ws['!cols'] = S.columns.map((c, i) => ({ wch: Math.min(40, Math.max(6, ...aoa.slice(0, 200).map(r => String(r[i] ?? '').length * 1.6))) }));
+  S.columns.forEach((c, i) => { const ref = XLSX.utils.encode_cell({ r: 0, c: i }); ws[ref].s = { font: { bold: true }, fill: { fgColor: { rgb: 'E8EEFD' } } }; });
+  ws['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: aoa.length - 1, c: S.columns.length - 1 } }) };
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, '누적');
+  XLSX.writeFile(wb, `누적_${fmtDate(new Date())}.xlsx`);
+}
+
+/* ───────── 이벤트 ───────── */
+function bindDrop(zone, input, fn){
+  zone.onclick = () => input.click();
+  input.onchange = () => { if (input.files.length) fn([...input.files]); input.value = ''; };
+  zone.ondragover = e => { e.preventDefault(); zone.classList.add('over'); };
+  zone.ondragleave = () => zone.classList.remove('over');
+  zone.ondrop = e => { e.preventDefault(); zone.classList.remove('over'); if (e.dataTransfer.files.length) fn([...e.dataTransfer.files]); };
+}
+bindDrop($('dropA'), $('fileA'), handleA);
+bindDrop($('dropB'), $('fileB'), fs => handleB(fs[0]));
+$('bSheet').onchange = () => loadBSheet(true);
+$('bHeaderRow').onchange = () => { B.headerRow = +$('bHeaderRow').value; buildMap(); };
+$('bSkipEmpty').onchange = previewB;
+$('map').addEventListener('change', e => {
+  if (e.target.classList.contains('mfrom')) e.target.nextElementSibling.hidden = e.target.value !== '__fixed';
+  previewB();
+});
+$('map').addEventListener('input', e => { if (e.target.classList.contains('fixed')) previewB(); });
+$('btnAddB').onclick = commitB;
+$('btnCancelB').onclick = () => { B = null; $('bWork').hidden = true; msg('msgB', ''); };
+$('keys').addEventListener('change', async () => { S.keys = [...$('keys').querySelectorAll('input:checked')].map(i => i.value); await save(); });
+$('search').oninput = render;
+$('btnExport').onclick = exportXlsx;
+$('batches').addEventListener('click', async e => {
+  const id = e.target.dataset.undo; if (!id) return;
+  const b = S.batches.find(x => x.id === id);
+  if (!confirm(`「${b.name}」에서 쌓은 ${b.count}행을 지울까요?`)) return;
+  S.rows = S.rows.filter(r => r._b !== id); S.batches = S.batches.filter(x => x.id !== id);
+  await save(); render();
+});
+$('btnBackup').onclick = () => download(new Blob([JSON.stringify(S)], { type: 'application/json' }), `누적백업_${fmtDate(new Date())}.json`);
+$('btnRestore').onclick = () => $('fileRestore').click();
+$('fileRestore').onchange = async () => {
+  const f = $('fileRestore').files[0]; $('fileRestore').value = ''; if (!f) return;
+  try { const d = JSON.parse(await f.text()); if (!Array.isArray(d.columns) || !Array.isArray(d.rows)) throw new Error('형식이 달라요');
+    if (!confirm('지금 데이터를 백업 파일 내용으로 바꿀까요?')) return;
+    S = { columns: [], keys: [], rows: [], batches: [], mapping: {}, ...d }; await save(); render(); alert('복원했어요.');
+  } catch (e){ alert('복원 실패: ' + e.message); }
+};
+$('btnReset').onclick = async () => {
+  if (!confirm('누적 데이터, A 양식, B 정리 규칙을 모두 지울까요? (먼저 "누적 엑셀 받기"나 "백업 받기"를 해 두세요)')) return;
+  S = { columns: [], keys: [], rows: [], batches: [], mapping: {} }; await save(); render();
+  B = null; $('bWork').hidden = true; msg('msgA', ''); msg('msgB', '');
+};
+
+(async () => { const d = await dbGet('state'); if (d) S = { ...S, ...d }; render(); })();
+</script>
+</body>
+</html>
