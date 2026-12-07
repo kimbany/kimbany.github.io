@@ -216,6 +216,7 @@ input.bc{width:100%;min-width:200px}
 
 <input type="file" id="fileMap" accept=".xlsx,.xls,.csv" hidden>
 <input type="file" id="fileB" accept=".csv,.xlsx,.xls" multiple hidden>
+<input type="file" id="fileA" accept=".xlsx,.xlsm" hidden>
 <input type="file" id="fileRestore" accept=".json" hidden>
 
 <script type="module">
@@ -424,7 +425,6 @@ function renderTpl(){
   const fill = [...FILL].sort().map(d => `${+d.slice(5, 7)}/${+d.slice(8)}`);
   $('todayInfo').innerHTML = (A_FILE || FILL.size) ? `<div class="secs"><span>📄 출하일지: ${A_FILE ? `<b>${esc(A_FILE.name)}</b>` : '<span class="neg">아직 안 올림</span>'}</span>
     <span>📦 채울 날짜: ${fill.length ? `<b>${fill.join(', ')}</b>` : '<span class="neg">발주 리스트를 올려 주세요</span>'}</span></div>` : '';
-  $('btnOut').disabled = !A_FILE;
 }
 
 /* ═════════ 출하일지 양식 (엑셀 파일 그대로 채워서 내보내기) ═════════
@@ -1499,7 +1499,18 @@ async function saveGrid(){
 $('btnSave').onclick = async () => {
   try { await saveGrid(); toast('저장했어요'); renderGrid(); } catch (e){ msg('msgOut', esc(fbErr(e)), 'err'); }
 };
-$('btnOut').onclick = async () => {
+/* 출하일지 엑셀은 사이트에 저장하지 않아서, 새로고침했거나 다른 컴퓨터면 받기 전에 다시 골라야 함 */
+$('fileA').onchange = async () => {
+  const f = $('fileA').files[0]; $('fileA').value = ''; if (!f) return;
+  msg('msgOut', '출하일지 읽는 중…');
+  try { await registerTemplate(f); renderTpl(); await downloadOut(); }
+  catch (e){ console.error(e); msg('msgOut', '출하일지를 읽지 못했어요: ' + esc(fbErr(e)), 'err'); }
+};
+$('btnOut').onclick = () => {
+  if (!A_FILE){ msg('msgOut', '📄 엑셀을 만들 <b>출하일지 엑셀(어제까지 쌓인 파일)</b>을 골라 주세요. 출하일지 파일은 사이트에 저장하지 않아서, 새로고침했거나 다른 컴퓨터에서는 다시 골라야 해요. 저장한 표 내용은 그대로 들어가요.'); $('fileA').click(); return; }
+  downloadOut();
+};
+async function downloadOut(){
   const b = $('btnOut'); b.disabled = true; const t0 = b.textContent; b.textContent = '만드는 중…';
   try {
     if (DRAFT[gridDate]?.dirty) await saveGrid();
@@ -1509,7 +1520,7 @@ $('btnOut').onclick = async () => {
     renderGrid();
   } catch (e){ console.error(e); msg('msgOut', '만들지 못했어요: ' + esc(fbErr(e)), 'err'); }
   b.disabled = false; b.textContent = t0;
-};
+}
 
 /* ═════════ 공유 저장소 ═════════ */
 function setSync(state, text){ $('syncDot').className = 'dot ' + state; $('syncText').textContent = text; }
