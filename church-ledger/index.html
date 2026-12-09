@@ -867,7 +867,7 @@ function watchClaims(){if(clUn){clUn();clUn=null}
   clUn=db.collection('claims').onSnapshot(q=>{claims=q.docs.map(d=>d.data());render()},e=>warn('예산 청구를 불러오지 못했습니다 ('+e.code+').'))}
 addEventListener('storage',e=>{if(!db&&e.key==='cl-claims'){claims=Object.values(LS.get('cl-claims',{}));render()}});
 function pubItems(){if(!canWrite||!budget.cats.length||year!==Math.max(...years))return;
-  const items=[];for(const c of budget.cats){if(hasSubs(c))for(const x of c.subs)items.push({key:c.id+':'+x.id,label:c.name+' › '+x.name});else items.push({key:c.id,label:c.name})}
+  const items=budget.cats.map(c=>({key:c.id,label:c.name}));
   const d={year,items},j=JSON.stringify(d);if(j===pubLast)return;pubLast=j;
   if(db)db.doc('public/items').set({...d,at:Date.now()}).catch(()=>{pubLast=''});else LS.set('cl-pubitems',d)}
 const clTel=t=>{t=String(t||'').replace(/\D/g,'');return t.length===11?t.replace(/(\d{3})(\d{4})(\d{4})/,'$1-$2-$3'):t};

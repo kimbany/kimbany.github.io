@@ -203,13 +203,13 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
     <div id="pinBox" class="row" style="gap:12px"><div style="flex:1 1 150px"><label for="cPin">비밀번호 (숫자 4자리) *</label><input id="cPin" type="password" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="new-password"></div>
       <div style="flex:1 1 150px"><label for="cPin2">비밀번호 확인 *</label><input id="cPin2" type="password" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="new-password"></div>
       <p class="note" style="margin:0;flex:1 1 100%">이 청구서를 나중에 고칠 때 씁니다. 잊지 마세요.</p></div>
-    <div class="row"><button class="pri" id="cSave">청구서 내기</button><button type="button" id="cCancel" class="ghost hide">수정 취소</button></div>
+    <div class="row"><button class="pri" id="cSave">청구서 내기</button><button type="button" id="cCancel" class="ghost hide">수정 취소</button><button type="button" id="cDel" class="ghost hide" style="color:#b3261e;border-color:#b3261e;margin-left:auto">이 청구서 삭제</button></div>
   </form>
 </div></section>
 
 <section class="band hide" id="v-list"><div class="wrap" style="max-width:720px">
   <h2>청구 내역</h2>
-  <p class="note">처리중인 청구서는 눌러서 고칠 수 있습니다. 입금이 끝나면(완료) 고칠 수 없습니다.</p>
+  <p class="note">처리중인 청구서는 눌러서 비밀번호 4자리를 넣으면 <b>고치거나 삭제</b>할 수 있습니다. 입금이 끝나면(완료) 고치거나 삭제할 수 없습니다.</p>
   <div id="cl" class="fgrid" style="gap:10px;margin-top:12px"></div>
   <div id="clEmpty" class="empty hide">아직 낸 청구서가 없습니다.</div>
 </div></section>
@@ -247,6 +247,8 @@ async function makeStore(){
       async getClaim(key){return C()[key]||null},
       async putClaim(d){const c=C();c[d.key]=d;LS.set('cl-claims',c)},
       async putIdx(pk,d){const i=I();(i[pk]=i[pk]||{})[d.cid]=d;LS.set('cl-cidx',i);subs.forEach(f=>f())},
+      async delClaim(key){const c=C();delete c[key];LS.set('cl-claims',c)},
+      async delIdx(pk,cid){const i=I();if(i[pk])delete i[pk][cid];LS.set('cl-cidx',i);subs.forEach(f=>f())},
       async putFile(fid,data){const f=LS.get('cl-cf',{});f[fid]=data;try{LS.set('cl-cf',f)}catch{}},
       async getFile(fid){return LS.get('cl-cf',{})[fid]||null}}}
   const B='https://www.gstatic.com/firebasejs/10.12.2/';
@@ -258,6 +260,8 @@ async function makeStore(){
     async getClaim(key){const s=await F.getDoc(F.doc(fs,'claims/'+key));return s.exists()?s.data():null},
     async putClaim(d){await F.setDoc(F.doc(fs,'claims/'+d.key),d)},
     async putIdx(pk,d){await F.setDoc(F.doc(fs,'claimants/'+pk+'/items/'+d.cid),d)},
+    async delClaim(key){await F.deleteDoc(F.doc(fs,'claims/'+key))},
+    async delIdx(pk,cid){await F.deleteDoc(F.doc(fs,'claimants/'+pk+'/items/'+cid))},
     async putFile(fid,data){const n=Math.ceil(data.length/PH_CH),at=Date.now();for(let i=n-1;i>=1;i--)await F.setDoc(F.doc(fs,'claimFiles/'+fid+'~'+i),{data:data.slice(i*PH_CH,(i+1)*PH_CH),at});
       await F.setDoc(F.doc(fs,'claimFiles/'+fid),n>1?{data:data.slice(0,PH_CH),n,at}:{data,at})},
     async getFile(fid){const s=await F.getDoc(F.doc(fs,'claimFiles/'+fid));if(!s.exists())return null;const d=s.data();let out=d.data;
@@ -284,9 +288,16 @@ function fillItems(sel){const v=sel??$('#cItem').value,L=items&&items.items||[];
   $('#cItem').value=v||''}
 function resetForm(){edit=null;ph=[];renderPh();$('#cf').reset();const last=LS.get('cl-claimer',{});
   $('#cName').value=last.name||'';$('#cContact').value=telFmt(tel);$('#cBank').value=last.bank||'';$('#cAcct').value=last.account||'';$('#cHolder').value=last.holder||'';
-  $('#cDate').value=today();$('#cfT').textContent='청구서 작성';$('#cSave').textContent='청구서 내기';$('#cCancel').classList.add('hide');$('#pinBox').classList.remove('hide');$('#cPin').required=$('#cPin2').required=true;fillItems('')}
+  $('#cDate').value=today();$('#cfT').textContent='청구서 작성';$('#cSave').textContent='청구서 내기';$('#cCancel').classList.add('hide');$('#cDel').classList.add('hide');$('#pinBox').classList.remove('hide');$('#cPin').required=$('#cPin2').required=true;fillItems('')}
 $('#cAmt').addEventListener('input',e=>{const v=num(e.target.value);e.target.value=v?fmt(v):''});
 $('#cCancel').onclick=()=>{resetForm();location.hash='list'};
+$('#cDel').onclick=async()=>{if(!edit)return;const d=edit;
+  if(!confirm(`이 청구서를 삭제할까요?\n${d.item&&d.item.label||''} · ${fmt(d.amount)}원\n삭제하면 되돌릴 수 없어요.`))return;
+  const b=$('#cDel');b.disabled=true;
+  try{const cur=await S.getClaim(d.key);if(cur&&cur.status==='done'){toast('이미 입금이 끝나 삭제할 수 없습니다.');return}
+    await S.delClaim(d.key);await S.delIdx(pk,d.cid);toast('청구서를 삭제했습니다.');resetForm();location.hash='list'}
+  catch(err){toast(err&&err.code==='permission-denied'?'이미 처리된 청구서라 삭제할 수 없습니다.':'삭제하지 못했습니다. 다시 시도해 주세요.')}
+  finally{b.disabled=false}};
 $('#cf').addEventListener('submit',async e=>{e.preventDefault();const b=$('#cSave');
   const amount=num($('#cAmt').value);if(!(amount>0))return toast('청구 금액을 적어 주세요.');if(!$('#cItem').value)return toast('내용(항목)을 골라 주세요.');
   let key,cid,pin;
@@ -324,7 +335,7 @@ async function openEdit(x,u){const pin=u.querySelector('.upin').value;if(!/^\d{4
     if(d.status==='done'){toast('입금이 끝난 청구서는 고칠 수 없습니다.');return}
     edit=d;$('#cName').value=d.name||'';$('#cContact').value=d.contact||'';$('#cDate').value=d.date||'';$('#cAmt').value=fmt(d.amount);fillItems(d.item&&d.item.key||'');
     $('#cDesc').value=d.desc||'';$('#cBank').value=d.bank||'';$('#cAcct').value=d.account||'';$('#cHolder').value=d.holder||'';
-    $('#cfT').textContent='청구서 수정';$('#cSave').textContent='고친 내용 저장';$('#cCancel').classList.remove('hide');$('#pinBox').classList.add('hide');$('#cPin').required=$('#cPin2').required=false;
+    $('#cfT').textContent='청구서 수정';$('#cSave').textContent='고친 내용 저장';$('#cCancel').classList.remove('hide');$('#cDel').classList.remove('hide');$('#pinBox').classList.add('hide');$('#cPin').required=$('#cPin2').required=false;
     ph=(d.files||[]).map(fid=>({fid,src:''}));renderPh();location.hash='new';
     for(const p of ph){try{p.src=await S.getFile(p.fid)||''}catch{}if(edit===d)renderPh()}}
   catch{toast('불러오지 못했습니다.')}finally{btn.disabled=false;btn.textContent='열기'}}
