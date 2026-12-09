@@ -147,7 +147,8 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
 .citem{border:1px solid var(--rule);border-radius:12px;padding:14px 16px;background:var(--paper);cursor:pointer}
 .citem.done{cursor:default;opacity:.92}
 .st{display:inline-block;margin-top:4px;padding:2px 10px;border-radius:999px;font-size:13px;font-weight:800}
-.st.wait{background:light-dark(#fdebd0,#3d2a10);color:light-dark(#8a4b00,#f5c27a)}.st.done{background:var(--ok);color:#fff}
+.st.wait{background:light-dark(#fdebd0,#3d2a10);color:light-dark(#8a4b00,#f5c27a)}.st.done{background:var(--ok);color:#fff}.st.rej{background:light-dark(#fde2e1,#3d1716);color:light-dark(#b3261e,#ff8a80)}
+.rejmsg{margin-top:8px;padding:8px 10px;border-radius:8px;background:light-dark(#fde2e1,#3d1716);color:light-dark(#8c1d18,#ffb4ab);font-size:14px}
 .cl-top .wrap{grid-template-columns:1fr auto}
 </style>
 </head>
@@ -183,6 +184,7 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
 <section class="band" id="v-new"><div class="wrap" style="max-width:640px">
   <form id="cf" class="card fgrid" autocomplete="off">
     <h2 id="cfT" style="margin:0">청구서 작성</h2>
+  <div id="rejInfo" class="rejmsg hide"></div>
     <p id="cfNote" class="note" style="margin:0">* 표시는 꼭 적어 주세요.</p>
     <div class="row" style="gap:12px"><div style="flex:1 1 180px"><label for="cName">이름 *</label><input id="cName" required></div>
       <div style="flex:1 1 180px"><label for="cContact">연락처 *</label><input id="cContact" type="tel" inputmode="numeric" required></div></div>
@@ -294,7 +296,7 @@ function fillItems(sel){const v=sel??$('#cItem').value,L=items&&items.items||[];
   $('#cItem').value=v||''}
 function resetForm(){edit=null;ph=[];renderPh();$('#cf').reset();const last=LS.get('cl-claimer',{});
   $('#cName').value=last.name||'';$('#cContact').value=telFmt(tel);$('#cBank').value=last.bank||'';$('#cAcct').value=last.account||'';$('#cHolder').value=last.holder||'';
-  $('#cDate').value=today();$('#cfT').textContent='청구서 작성';$('#cSave').textContent='청구서 내기';$('#cCancel').classList.add('hide');$('#cDel').classList.add('hide');$('#pinBox').classList.remove('hide');$('#cPin').required=$('#cPin2').required=true;fillItems('')}
+  $('#cDate').value=today();$('#cfT').textContent='청구서 작성';$('#rejInfo').classList.add('hide');$('#cSave').textContent='청구서 내기';$('#cCancel').classList.add('hide');$('#cDel').classList.add('hide');$('#pinBox').classList.remove('hide');$('#cPin').required=$('#cPin2').required=true;fillItems('')}
 $('#cAmt').addEventListener('input',e=>{const v=num(e.target.value);e.target.value=v?fmt(v):''});
 $('#cCancel').onclick=()=>{resetForm();location.hash='list'};
 $('#cDel').onclick=async()=>{if(!edit)return;const d=edit;
@@ -316,10 +318,11 @@ $('#cf').addEventListener('submit',async e=>{e.preventDefault();const b=$('#cSav
     const d={...(edit||{}),cid,pk,key,phone:tel,name:$('#cName').value.trim(),contact:$('#cContact').value.trim(),date:$('#cDate').value,amount,item:{key:it,label:lab,year:items&&items.year||+$('#cDate').value.slice(0,4)},
       desc:$('#cDesc').value.trim(),bank:$('#cBank').value.trim(),account:$('#cAcct').value.trim(),holder:$('#cHolder').value.trim(),files,updatedAt:Date.now()};
     if(!edit)Object.assign(d,{status:'wait',doneAt:'',note:'',entryId:'',entryYear:0,createdAt:Date.now()});
+    const again=edit&&edit.status==='reject';if(again)Object.assign(d,{status:'wait',resubmitAt:Date.now()});
     await S.putClaim(d);
-    await S.putIdx(pk,edit?{...mine.find(x=>x.cid===cid),name:d.name,date:d.date,amount:d.amount,itemLabel:lab,updatedAt:d.updatedAt}:{cid,name:d.name,date:d.date,amount,itemLabel:lab,status:'wait',doneAt:'',createdAt:d.createdAt,updatedAt:d.updatedAt});
+    await S.putIdx(pk,edit?{...mine.find(x=>x.cid===cid),name:d.name,date:d.date,amount:d.amount,itemLabel:lab,status:'wait',updatedAt:d.updatedAt}:{cid,name:d.name,date:d.date,amount,itemLabel:lab,status:'wait',doneAt:'',createdAt:d.createdAt,updatedAt:d.updatedAt});
     LS.set('cl-claimer',{name:d.name,bank:d.bank,account:d.account,holder:d.holder});
-    toast(edit?'청구서를 고쳤습니다.':'청구서를 냈습니다. 재정부에서 확인 후 입금해 드립니다.');resetForm();location.hash='list'}
+    toast(again?'재요청을 보냈습니다. 재정부에서 다시 확인합니다.':edit?'청구서를 고쳤습니다.':'청구서를 냈습니다. 재정부에서 확인 후 입금해 드립니다.');resetForm();location.hash='list'}
   catch(err){toast(err&&err.code==='permission-denied'?'이미 처리된 청구서라 고칠 수 없습니다.':'보내지 못했습니다. 다시 시도해 주세요.')}
   b.disabled=false;b.textContent=edit?'고친 내용 저장':'청구서 내기'});
 
@@ -327,7 +330,8 @@ function renderList(){const L=[...mine].sort((a,b)=>(b.createdAt||0)-(a.createdA
   $('#clEmpty').classList.toggle('hide',L.length>0);
   $('#cl').innerHTML=L.map(x=>{const done=x.status==='done';return `<div class="citem ${done?'done':''}" data-cid="${esc(x.cid)}">
     <div class="row" style="justify-content:space-between;align-items:start;gap:8px"><div><b>${esc(x.itemLabel||'')}</b><div class="why">지출 ${esc(String(x.date||'').replace(/-/g,'.'))} · ${esc(x.name||'')}</div></div>
-    <div style="text-align:right"><b style="font-size:18px">${won(x.amount)}</b><div>${done?`<span class="st done">완료 · ${esc(String(x.doneAt||'').replace(/-/g,'.'))} 입금</span>`:'<span class="st wait">처리중</span>'}</div></div></div>
+    <div style="text-align:right"><b style="font-size:18px">${won(x.amount)}</b><div>${done?`<span class="st done">완료 · ${esc(String(x.doneAt||'').replace(/-/g,'.'))} 입금</span>`:x.status==='reject'?'<span class="st rej">반려 · 보완 요청</span>':(x.reject?'<span class="st wait">재요청 · 처리중</span>':'<span class="st wait">처리중</span>')}</div></div></div>
+    ${x.status==='reject'?`<div class="rejmsg"><b>반려 사유</b> (${esc(String(x.rejectedAt||'').replace(/-/g,'.'))}): ${esc(x.reject||'')}<br><div style="margin-top:8px"><button type="button" class="pri" data-reask="1">수정해서 재요청하기</button></div></div>`:''}
     ${done?'':`<div class="unlock hide row" style="gap:8px;margin-top:10px"><input class="upin" type="password" inputmode="numeric" maxlength="4" placeholder="비밀번호 4자리" aria-label="비밀번호" style="flex:1 1 120px"><button type="button" class="pri ugo">열기</button></div>`}</div>`}).join('')}
 $('#cl').addEventListener('click',async e=>{const card=e.target.closest('.citem');if(!card)return;const x=mine.find(m=>m.cid===card.dataset.cid);if(!x)return;
   if(x.status==='done'){toast('입금이 끝난 청구서는 고칠 수 없습니다.');return}
@@ -341,7 +345,7 @@ async function openEdit(x,u){const pin=u.querySelector('.upin').value;if(!/^\d{4
     if(d.status==='done'){toast('입금이 끝난 청구서는 고칠 수 없습니다.');return}
     edit=d;$('#cName').value=d.name||'';$('#cContact').value=d.contact||'';$('#cDate').value=d.date||'';$('#cAmt').value=fmt(d.amount);fillItems(d.item&&d.item.key||'');
     $('#cDesc').value=d.desc||'';$('#cBank').value=d.bank||'';$('#cAcct').value=d.account||'';$('#cHolder').value=d.holder||'';
-    $('#cfT').textContent='청구서 수정';$('#cSave').textContent='고친 내용 저장';$('#cCancel').classList.remove('hide');$('#cDel').classList.remove('hide');$('#pinBox').classList.add('hide');$('#cPin').required=$('#cPin2').required=false;
+    $('#cfT').textContent=d.status==='reject'?'청구서 보완 (반려됨)':'청구서 수정';$('#cSave').textContent=d.status==='reject'?'재요청 보내기':'고친 내용 저장';$('#rejInfo').classList.toggle('hide',d.status!=='reject');$('#rejInfo').textContent='반려 사유: '+(d.reject||'');$('#cCancel').classList.remove('hide');$('#cDel').classList.remove('hide');$('#pinBox').classList.add('hide');$('#cPin').required=$('#cPin2').required=false;
     ph=(d.files||[]).map(fid=>({fid,src:''}));renderPh();location.hash='new';
     for(const p of ph){try{p.src=await S.getFile(p.fid)||''}catch{}if(edit===d)renderPh()}}
   catch{toast('불러오지 못했습니다.')}finally{btn.disabled=false;btn.textContent='열기'}}
