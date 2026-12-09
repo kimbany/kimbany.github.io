@@ -40,8 +40,8 @@ h1{font-size:clamp(28px,4vw,40px)}h2{font-size:24px;margin-bottom:12px}
 .bar .t i.over{background:#ff9d93}.bar span:last-child{text-align:right}
 .bar span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:2px solid var(--wine)}
-nav .wrap{display:flex;gap:4px;padding:0 max(5vw,16px);overflow-x:auto}
-nav a{flex:none;padding:14px 16px;color:var(--mute);text-decoration:none;font-weight:500;border-bottom:3px solid transparent;margin-bottom:-2px}
+nav .wrap{display:flex;gap:4px;padding:0 max(5vw,16px);overflow-x:auto;overflow-y:hidden;scrollbar-width:none}nav .wrap::-webkit-scrollbar{display:none}
+nav a{flex:none;padding:14px 16px 11px;color:var(--mute);text-decoration:none;font-weight:500;border-bottom:3px solid transparent}
 nav a.on{color:var(--wine);border-color:var(--wine);font-weight:700}
 .note{font-size:13px;color:var(--mute)}
 .warn{background:light-dark(#fff4e5,#2e2414);color:var(--ink);padding:10px max(5vw,16px);font-size:14px}
@@ -115,6 +115,7 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
   <a href="#budget" data-v="budget">예산 설정</a>
   <a href="#monthly" data-v="monthly">월별 현황</a>
   <a href="#entries" data-v="entries">지출 내역</a>
+  <a href="#settings" data-v="settings">설정</a>
 </div></nav>
 
 <main>
@@ -132,8 +133,13 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
     <button id="bAdd">+ 항목 추가</button>
     <div class="row"><span id="bDirty" class="note"></span><button id="bSave" class="pri">예산 저장</button></div>
   </div>
-  <div id="mem" class="card hide" style="margin-top:32px;max-width:520px">
-    <h2>핀번호 바꾸기</h2>
+</div></section>
+
+<section class="band hide" id="v-settings"><div class="wrap">
+  <h2>설정</h2>
+  <p id="setNone" class="note">이 화면에서 바꿀 설정은 Firebase 로 연결된 장부에서만 나옵니다.</p>
+  <div id="mem" class="card hide" style="max-width:520px">
+    <h2 style="font-size:19px;margin-bottom:6px">핀번호 바꾸기</h2>
     <p class="note">재정부가 함께 쓰는 핀번호입니다. 바꾸면 다른 분들께도 새 번호를 알려 주세요.</p>
     <form id="pinF" class="fgrid" style="margin-top:12px" autocomplete="off">
       <div><label for="pinNew">새 핀번호 (숫자 4~12자리)</label><input id="pinNew" type="password" inputmode="numeric" pattern="[0-9]{4,12}" required autocomplete="new-password"></div>
@@ -361,8 +367,8 @@ const confirmLeave=()=>{toast('저장하지 않은 예산 변경은 사라졌습
 $('#addYear').onclick=async()=>{const y=Math.max(...years)+1;years.push(y);year=y;fillYears();draft=null;listen(y);clearForm();try{await store.saveYears(years)}catch{};toast(y+'년 장부를 열었습니다. 예산 설정에서 작년 예산을 복사할 수 있습니다.');location.hash='budget'};
 
 /* ---------- 화면 전환 ---------- */
-function route(){const v=['budget','monthly','entries'].includes(location.hash.slice(1))?location.hash.slice(1):'budget';
-  for(const k of ['budget','monthly','entries'])$('#v-'+k).classList.toggle('hide',k!==v);
+function route(){const V=['budget','monthly','entries','settings'],v=V.includes(location.hash.slice(1))?location.hash.slice(1):'budget';
+  for(const k of V)$('#v-'+k).classList.toggle('hide',k!==v);
   document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===v));renderEntries()}
 addEventListener('hashchange',route);
 
@@ -398,7 +404,7 @@ resetDraft();fillYears();clearForm();route();render();
     fb.onAuth(u=>{
       unsub.forEach(f=>f());unsub=[];
       if(!u){$('#acct').classList.add('hide');$('#mem').classList.add('hide');showGate('재정부 핀번호를 입력해 주세요.',true);return}
-      $('#acct').classList.remove('hide');$('#mem').classList.remove('hide');canWrite=true;warn('');
+      $('#acct').classList.remove('hide');$('#mem').classList.remove('hide');$('#setNone').classList.add('hide');canWrite=true;warn('');
       hideGate();route();render();startLedger();
     });
     return;
