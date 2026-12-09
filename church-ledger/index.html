@@ -137,7 +137,7 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
 
 <section class="band hide" id="v-settings"><div class="wrap">
   <h2>설정</h2>
-  <p id="setNone" class="note">이 화면에서 바꿀 설정은 Firebase 로 연결된 장부에서만 나옵니다.</p>
+  <p id="setNone" class="note">핀번호 바꾸기는 Firebase 로 연결된 장부에서만 나옵니다.</p>
   <div id="mem" class="card hide" style="max-width:520px">
     <h2 style="font-size:19px;margin-bottom:6px">핀번호 바꾸기</h2>
     <p class="note">재정부가 함께 쓰는 핀번호입니다. 바꾸면 다른 분들께도 새 번호를 알려 주세요.</p>
@@ -146,6 +146,20 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
       <div><label for="pinNew2">한 번 더</label><input id="pinNew2" type="password" inputmode="numeric" pattern="[0-9]{4,12}" required autocomplete="new-password"></div>
       <div><button class="pri">핀번호 바꾸기</button></div>
     </form>
+  </div>
+  <div id="imp" class="card" style="margin-top:24px">
+    <h2 style="font-size:19px;margin-bottom:6px">예산표 붙여넣기</h2>
+    <p class="note">엑셀에서 <b>항목 · 세부 항목 · 예산</b> 세 칸을 복사해 붙여넣으세요. 항목 칸이 비어 있으면 윗줄 항목의 세부로 들어갑니다. 넷째 칸부터와 합계 줄은 읽지 않습니다.</p>
+    <div class="row" style="margin:12px 0;align-items:end">
+      <div style="flex:0 1 160px"><label for="impYear">넣을 연도</label><input id="impYear" type="number" inputmode="numeric" min="2000" max="2100"></div>
+    </div>
+    <textarea id="impTxt" rows="8" placeholder="교육비&#9;찬양팀 훈련&#9;100,000&#10;&#9;제자 훈련&#9;300,000" style="font-size:14px"></textarea>
+    <div id="impPrev" class="hide" style="margin-top:14px">
+      <p id="impSum" class="note" style="font-size:15px;color:var(--ink)"></p>
+      <div class="scroll"><table id="impT"><thead><tr><th>항목 · 세부 항목</th><th class="n">예산</th></tr></thead><tbody></tbody></table></div>
+      <p id="impWarn" class="note neg hide"></p>
+      <div class="row" style="margin-top:12px"><button id="impSave" class="pri">이 연도 예산으로 저장</button><button id="impClear" class="ghost">지우기</button></div>
+    </div>
   </div>
 </div></section>
 
@@ -379,6 +393,43 @@ $('#pinF').addEventListener('submit',async e=>{e.preventDefault();const a=$('#pi
   try{await fb.changePin(a);$('#pinF').reset();toast('핀번호를 바꿨습니다. 다른 분들께 알려 주세요.')}
   catch(err){toast(err&&err.code==='auth/requires-recent-login'?'보안을 위해 로그아웃 후 다시 로그인한 뒤 바꿔 주세요.':'바꾸지 못했습니다.')}});
 
+/* ---------- 예산표 붙여넣기 ---------- */
+let impData=null,impExisting=null;
+function parseBudget(txt){const cats=[];let cur=null;
+  for(const line of String(txt).replace(/\r/g,'').split('\n')){const c=line.split('\t').map(x=>x.trim());
+    const cn=c[0]||'',sn=c[1]||'',raw=c[2]||'';
+    if(cn){cur=cats.find(x=>x.name===cn);if(!cur){cur={name:cn,subs:[]};cats.push(cur)}}
+    if(!sn||!cur)continue;
+    const v=+(raw.replace(/[^\d-]/g,''))||0;
+    cur.subs.push({name:sn,budget:Math.max(0,v)})}
+  return cats.filter(c=>c.subs.length)}
+async function readBudget(y){if(db){const s=await db.doc('ledger/'+y).get();return s.exists?s.data():null}return LS.get('cl-b-'+y,null)}
+function renderImp(){const cats=impData=parseBudget($('#impTxt').value);
+  $('#impPrev').classList.toggle('hide',!cats.length);if(!cats.length)return;
+  const tot=cats.reduce((a,c)=>a+c.subs.reduce((x,y)=>x+y.budget,0),0),n=cats.reduce((a,c)=>a+c.subs.length,0);
+  $('#impSum').textContent=`${$('#impYear').value}년 · 항목 ${cats.length}개 · 세부 ${n}개 · 합계 ${won(tot)}`;
+  $('#impT tbody').innerHTML=cats.map(c=>`<tr class="crow"><td><b>${esc(c.name)}</b></td><td class="n"><b>${fmt(c.subs.reduce((x,y)=>x+y.budget,0))}</b></td></tr>`+c.subs.map(x=>`<tr><td><span class="subn"><span aria-hidden="true">└</span>${esc(x.name)}</span></td><td class="n">${fmt(x.budget)}</td></tr>`).join('')).join('')+
+    `<tr class="sum"><td>합계</td><td class="n">${fmt(tot)}</td></tr>`;
+  checkImpYear()}
+async function checkImpYear(){const y=+$('#impYear').value,w=$('#impWarn');impExisting=null;w.classList.add('hide');$('#impSave').textContent='이 연도 예산으로 저장';$('#impSave').dataset.sure='';
+  if(!y)return;try{const b=await readBudget(y);if(b&&b.cats&&b.cats.length){impExisting=b;w.textContent=`${y}년에는 이미 예산 항목 ${b.cats.length}개가 있습니다. 저장하면 이 표로 바뀝니다. 이름이 같은 항목 · 세부 항목은 그대로 이어져서 지출 기록이 유지됩니다.`;w.classList.remove('hide')}}catch{}}
+$('#impTxt').addEventListener('input',renderImp);$('#impYear').addEventListener('change',renderImp);
+$('#impClear').onclick=()=>{$('#impTxt').value='';renderImp()};
+$('#impSave').onclick=async()=>{const y=+$('#impYear').value,b=$('#impSave');
+  if(!(y>=2000&&y<=2100))return toast('연도를 확인해 주세요.');if(!impData||!impData.length)return;
+  if(impExisting&&b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='덮어쓰고 저장';return}
+  const old=impExisting?impExisting.cats:[];
+  const cats=impData.map(c=>{const oc=old.find(o=>o.name===c.name);const id=oc?oc.id:uid();
+    const subs=c.subs.map(x=>{const os=(oc&&oc.subs||[]).find(o=>o.name===x.name);return{id:os?os.id:uid(),name:x.name,budget:x.budget}});
+    return{id,name:c.name,budget:subs.reduce((a,x)=>a+x.budget,0),subs}});
+  const keep=old.filter(o=>!cats.some(c=>c.id===o.id));
+  const total=cats.reduce((a,c)=>a+c.budget,0);
+  b.disabled=true;
+  try{await store.saveBudget(y,{total,cats:[...cats,...keep.map(k=>({...k,budget:0,subs:(k.subs||[]).map(x=>({...x,budget:0}))}))].map(c=>{if(c.subs&&!c.subs.length)delete c.subs;return c})});
+    if(!years.includes(y)){years.push(y);try{await store.saveYears(years)}catch{}}
+    year=y;fillYears();draft=null;listen(y);clearForm();toast(y+'년 예산을 저장했습니다.');$('#impTxt').value='';renderImp();location.hash='budget'}
+  catch(e){saveErr(e)}b.disabled=false};
+
 function showGate(msg,showLogin){$('#gate').classList.remove('hide');$('#gateMsg').textContent=msg;$('#login').classList.toggle('hide',!showLogin);if(showLogin)setTimeout(()=>$('#pin').focus(),50);
   document.querySelector('nav').classList.add('hide');document.querySelector('main').classList.add('hide')}
 function hideGate(){$('#gate').classList.add('hide');document.querySelector('nav').classList.remove('hide');document.querySelector('main').classList.remove('hide')}
@@ -390,7 +441,7 @@ async function startLedger(){
 }
 
 /* ---------- 시작 ---------- */
-resetDraft();fillYears();clearForm();route();render();
+resetDraft();fillYears();clearForm();route();render();$('#impYear').value=year;
 (async()=>{
   if(window.FIREBASE_CONFIG&&window.connectFirebase){
     showGate('장부를 여는 중입니다…',false);
