@@ -92,6 +92,7 @@ button.rb{min-height:32px;padding:2px 8px;font-size:13px}.det{font-size:13px;col
 .fee span{font-size:14px;color:var(--mute)}.fee b{font-size:clamp(22px,3vw,30px);font-weight:800;letter-spacing:-.02em;white-space:nowrap;font-variant-numeric:tabular-nums}.fee small{font-size:13px;color:var(--mute)}
 .fee.main{background:var(--wineBg);border-color:var(--wineBg);color:#fff}.fee.main span,.fee.main small{color:#f1dde0}.fee.main b{font-size:clamp(28px,4vw,40px)}
 @media(max-width:600px){.fees{grid-template-columns:1fr 1fr}.fee.main{grid-column:1/-1}}
+.phguide{background:var(--bg);border:1px solid var(--rule);border-radius:8px;padding:10px 12px;margin:6px 0 10px;font-size:14px;line-height:1.55}.phguide ul{margin:6px 0 0;padding-left:18px}.phguide li{margin:2px 0}
 .phs{display:flex;flex-wrap:wrap;gap:8px}.ph{position:relative;width:76px;height:76px;border-radius:8px;overflow:hidden;border:1px solid var(--rule);display:grid;place-items:center;background:var(--bg)}
 .ph img{width:100%;height:100%;object-fit:cover}.phx{position:absolute;top:2px;right:2px;min-height:26px;width:26px;padding:0;border-radius:50%;background:#000a;color:#fff;border:0;font-size:16px;line-height:1}
 .phadd{display:inline-flex;align-items:center;justify-content:center;margin-top:8px;min-height:44px;padding:8px 16px;border:1px dashed var(--wine);border-radius:8px;color:var(--wine);font-weight:500;cursor:pointer;position:relative}
@@ -189,7 +190,14 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
     <div class="row" style="gap:12px"><div style="flex:1 1 140px"><label for="cBank">은행명 *</label><input id="cBank" required placeholder="예: 국민"></div>
       <div style="flex:2 1 220px"><label for="cAcct">계좌번호 *</label><input id="cAcct" inputmode="numeric" required></div></div>
     <div><label for="cHolder">예금주 *</label><input id="cHolder" required></div>
-    <div><label for="phIn">증빙자료 <span class="note">(영수증 사진, 5장까지)</span></label>
+    <div><label for="phIn">증빙자료 <span class="note">(사진 5장까지 · <b id="phCnt">0</b>/5)</span></label>
+      <div class="phguide"><b>📷 증빙 사진 이렇게 올려 주세요</b><ul>
+        <li><b>영수증 전체</b>가 한 장에 다 나오게 찍어 주세요. 가게 이름 · 날짜 · 품목 · <b>합계 금액</b>이 보여야 해요.</li>
+        <li>밝은 곳에서, 흔들리지 않게, <b>글씨가 읽히도록</b> 가까이 찍어 주세요.</li>
+        <li>카드 영수증이 없으면 <b>카드 결제 문자 · 앱 결제 내역 캡처</b>도 괜찮아요.</li>
+        <li>온라인 구매는 <b>주문 내역(품목 · 금액)</b> 화면을 캡처해 주세요.</li>
+        <li>영수증이 길면 나눠 찍어도 돼요. <b>한 번 청구에 5장까지</b> 올릴 수 있어요.</li>
+        <li>사진은 재정부가 글씨를 읽을 수 있게 <b>선명한 화질로</b> 올라가요. 올리는 데 조금 걸릴 수 있어요.</li></ul></div>
       <div id="phList" class="phs"></div>
       <label class="phadd" id="phAddL"><input id="phIn" type="file" accept="image/*" multiple>+ 사진 추가</label></div>
     <div id="pinBox" class="row" style="gap:12px"><div style="flex:1 1 150px"><label for="cPin">비밀번호 (숫자 4자리) *</label><input id="cPin" type="password" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="new-password"></div>
@@ -239,7 +247,7 @@ async function makeStore(){
       async getClaim(key){return C()[key]||null},
       async putClaim(d){const c=C();c[d.key]=d;LS.set('cl-claims',c)},
       async putIdx(pk,d){const i=I();(i[pk]=i[pk]||{})[d.cid]=d;LS.set('cl-cidx',i);subs.forEach(f=>f())},
-      async putFile(fid,data){const f=LS.get('cl-cf',{});f[fid]=data;LS.set('cl-cf',f)},
+      async putFile(fid,data){const f=LS.get('cl-cf',{});f[fid]=data;try{LS.set('cl-cf',f)}catch{}},
       async getFile(fid){return LS.get('cl-cf',{})[fid]||null}}}
   const B='https://www.gstatic.com/firebasejs/10.12.2/';
   const [{initializeApp},F]=await Promise.all([import(B+'firebase-app.js'),import(B+'firebase-firestore.js')]);
@@ -250,20 +258,24 @@ async function makeStore(){
     async getClaim(key){const s=await F.getDoc(F.doc(fs,'claims/'+key));return s.exists()?s.data():null},
     async putClaim(d){await F.setDoc(F.doc(fs,'claims/'+d.key),d)},
     async putIdx(pk,d){await F.setDoc(F.doc(fs,'claimants/'+pk+'/items/'+d.cid),d)},
-    async putFile(fid,data){await F.setDoc(F.doc(fs,'claimFiles/'+fid),{data,at:Date.now()})},
-    async getFile(fid){const s=await F.getDoc(F.doc(fs,'claimFiles/'+fid));return s.exists()?s.data().data:null}}}
+    async putFile(fid,data){const n=Math.ceil(data.length/PH_CH),at=Date.now();for(let i=n-1;i>=1;i--)await F.setDoc(F.doc(fs,'claimFiles/'+fid+'~'+i),{data:data.slice(i*PH_CH,(i+1)*PH_CH),at});
+      await F.setDoc(F.doc(fs,'claimFiles/'+fid),n>1?{data:data.slice(0,PH_CH),n,at}:{data,at})},
+    async getFile(fid){const s=await F.getDoc(F.doc(fs,'claimFiles/'+fid));if(!s.exists())return null;const d=s.data();let out=d.data;
+      for(let i=1;i<(d.n||1);i++){const t=await F.getDoc(F.doc(fs,'claimFiles/'+fid+'~'+i));out+=t.exists()?t.data().data:''}return out}}}
 
 const warn=t=>{$('#warn').textContent=t;$('#warn').classList.toggle('hide',!t)};
 let S=null,tel='',pk='',mine=[],items=null,unsub=null,edit=null,ph=[];
+const PH_MAX=3000000,PH_CH=800000;
 async function shrink(file){const url=URL.createObjectURL(file);
   try{const img=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=url});
-    let max=1600,q=.8,out='';for(let k=0;k<8;k++){const sc=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight)),c=document.createElement('canvas');
+    let max=2560,q=.9,out='';for(let k=0;k<8;k++){const sc=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight)),c=document.createElement('canvas');
       c.width=Math.max(1,Math.round(img.naturalWidth*sc));c.height=Math.max(1,Math.round(img.naturalHeight*sc));const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(img,0,0,c.width,c.height);
-      out=c.toDataURL('image/jpeg',q);if(out.length<600000)break;max=Math.round(max*.8);q=Math.max(.5,q-.07)}
+      out=c.toDataURL('image/jpeg',q);if(out.length<PH_MAX)break;max=Math.round(max*.85);q=Math.max(.7,q-.05)}
     return out}finally{URL.revokeObjectURL(url)}}
-function renderPh(){$('#phList').innerHTML=ph.map((p,i)=>`<div class="ph">${p.src?`<img src="${String(p.src).startsWith('data:image/')?p.src:''}" alt="증빙 사진 ${i+1}">`:'<span class="note">불러오는 중</span>'}<button type="button" class="phx" data-phx="${i}" aria-label="사진 빼기">×</button></div>`).join('');$('#phAddL').classList.toggle('hide',ph.length>=5)}
-$('#phIn').addEventListener('change',async e=>{const fs=[...e.target.files].slice(0,5-ph.length);e.target.value='';
-  for(const f of fs){try{ph.push({src:await shrink(f),isNew:true})}catch{toast('사진을 읽지 못했습니다.')}}renderPh()});
+function renderPh(){$('#phList').innerHTML=ph.map((p,i)=>`<div class="ph">${p.src?`<img src="${String(p.src).startsWith('data:image/')?p.src:''}" alt="증빙 사진 ${i+1}">`:'<span class="note">불러오는 중</span>'}<button type="button" class="phx" data-phx="${i}" aria-label="사진 빼기">×</button></div>`).join('');$('#phAddL').classList.toggle('hide',ph.length>=5);$('#phCnt').textContent=ph.length}
+$('#phIn').addEventListener('change',async e=>{const all=[...e.target.files],fs=all.slice(0,5-ph.length);e.target.value='';
+  if(all.length>fs.length)toast('사진은 한 번 청구에 5장까지 올릴 수 있어요.');
+  for(const f of fs){try{ph.push({src:await shrink(f),isNew:true});renderPh()}catch{toast('사진을 읽지 못했습니다.')}}renderPh()});
 $('#phList').addEventListener('click',e=>{const i=e.target.dataset.phx;if(i!=null){ph.splice(+i,1);renderPh()}});
 
 function fillItems(sel){const v=sel??$('#cItem').value,L=items&&items.items||[];
@@ -282,7 +294,7 @@ $('#cf').addEventListener('submit',async e=>{e.preventDefault();const b=$('#cSav
   else{cid=edit.cid;key=edit.key}
   b.disabled=true;b.textContent='보내는 중…';
   try{if(!key)key=await claimKey(tel,cid,pin);
-    const files=[];for(const p of ph){if(p.fid){files.push(p.fid);continue}const fid=uid()+uid();await S.putFile(fid,p.src);files.push(fid)}
+    const files=[],nw=ph.filter(p=>!p.fid).length;let k=0;for(const p of ph){if(p.fid){files.push(p.fid);continue}b.textContent=`사진 올리는 중 ${++k}/${nw}…`;const fid=uid()+uid();await S.putFile(fid,p.src);files.push(fid)}b.textContent='보내는 중…';
     const it=$('#cItem').value,lab=it==='~'?'정하지 않음':$('#cItem').selectedOptions[0].textContent;
     const d={...(edit||{}),cid,pk,key,phone:tel,name:$('#cName').value.trim(),contact:$('#cContact').value.trim(),date:$('#cDate').value,amount,item:{key:it,label:lab,year:items&&items.year||+$('#cDate').value.slice(0,4)},
       desc:$('#cDesc').value.trim(),bank:$('#cBank').value.trim(),account:$('#cAcct').value.trim(),holder:$('#cHolder').value.trim(),files,updatedAt:Date.now()};
