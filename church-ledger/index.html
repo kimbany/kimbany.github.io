@@ -323,7 +323,8 @@ function renderEntries(){
 $('#bTotal').addEventListener('input',e=>{draft.total=num(e.target.value);e.target.value=draft.total?fmt(draft.total):'';renderBudget()});
 $('#bt').addEventListener('input',e=>{const t=e.target,i=t.dataset.i,j=t.dataset.j;if(i==null)return;
   const o=j!=null?draft.cats[i].subs[j]:draft.cats[i];
-  if(t.dataset.f==='budget')o.budget=num(t.value);else o.name=t.value;renderBudget()});
+  if(t.dataset.f==='budget'){o.budget=num(t.value);renderBudget()}else{o.name=t.value;markDirty()}});
+function markDirty(){$('#bDirty').textContent=dirty()?'저장하지 않은 변경이 있습니다':'';$('#bSave').disabled=!dirty()||!canWrite}
 $('#bt').addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
   if(t.dataset.addsub!=null){const c=draft.cats[t.dataset.addsub];c.subs=c.subs||[];
     c.subs.push({id:uid(),name:'새 세부 항목',budget:c.subs.length?0:(+c.budget||0)});renderBudget();
