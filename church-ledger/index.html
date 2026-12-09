@@ -4,13 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>교회 회계 장부</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@600;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
 /* VOICE: 차분하고 정직한 교회 재정부 장부. 꾸밈보다 정확함.
    IDEA: 붉은 천으로 제본한 회계 장부 — 괘선, 붉은 합계선, 금박 제목.
    PICTURE: 상단의 연간 집행 현황판(큰 잔액 + 항목별 막대)이 곧 그림.
-   COLOUR and TYPE: 흰 바탕, 먹색 글자, 제본색 와인 #6d1f2c, 금박 #a8822e 소량. Noto Serif KR 제목 + Noto Sans KR 본문.
+   COLOUR and TYPE: 흰 바탕, 먹색 글자, 제본색 와인 #6d1f2c, 금박 #a8822e 소량. Pretendard 하나로, 제목은 굵게.
    LAYOUT: 상단 현황판 → 메뉴 탭(예산 설정 / 월별 현황 / 지출 내역) → 장부 표. 600px 이하 세로 쌓기. */
 :root{color-scheme:light dark;
 --bg:light-dark(#ffffff,#141012);--paper:light-dark(#faf8f5,#1d181a);--ink:light-dark(#1c1a1b,#efe9e6);
@@ -18,10 +17,10 @@
 --wineBg:light-dark(#6d1f2c,#3a1820);--gold:light-dark(#a8822e,#d4b064);--red:light-dark(#b3261e,#ff8a80);--ok:light-dark(#2f5d50,#8cc7b4)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;word-break:keep-all;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+body{margin:0;word-break:keep-all;background:var(--bg);color:var(--ink);font:16px/1.55 "Pretendard Variable",Pretendard,-apple-system,system-ui,sans-serif;overflow-x:clip}
 .band{padding:clamp(20px,3.5vw,48px) max(5vw,16px)}
 .wrap{max-width:1240px;margin:0 auto}
-h1,h2{font-family:"Noto Serif KR",serif;line-height:1.1;text-wrap:balance;margin:0}
+h1,h2{font-weight:800;letter-spacing:-.02em;line-height:1.15;text-wrap:balance;margin:0}
 h1{font-size:clamp(28px,4vw,40px)}h2{font-size:24px;margin-bottom:12px}
 .top{background:var(--wineBg);color:#fff}
 .top .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:clamp(20px,4vw,56px);align-items:end}
@@ -30,7 +29,7 @@ h1{font-size:clamp(28px,4vw,40px)}h2{font-size:24px;margin-bottom:12px}
 .yr{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .yr select{background:#ffffff1a;color:#fff;border:1px solid #ffffff55}
 .yr select option{color:#000}
-.big{font-family:"Noto Serif KR",serif;font-size:clamp(34px,6vw,52px);line-height:1.05;white-space:nowrap}
+.big{font-weight:800;letter-spacing:-.03em;font-variant-numeric:tabular-nums;font-size:clamp(34px,6vw,52px);line-height:1.05;white-space:nowrap}
 .kv{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:14px;border-top:1px solid #ffffff40;padding-top:12px}
 .kv div{font-size:13px;color:#f1dde0}.kv b{display:block;font-size:17px;color:#fff;white-space:nowrap}
 .meter{height:10px;background:#ffffff26;border-radius:5px;overflow:hidden;margin-top:10px}
