@@ -102,6 +102,13 @@ button.phb{color:var(--ink);font-weight:700}
 .bdiff{display:flex;flex-direction:column;justify-content:center;min-height:44px;padding:4px 14px;border-radius:8px;background:light-dark(#e3efe9,#1b2e27);color:var(--ok)}
 .bdiff b{font-size:18px;white-space:nowrap;font-variant-numeric:tabular-nums}.bdiff span{font-size:12px}
 .bdiff.over{background:light-dark(#fbe4e2,#3a1716);color:var(--red)}.bdiff.ok{background:var(--paper);color:var(--mute)}
+.subtabs{display:flex;gap:6px;margin:14px 0 18px;border-bottom:1px solid var(--rule)}
+.subtabs a{padding:10px 16px 9px;text-decoration:none;color:var(--mute);font-weight:700;border-bottom:3px solid transparent}.subtabs a.on{color:var(--wine);border-color:var(--wine)}
+.ptiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:12px}.ptiles div{border:1px solid var(--rule);border-radius:12px;padding:12px 14px;background:var(--paper)}
+.ptiles span{display:block;font-size:13px;color:var(--mute)}.ptiles b{font-size:clamp(18px,2.4vw,24px);font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums}
+@media(max-width:600px){.ptiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.tag.wait0{background:var(--paper);color:var(--mute);border:1px solid var(--rule)}
+.chk{display:flex;align-items:center;gap:8px;margin:0;font-weight:500;min-height:44px;cursor:pointer}.chk input{width:20px;height:20px;min-height:0}
 .waitbar{display:block;width:100%;text-align:left;margin-bottom:10px;background:light-dark(#fdebd0,#3d2a10);border-color:light-dark(#f3c98b,#6b4a1c);color:light-dark(#6b3a00,#f5c27a);font-size:14px}
 .empty{padding:28px;text-align:center;color:var(--mute);border:1px dashed var(--rule);border-radius:12px}
 .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:8px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9}
@@ -183,11 +190,16 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
 </div></section>
 
 <section class="band hide" id="v-retreat"><div class="wrap">
-  <h2>수련회비 계산</h2>
-  <p class="note">수련회 항목의 예산 · 수입 · 지출을 불러와서, 참석 인원과 일정에 맞는 1인 회비를 계산합니다. 넣은 값은 이 기기에 기억됩니다.</p>
+  <h2>수련회비</h2>
+  <div class="row" style="align-items:end;gap:12px;margin:10px 0 4px">
+    <div style="flex:0 1 340px"><label for="rKey">수련회 항목</label><select id="rKey"></select></div>
+    <div id="rLoaded" class="note" style="flex:1 1 240px;padding-bottom:10px"></div>
+  </div>
+  <div class="subtabs" role="tablist"><a href="#retreat" data-sv="calc">회비 계산</a><a href="#retreat-pay" data-sv="pay">회비 받기</a></div>
+  <div id="rv-calc">
+  <p class="note">참석 인원과 일정에 맞는 1인 회비를 계산합니다. 넣은 값은 이 기기에 기억됩니다.</p>
   <div class="grid2" style="margin-top:14px">
     <form id="rf" class="card fgrid" autocomplete="off" onsubmit="return false">
-      <div><label for="rKey">수련회 항목</label><select id="rKey"></select><div id="rLoaded" class="note" style="margin-top:6px"></div></div>
       <div><label for="rCost">총 예상 비용 (원)</label><input id="rCost" class="amt" inputmode="numeric">
         <div class="row" style="gap:4px"><button type="button" class="ghost" id="rUseSpent">지출 합계로</button><button type="button" class="ghost" id="rUseBudget">예산으로</button></div></div>
       <div class="row" style="gap:12px"><div style="flex:1 1 130px"><label for="rDon">후원금 (빼기)</label><input id="rDon" class="amt" inputmode="numeric"></div>
@@ -210,7 +222,36 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
       <div class="scroll"><table id="rt"><thead><tr><th>구분</th><th class="n">인원</th><th class="n">1인 회비</th><th class="n">걷는 돈</th></tr></thead><tbody></tbody></table></div>
     </div>
   </div>
+  </div>
+  <div id="rv-pay" class="hide">
+    <p class="note">받아야 할 사람과 금액을 적어 두고, 받으면 <b>받기</b>를 누르세요. 받은 돈은 이 수련회 항목의 <b>수입</b>으로 기록되어 수입·지출과 예산 설정에 바로 반영됩니다.</p>
+    <div class="ptiles" id="pSum"></div>
+    <form id="pf" class="card" autocomplete="off" style="margin:16px 0">
+      <div class="row" style="align-items:end;gap:10px">
+        <div style="flex:2 1 220px"><label for="pName" id="pNameL">이름 <span class="note">(여러 명은 쉼표로 구분)</span></label><input id="pName" placeholder="예: 김철수, 이영희, 박민수"></div>
+        <div style="flex:1 1 120px"><label for="pType">참석</label><select id="pType"><option value="full">전체 참석</option><option value="day">하루 참석</option><option value="pm">오후만</option><option value="etc">기타</option></select></div>
+        <div style="flex:1 1 130px"><label for="pDue">받을 금액 (원)</label><input id="pDue" class="amt" inputmode="numeric"></div>
+        <div style="flex:2 1 200px"><label for="pMemo">기타</label><input id="pMemo" placeholder="예: 형제 할인, 2일차 합류"></div>
+        <div class="row" style="gap:6px"><button class="pri" id="pAdd">명단에 추가</button><button type="button" id="pCancel" class="ghost hide">취소</button></div>
+      </div>
+      <p class="note" id="pHint" style="margin:8px 0 0"></p>
+    </form>
+    <div class="row" style="justify-content:space-between;margin-bottom:6px">
+      <label class="chk"><input type="checkbox" id="pUnpaid"> 아직 덜 낸 사람만</label><span class="note" id="pInfo"></span>
+    </div>
+    <div class="scroll"><table class="stack" id="pt"><thead><tr><th>이름</th><th>참석</th><th class="n">받을 금액</th><th class="n">받은 금액</th><th>상태</th><th>기타</th><th></th></tr></thead><tbody></tbody></table></div>
+    <div id="pEmpty" class="empty hide">아직 명단이 없습니다. 위에서 이름을 넣어 주세요.</div>
+  </div>
 </div></section>
+<div id="rcvM" class="pv hide" role="dialog" aria-modal="true" aria-labelledby="rcvT"><form id="rcv" class="pvbox fgrid" style="max-width:440px" autocomplete="off">
+  <h2 id="rcvT" style="font-size:20px;margin:0"></h2>
+  <p id="rcvInfo" class="note" style="margin:0"></p>
+  <div class="row" style="gap:12px"><div style="flex:1 1 150px"><label for="rcvAmt">받은 금액 (원)</label><input id="rcvAmt" class="amt" inputmode="numeric" required></div>
+    <div style="flex:1 1 150px"><label for="rcvDate">받은 날</label><input id="rcvDate" type="date" required></div></div>
+  <div class="row" style="gap:12px"><div style="flex:1 1 150px"><label for="rcvPay">받은 방법</label><select id="rcvPay"><option>계좌이체</option><option>현금</option><option>카드</option><option>기타</option></select></div>
+    <div style="flex:1 1 150px"><label for="rcvMemo">메모</label><input id="rcvMemo" placeholder="예: 입금자명 다름"></div></div>
+  <div class="row"><button class="pri">받은 걸로 기록</button><button type="button" id="rcvX" class="ghost">닫기</button></div>
+</form></div>
 
 <section class="band hide" id="v-settings"><div class="wrap">
   <h2>설정</h2>
@@ -308,7 +349,7 @@ const toast=t=>{const e=$('#toast');e.textContent=t;e.classList.add('on');clearT
 const PRESET=['예배비','교육비','선교비','구제비','봉사비','관리비','인건비','행정비','예비비'];
 
 let db=null,mode='wait',year=new Date().getFullYear(),years=[year];
-let budget={total:0,cats:[]},draft=null,entries=[],transfers=[],editId=null,unsub=[],canWrite=true;
+let budget={total:0,cats:[]},draft=null,entries=[],transfers=[],rosters={},editId=null,unsub=[],canWrite=true;
 
 /* ---------- 저장소: 공유 DB, 없으면 이 브라우저 ---------- */
 const LS={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
@@ -321,16 +362,18 @@ const store={
   async savePhoto(y,p){if(db)return db.collection('ledger/'+y+'/photos').doc(p.id).set(p);LS.set('cl-p-'+p.id,p)},
   async getPhoto(y,id){if(db){const s=await db.collection('ledger/'+y+'/photos').doc(id).get();return s.exists?s.data():null}return LS.get('cl-p-'+id,null)},
   async delPhoto(y,id){if(db)return db.collection('ledger/'+y+'/photos').doc(id).delete();try{localStorage.removeItem('cl-p-'+id)}catch{}},
+  async saveRoster(y,id,doc){if(db)return db.collection('ledger/'+y+'/retreats').doc(id).set(doc);const a=LS.get('cl-ro-'+y,{});a[id]=doc;LS.set('cl-ro-'+y,a)},
   async years(){if(db){try{const s=await db.doc('meta/years').get();return s.exists?(s.data().list||[]):[]}catch{return[]}}return LS.get('cl-years',[])},
   async saveYears(l){if(db)return db.doc('meta/years').set({list:l});LS.set('cl-years',l)}
 };
 function listen(y){
-  unsub.forEach(f=>f());unsub=[];entries=[];transfers=[];
-  if(!db){budget=LS.get('cl-b-'+y,{total:0,cats:[]});entries=LS.get('cl-e-'+y,[]);transfers=LS.get('cl-t-'+y,[]);if(!draft)resetDraft();render();return}
+  unsub.forEach(f=>f());unsub=[];entries=[];transfers=[];rosters={};
+  if(!db){budget=LS.get('cl-b-'+y,{total:0,cats:[]});entries=LS.get('cl-e-'+y,[]);transfers=LS.get('cl-t-'+y,[]);rosters=LS.get('cl-ro-'+y,{});if(!draft||(!draft.cats.length&&!draft.total))resetDraft();render();return}
   const t=setTimeout(()=>warn('장부 데이터에 아직 연결되지 않았습니다. 잠시 후 다시 확인해 주세요.'),10000);
   unsub.push(db.doc('ledger/'+y).onSnapshot(s=>{if(!s.metadata.fromCache)clearTimeout(t);budget=s.exists?JSON.parse(JSON.stringify(s.data())):{total:0,cats:[]};if(!budget.cats)budget.cats=[];if(!dirty())resetDraft();render()},e=>{clearTimeout(t);warn('예산을 불러오지 못했습니다 ('+e.code+').')}));
   unsub.push(db.collection('ledger/'+y+'/entries').onSnapshot(s=>{entries=s.docs.map(d=>({...d.data(),id:d.id}));render()},e=>warn('수입·지출 기록을 불러오지 못했습니다 ('+e.code+').')));
   unsub.push(db.collection('ledger/'+y+'/transfers').onSnapshot(s=>{transfers=s.docs.map(d=>({...d.data(),id:d.id}));render()},e=>warn('예산 전용 기록을 불러오지 못했습니다 ('+e.code+').')));
+  unsub.push(db.collection('ledger/'+y+'/retreats').onSnapshot(s=>{const o={};for(const d of s.docs)o[d.id]=d.data();rosters=o;render()},e=>warn('수련회 명단을 불러오지 못했습니다 ('+e.code+').')));
 }
 function warn(t){const w=$('#warn');w.textContent=t;w.classList.toggle('hide',!t)}
 
@@ -566,7 +609,7 @@ $('#ef').addEventListener('submit',async ev=>{ev.preventDefault();
     if(!e.payer)return toast('먼저 결제한 사람 이름을 적어 주세요.')}else{e.prepaid=false;e.payer='';e.reimbursed=false;e.reimbursedAt=''}
   if(!e.cat&&ty!=='in')return toast('항목을 골라 주세요.');if(!e.amount)return toast('금액을 입력해 주세요.');
   if(!String(e.date).startsWith(String(year)))return toast(year+'년 날짜만 이 장부에 기록됩니다. 위에서 연도를 바꿔 주세요.');
-  const old=entries.find(x=>x.id===e.id);e.at=old?.at||Date.now();
+  const old=entries.find(x=>x.id===e.id);e.at=old?.at||Date.now();if(old&&old.rid&&ty==='in'){e.rid=old.rid;e.pid=old.pid}
   $('#eSave').disabled=true;
   try{for(const p of ph.filter(p=>p.isNew)){await store.savePhoto(year,{id:p.id,entry:e.id,data:p.src,at:Date.now()});p.isNew=false}
     e.photos=ph.map(p=>p.id);
@@ -604,15 +647,16 @@ const confirmLeave=()=>{toast('저장하지 않은 예산 변경은 사라졌습
 $('#addYear').onclick=async()=>{const y=Math.max(...years)+1;years.push(y);year=y;fillYears();draft=null;listen(y);clearForm();try{await store.saveYears(years)}catch{};toast(y+'년 장부를 열었습니다. 예산 설정에서 작년 예산을 복사할 수 있습니다.');location.hash='budget'};
 
 /* ---------- 화면 전환 ---------- */
-function route(){const V=['budget','monthly','entries','retreat','settings'],v=V.includes(location.hash.slice(1))?location.hash.slice(1):'budget';
+function route(){const h=location.hash.slice(1),V=['budget','monthly','entries','retreat','settings'],sv=h==='retreat-pay'?'pay':'calc',v=h==='retreat-pay'?'retreat':V.includes(h)?h:'budget';
   for(const k of V)$('#v-'+k).classList.toggle('hide',k!==v);
-  document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===v));renderEntries();if(v==='retreat')rLoad()}
+  document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===v));renderEntries();
+  if(v==='retreat'){$('#rv-calc').classList.toggle('hide',sv!=='calc');$('#rv-pay').classList.toggle('hide',sv!=='pay');document.querySelectorAll('.subtabs a').forEach(a=>{a.classList.toggle('on',a.dataset.sv===sv);a.setAttribute('aria-selected',a.dataset.sv===sv)});rLoad()}}
 addEventListener('hashchange',route);
 
 /* ---------- 수련회비 계산 ---------- */
 const RK=()=>'cl-r-'+year,rIds=['rCost','rDon','rSub','rNights','rDays','rFull','rDay','rPm','rRatio','rRound'];
 function rState(){const o={key:$('#rKey').value};for(const k of rIds)o[k]=$('#'+k).value;return o}
-let rYear=null;
+let rYear=null,rFees=null;
 function rLoad(){rYear=year;const st=LS.get(RK(),null),o=lineOpts();
   $('#rKey').innerHTML=o?o:'<option value="">예산 항목을 먼저 만드세요</option>';
   let key=st&&st.key;if(!key||![...$('#rKey').options].some(x=>x.value===key)){const G=agg(),m=[...$('#rKey').options].filter(x=>/수련회/.test(x.textContent)).sort((x,y)=>{const a=savedLine(G,x.value),b=savedLine(G,y.value);return(b.out+b.inc)-(a.out+a.inc)});key=m[0]?m[0].value:$('#rKey').value}
@@ -628,8 +672,8 @@ function rCalc(){const k=$('#rKey').value,G=agg(),L=k?savedLine(G,k):null;
   const units=full*days+day+pm*ratio,up=v=>Math.ceil(v/R)*R;
   const show=(id,v)=>$(id).textContent=v==null?'—':won(v);
   if(!units||!cost){show('#rFeeFull');show('#rFeeDay');show('#rFeePm');$('#rFeeFullN').textContent=`${days}일`;$('#rFeePmN').textContent='';
-    $('#rHow').textContent=!cost?'총 예상 비용을 넣어 주세요.':'참석 인원을 넣어 주세요.';$('#rt tbody').innerHTML='';LS.set(RK(),rState());return}
-  const perDay=need/units,fFull=up(perDay*days),fDay=up(perDay),fPm=up(perDay*ratio);
+    $('#rHow').textContent=!cost?'총 예상 비용을 넣어 주세요.':'참석 인원을 넣어 주세요.';$('#rt tbody').innerHTML='';rFees=null;LS.set(RK(),rState());renderPay();return}
+  const perDay=need/units,fFull=up(perDay*days),fDay=up(perDay),fPm=up(perDay*ratio);rFees={full:fFull,day:fDay,pm:fPm};
   show('#rFeeFull',fFull);show('#rFeeDay',fDay);show('#rFeePm',fPm);$('#rFeeFullN').textContent=`${days}일 전체`;$('#rFeePmN').textContent=`하루의 ${Math.round(ratio*100)}%`;
   $('#rHow').textContent=need?`걷어야 할 돈 ${won(need)} (비용 ${won(cost)} − 후원 ${won(don)} − 지원 ${won(sub)}) ÷ 참석 일수 ${+units.toFixed(1)}일 = 하루 ${won(Math.round(perDay))}. 회비는 ${fmt(R)}원 단위로 올렸습니다.`:'후원금과 지원금으로 비용이 모두 채워져서 회비를 걷지 않아도 됩니다.';
   const rows=[['전체 참석',full,fFull],['하루씩 참석 (연인원)',day,fDay],['오후만 참석',pm,fPm]].filter(r=>r[1]);
@@ -638,13 +682,67 @@ function rCalc(){const k=$('#rKey').value,G=agg(),L=k?savedLine(G,k):null;
     `<tr class="sum"><td>걷는 돈 합계</td><td class="n">${fmt(full+day+pm)}명</td><td></td><td class="n">${won(got)}</td></tr>`+
     `<tr><td>걷어야 할 돈</td><td></td><td></td><td class="n">${won(need)}</td></tr>`+
     `<tr><td><b>${diff>=0?'남는 돈':'모자란 돈'}</b></td><td></td><td></td><td class="n ${diff<0?'neg':'pos'}"><b>${diff>=0?'+':'−'}${won(Math.abs(diff))}</b></td></tr>`;
-  LS.set(RK(),rState())}
+  LS.set(RK(),rState());renderPay()}
 $('#rf').addEventListener('input',e=>{const t=e.target;if(t.classList.contains('amt')){const v=num(t.value);t.value=v?fmt(v):''}
   if(t.id==='rNights'){$('#rDays').value=Math.max(1,(+t.value||0)+1)}rCalc()});
-$('#rf').addEventListener('change',e=>{if(e.target.id==='rKey'){rFromLedger()}rCalc()});
+$('#rf').addEventListener('change',()=>rCalc());
+$('#rKey').addEventListener('change',()=>{rFromLedger();rCalc();pReset()});
 $('#rUseSpent').onclick=()=>{const k=$('#rKey').value;if(k){$('#rCost').value=fmt(savedLine(agg(),k).out);rCalc()}};
 $('#rUseBudget').onclick=()=>{const k=$('#rKey').value;if(k){$('#rCost').value=fmt(savedLine(agg(),k).cur);rCalc()}};
 $('#rUseInc').onclick=()=>{const k=$('#rKey').value;if(k){const v=savedLine(agg(),k).inc;$('#rDon').value=v?fmt(v):'';rCalc()}};
+/* ---------- 수련회비 받기 ---------- */
+const PT={full:'전체 참석',day:'하루 참석',pm:'오후만',etc:'기타'};
+const rid=()=>($('#rKey').value||'').replace(':','_');
+const roster=()=>(rosters[rid()]||{}).people||[];
+const paidOf=pid=>entries.filter(e=>isIn(e)&&e.rid===rid()&&e.pid===pid).reduce((a,e)=>a+(+e.amount||0),0);
+let pEdit=null,pRcv=null,pTouched=false;
+async function saveRoster(people){const id=rid();if(!id)return;const doc={key:$('#rKey').value,people};rosters[id]=doc;renderPay();await store.saveRoster(year,id,doc)}
+function feeFor(t){return rFees&&rFees[t]||0}
+function pReset(){pEdit=null;$('#pf').reset();$('#pAdd').textContent='명단에 추가';$('#pCancel').classList.add('hide');$('#pNameL').innerHTML='이름 <span class="note">(여러 명은 쉼표로 구분)</span>';pTouched=false;$('#pDue').value='';renderPay()}
+function renderPay(){if(!$('#pt'))return;const ppl=roster(),key=$('#rKey').value;
+  if(!pEdit&&!pTouched){const f=feeFor($('#pType').value);$('#pDue').value=f?fmt(f):''}
+  $('#pHint').textContent=rFees?`회비 계산 기준: 전체 ${won(rFees.full)} · 하루 ${won(rFees.day)} · 오후만 ${won(rFees.pm)}. 참석을 고르면 받을 금액이 채워집니다.`:'회비 계산 탭에서 비용과 인원을 넣으면 받을 금액이 자동으로 채워집니다. 직접 적어도 됩니다.';
+  const rows=ppl.map(p=>{const paid=paidOf(p.id),due=+p.due||0;return{...p,paid,due,left:due-paid}});
+  const tDue=rows.reduce((a,r)=>a+r.due,0),tPaid=rows.reduce((a,r)=>a+r.paid,0),nDone=rows.filter(r=>r.due>0&&r.left<=0).length;
+  $('#pSum').innerHTML=[['명단',`${rows.length}명`,''],['받을 돈',won(tDue),''],['받은 돈','+'+won(tPaid),'pos'],['남은 돈',won(Math.max(0,tDue-tPaid)),tDue-tPaid>0?'neg':'']].map(([a,b,c])=>`<div><span>${a}</span><b class="${c}">${b}</b></div>`).join('');
+  const only=$('#pUnpaid').checked,list=rows.filter(r=>!only||r.left>0);
+  $('#pInfo').textContent=rows.length?`완납 ${nDone}명 · 덜 낸 사람 ${rows.filter(r=>r.left>0).length}명`:'';
+  $('#pEmpty').classList.toggle('hide',rows.length>0);$('#pt').classList.toggle('hide',!rows.length);
+  $('#pt tbody').innerHTML=list.map(r=>{const st=r.due<=0?['','금액 없음']:r.paid<=0?['wait0','미납']:r.left>0?['wait','일부 '+won(r.paid)]:r.left<0?['done','초과 +'+won(-r.left)]:['done','완납'];
+    return `<tr><td><b>${esc(r.name)}</b></td><td>${esc(PT[r.type]||r.type||'')}</td><td class="n">${won(r.due)}</td><td class="n ${r.paid?'pos':''}">${r.paid?'+'+won(r.paid):'0원'}</td>
+    <td>${st[1]?`<span class="tag ${st[0]}">${esc(st[1])}</span>`:''}</td><td>${esc(r.memo||'')}</td>
+    <td style="white-space:nowrap">${r.left>0||r.due<=0?`<button class="ghost" data-prcv="${esc(r.id)}" style="font-weight:700">받기</button>`:''}${r.paid?`<button class="ghost" data-plog="${esc(r.id)}">기록</button>`:''}<button class="ghost" data-ped="${esc(r.id)}">수정</button><button class="ghost del" data-pdl="${esc(r.id)}">삭제</button></td></tr>`}).join('')+
+    (rows.length?`<tr class="sum"><td>합계</td><td></td><td class="n">${won(tDue)}</td><td class="n pos">+${won(tPaid)}</td><td></td><td></td><td></td></tr>`:'');
+  const ok=!!key&&canWrite;$('#pAdd').disabled=!ok}
+$('#pType').addEventListener('change',()=>{const f=feeFor($('#pType').value);if(f||$('#pType').value==='etc'){$('#pDue').value=f?fmt(f):'';pTouched=false}});
+$('#pDue').addEventListener('input',e=>{const v=num(e.target.value);e.target.value=v?fmt(v):'';pTouched=true});
+$('#pUnpaid').addEventListener('change',renderPay);
+$('#pCancel').onclick=pReset;
+$('#pf').addEventListener('submit',async e=>{e.preventDefault();if(!$('#rKey').value)return toast('수련회 항목을 먼저 골라 주세요.');
+  const names=$('#pName').value.split(/[,\n]/).map(x=>x.trim()).filter(Boolean);if(!names.length)return toast('이름을 적어 주세요.');
+  const base={type:$('#pType').value,due:num($('#pDue').value),memo:$('#pMemo').value.trim()};const ppl=roster().map(p=>({...p}));
+  if(pEdit){const p=ppl.find(x=>x.id===pEdit);if(p)Object.assign(p,base,{name:names[0]})}
+  else{const dup=names.filter(n=>ppl.some(p=>p.name===n));for(const n of names)ppl.push({id:uid(),name:n,...base});if(dup.length)toast('같은 이름이 이미 있어요: '+dup.join(', ')+' (그래도 추가했어요)')}
+  try{await saveRoster(ppl);if(!pEdit&&names.length>1)toast(names.length+'명을 추가했습니다.');pReset();$('#pName').focus()}catch(err){saveErr(err)}});
+$('#pt').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset,ppl=roster();
+  if(d.ped){const p=ppl.find(x=>x.id===d.ped);if(!p)return;pEdit=p.id;$('#pName').value=p.name;$('#pType').value=p.type||'full';$('#pDue').value=p.due?fmt(p.due):'';$('#pMemo').value=p.memo||'';
+    $('#pAdd').textContent='수정 저장';$('#pCancel').classList.remove('hide');$('#pNameL').textContent='이름';$('#pf').scrollIntoView({behavior:'smooth',block:'nearest'});$('#pName').focus();return}
+  if(d.pdl){const p=ppl.find(x=>x.id===d.pdl);if(!p)return;if(paidOf(p.id))return toast('받은 기록이 있어 지울 수 없습니다. 수입·지출에서 받은 기록을 먼저 지워 주세요.');
+    if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='정말 삭제?';setTimeout(()=>{b.dataset.sure='';b.textContent='삭제'},3000);return}
+    try{await saveRoster(ppl.filter(x=>x.id!==p.id));toast(p.name+'님을 명단에서 뺐습니다.')}catch(err){saveErr(err)}return}
+  if(d.plog){const p=ppl.find(x=>x.id===d.plog);$('#fType').value='in';$('#fMonth').value='';$('#fDet').value='';renderEntries();$('#fCat').value=$('#rKey').value;$('#fQ').value=p?p.name:'';location.hash='entries';return}
+  if(d.prcv){const p=ppl.find(x=>x.id===d.prcv);if(!p)return;pRcv=p;const left=(+p.due||0)-paidOf(p.id);
+    $('#rcvT').textContent=p.name+'님 수련회비 받기';$('#rcvInfo').textContent=`${keyName($('#rKey').value)} · 받을 금액 ${won(p.due)} · 받은 금액 ${won(paidOf(p.id))}`;
+    $('#rcv').reset();$('#rcvAmt').value=left>0?fmt(left):'';$('#rcvDate').value=today().startsWith(String(year))?today():year+'-12-31';$('#rcvM').classList.remove('hide');$('#rcvAmt').focus()}});
+const closeRcv=()=>{$('#rcvM').classList.add('hide');pRcv=null};
+$('#rcvX').onclick=closeRcv;$('#rcvM').addEventListener('click',e=>{if(e.target.id==='rcvM')closeRcv()});
+addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#rcvM').classList.contains('hide'))closeRcv()});
+$('#rcvAmt').addEventListener('input',e=>{const v=num(e.target.value);e.target.value=v?fmt(v):''});
+$('#rcv').addEventListener('submit',async ev=>{ev.preventDefault();const p=pRcv;if(!p)return;const amt=num($('#rcvAmt').value),date=$('#rcvDate').value;
+  if(!(amt>0))return toast('받은 금액을 적어 주세요.');if(!String(date).startsWith(String(year)))return toast(year+'년 날짜로 적어 주세요.');
+  const [c,sb]=$('#rKey').value.split(':');
+  const en={id:uid(),type:'in',date,cat:c,sub:sb||'',amount:amt,place:p.name,purpose:'수련회비',pay:$('#rcvPay').value,who:'',memo:$('#rcvMemo').value.trim(),detail:'',prepaid:false,payer:'',reimbursed:false,reimbursedAt:'',photos:[],rid:rid(),pid:p.id,at:Date.now()};
+  try{await store.saveEntry(year,en);toast(`${p.name}님 ${won(amt)} 받았습니다. 수입으로 기록했어요.`);closeRcv()}catch(err){saveErr(err)}});
 $('#rSubBudget').onclick=()=>{const k=$('#rKey').value;if(k){$('#rSub').value=fmt(savedLine(agg(),k).cur);rCalc()}};
 
 /* ---------- 핀번호 (Firebase) ---------- */
