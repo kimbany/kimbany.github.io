@@ -290,8 +290,8 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
     </div>
     </div>
     <div>
-      <div class="scroll"><table class="stack" id="ht"><thead><tr><th>항목</th><th class="n">현재 예산</th><th class="n">타 온 예산</th><th class="n">아직 안 타 옴</th><th class="n">쓴 돈</th><th class="n">보유</th></tr></thead><tbody></tbody></table></div>
-      <p class="note">보유 = 작년에서 넘어온 돈 + 타 온 예산 + 그 항목 수입 − 쓴 돈. 지금 통장에 그 항목 몫으로 남아 있는 돈이에요.</p>
+      <div class="scroll"><table class="stack" id="ht"><thead><tr><th>항목</th><th class="n">현재 예산</th><th class="n">타 온 예산</th><th class="n">아직 안 타 옴</th><th class="n">쓴 돈</th><th class="n">통장 잔액</th></tr></thead><tbody></tbody></table></div>
+      <p class="note">통장 잔액 = 작년에서 넘어온 돈 + 타 온 예산 + 찬조 등 수입 − 쓴 돈. 지금 내 통장에 그 항목 몫으로 남아 있는 돈이에요.</p>
       <h3 style="font-size:16px;margin:22px 0 6px">타 온 기록</h3>
       <div class="scroll"><table class="stack" id="hl"><thead><tr><th>날짜</th><th>항목</th><th>어디서 · 내용</th><th class="n">금액</th><th></th></tr></thead><tbody></tbody></table></div>
       <div id="hEmpty" class="empty hide">아직 타 온 기록이 없습니다.</div>
@@ -480,7 +480,8 @@ function renderHead(){
   $('#hMeter').style.width=Math.min(p,100)+'%';
 }
 function renderBudget(){
-  const G=agg(),alloc=allocOf(draft),showT=transfers.length>0,showH=hasHold(),showI=showH||Object.keys(G.I).length>0,HA=showH?holdAgg():{};
+  const G=agg(),alloc=allocOf(draft),HA=holdAgg(),DR={};
+  for(const e of entries)if(isBudIn(e)){const v=+e.amount||0;DR[e.cat||'']=(DR[e.cat||'']||0)+v;if(e.cat){const k=e.cat+':'+(e.sub||'');DR[k]=(DR[k]||0)+v}}
   if(document.activeElement!==$('#bTotal'))$('#bTotal').value=draft.total?fmt(draft.total):'';
   $('#bAlloc').textContent=won(alloc);const left=(+draft.total||0)-alloc;
   $('#bLeft').textContent=(left>0?'+':left<0?'−':'')+won(Math.abs(left));$('#bLeft').classList.toggle('neg',left<0);$('#bLeft').classList.toggle('pos',left>0);
@@ -490,12 +491,13 @@ function renderBudget(){
   D.querySelector('span').textContent=left===0?'전체 예산을 모두 나눴어요':left>0?'더 나눌 수 있어요':'전체 예산보다 많이 나눴어요';
   $('#bCount').textContent=draft.cats.length+'개'+(draft.cats.some(hasSubs)?' · 세부 '+draft.cats.reduce((a,c)=>a+(c.subs||[]).length,0)+'개':'');
   $('#bEmpty').classList.toggle('hide',draft.cats.length>0);$('#bt').classList.toggle('hide',!draft.cats.length);
-  $('#bt thead').innerHTML=`<tr><th>항목(구분)</th><th class="n">${showT?'처음 예산':'현재 예산'}</th>${showT?'<th class="n">전용</th><th class="n">현재 예산</th>':''}${showI?'<th class="n">수입</th>':''}<th class="n">지출</th><th class="n">잔액</th>${showH?'<th class="n">보유</th>':''}<th class="n">집행률</th><th></th></tr>`;
+  $('#bt thead').innerHTML=`<tr><th>항목(구분)</th><th class="n">처음 예산</th><th class="n">전용</th><th class="n">현재 예산</th><th class="n">지출</th><th class="n" title="현재 예산 − 타 온 예산">잔액<div class="why">더 타 올 수 있는 돈</div></th><th class="n" title="타 온 예산 + 작년 이월 + 찬조 등 수입 − 지출">통장 잔액<div class="why">지금 내 통장에 있는 돈</div></th><th class="n">집행률</th><th></th></tr>`;
   const a=document.activeElement,keep=a&&a.dataset.i!=null?[a.dataset.i,a.dataset.j??'',a.dataset.f]:null;
   const amtIn=(i,j,v,ro)=>ro?`<span class="sumv">${fmt(v)}</span>`:`<input data-i="${i}" ${j!==''?`data-j="${j}"`:''} data-f="budget" class="amt" inputmode="numeric" style="text-align:right;min-width:120px" value="${v?fmt(v):''}" aria-label="예산">`;
-  const mid=(L,key)=>(showT?`<td class="n">${L.adj?`<button class="ghost adj ${L.adj<0?'neg':'pos'}" data-tk="${esc(key)}">${sgn(L.adj)}</button>`:''}</td><td class="n">${fmt(L.cur)}</td>`:'')+(showI?`<td class="n pos">${L.inc?'+'+fmt(L.inc):''}</td>`:'')+
-    `<td class="n">${fmt(L.out)}</td><td class="n ${L.rem<0?'neg':''}">${fmt(L.rem)}</td>${showH?holdTd(key):''}<td class="n">${pctHTML(L.out,L.cur+L.inc)}</td>`;
-  const holdTd=key=>{if(key.includes(':'))return '<td></td>';const x=HA[key];if(!x)return '<td class="n">0</td>';return `<td class="n ${x.hold<0?'neg':''}"><b>${sgnz(x.hold)}</b>${x.drawn?`<div class="why">타 온 ${fmt(x.drawn)}</div>`:''}</td>`};
+  const mid=(L,key)=>{const dr=DR[key]||0,left=L.cur-dr,x=!key.includes(':')?HA[key]||{hold:0,inc:0}:null;
+    return `<td class="n">${L.adj?`<button class="ghost adj ${L.adj<0?'neg':'pos'}" data-tk="${esc(key)}">${sgn(L.adj)}</button>`:''}</td><td class="n">${key?fmt(L.cur):''}</td>`+
+    `<td class="n">${fmt(L.out)}</td><td class="n ${left<0?'neg':''}">${key?sgnz(left):''}${dr?`<div class="why">타 온 ${fmt(dr)}</div>`:''}</td>`+
+    `<td class="n ${x&&x.hold<0?'neg':''}">${x?`<b>${sgnz(x.hold)}</b>${x.inc?`<div class="why">찬조 등 +${fmt(x.inc)}</div>`:''}`:''}</td><td class="n">${key?pctHTML(L.out,L.cur):''}</td>`};
   const tb=$('#bt tbody');
   tb.innerHTML=draft.cats.map((c,i)=>{const L=lineOf(G,c.id,catBudget(c)),subs=c.subs||[];
     let h=`<tr class="crow"><td><input data-i="${i}" data-f="name" value="${esc(c.name)}" aria-label="항목 이름" style="font-weight:700"></td>
@@ -506,8 +508,9 @@ function renderBudget(){
       <td><button class="ghost del" data-rm="${i}" data-rmj="${j}" aria-label="세부 항목 삭제">삭제</button></td></tr>`}).join('');
     const ek=c.id+':';if(hasSubs(c)&&(G.O[ek]||G.I[ek]))h+=`<tr class="srow"><td><div class="subn note"><span aria-hidden="true">└</span>기타</div></td><td></td>${mid(lineOf(G,ek,0),ek)}<td></td></tr>`;
     return h}).join('')+
-    (G.I['']||(showH&&HA[''])?`<tr class="crow"><td><span class="sumv" style="padding-left:0">공통 (항목 없음)</span></td><td></td>${mid({adj:0,cur:0,inc:G.I['']||0,out:0,rem:G.I['']||0},'')}<td></td></tr>`:'')+
-    (draft.cats.length?`<tr class="sum"><td>합계</td><td class="n">${fmt(alloc)}</td>${showT?`<td></td><td class="n">${fmt(alloc)}</td>`:''}${showI?`<td class="n pos">+${fmt(G.inAll)}</td>`:''}<td class="n">${fmt(G.outAll)}</td><td class="n">${fmt(alloc+G.inAll-G.outAll)}</td>${showH?`<td class="n"><b>${sgnz(Object.values(HA).reduce((a,x)=>a+x.hold,0))}</b></td>`:''}<td class="n">${pctHTML(G.outAll,alloc+G.inAll)}</td><td></td></tr>`:'');
+    (HA['']?`<tr class="crow"><td><span class="sumv" style="padding-left:0">공통 (항목 없음)</span></td><td></td>${mid({adj:0,cur:0,inc:G.I['']||0,out:0,rem:G.I['']||0},'')}<td></td></tr>`:'')+
+    (draft.cats.length?(()=>{const dAll=Object.entries(DR).filter(([k])=>k&&!k.includes(':')).reduce((a,[,v])=>a+v,0),hAll=Object.values(HA).reduce((a,x)=>a+x.hold,0);
+      return `<tr class="sum"><td>합계</td><td class="n">${fmt(alloc)}</td><td></td><td class="n">${fmt(alloc)}</td><td class="n">${fmt(G.outAll)}</td><td class="n">${sgnz(alloc-dAll)}</td><td class="n"><b>${sgnz(hAll)}</b></td><td class="n">${pctHTML(G.outAll,alloc)}</td><td></td></tr>`})():'');
   if(keep){const el=tb.querySelector(`[data-i="${keep[0]}"]${keep[1]!==''?`[data-j="${keep[1]}"]`:':not([data-j])'}[data-f="${keep[2]}"]`);if(el){el.focus();const v=el.value.length;el.setSelectionRange(v,v)}}
   $('#bDirty').textContent=dirty()?'저장하지 않은 변경이 있습니다':'';$('#bSave').disabled=!dirty()||!canWrite;
 }
@@ -774,7 +777,7 @@ function renderHold(){const G=agg(),H=holdAgg(),z={carry:0,drawn:0,inc:0,out:0,h
   $('#ht tbody').innerHTML=keys.map(k=>{const x=H[k]||z,cur=k&&k!=='~'?savedLine(G,k).cur:0,left=cur-x.drawn;T.cur+=cur;T.drawn+=x.drawn;T.out+=x.out;T.hold+=x.hold;
     return `<tr><td><b>${esc(poolName(k))}</b></td><td class="n">${k&&k!=='~'?fmt(cur):''}</td><td class="n">${x.drawn?fmt(x.drawn):'0'}</td><td class="n ${left<0?'neg':''}">${k&&k!=='~'?sgnz(left):''}</td><td class="n">${fmt(x.out)}</td><td class="n ${x.hold<0?'neg':'pos'}"><b>${sgnz(x.hold)}</b></td></tr>`}).join('')+
     `<tr class="sum"><td>합계</td><td class="n">${fmt(T.cur)}</td><td class="n">${fmt(T.drawn)}</td><td class="n">${sgnz(T.cur-T.drawn)}</td><td class="n">${fmt(T.out)}</td><td class="n"><b>${sgnz(T.hold)}</b></td></tr>`;
-  $('#hSum').innerHTML=[['현재 예산',won(T.cur),''],['타 온 예산',won(T.drawn),''],['아직 안 타 옴',won(Math.max(0,T.cur-T.drawn)),''],['지금 보유 (통장)',(T.hold<0?'−':'')+won(Math.abs(T.hold)),T.hold<0?'neg':'pos']].map(([a,b,c])=>`<div><span>${a}</span><b class="${c}">${b}</b></div>`).join('');
+  $('#hSum').innerHTML=[['현재 예산',won(T.cur),''],['타 온 예산',won(T.drawn),''],['아직 안 타 옴',won(Math.max(0,T.cur-T.drawn)),''],['통장 잔액',(T.hold<0?'−':'')+won(Math.abs(T.hold)),T.hold<0?'neg':'pos']].map(([a,b,c])=>`<div><span>${a}</span><b class="${c}">${b}</b></div>`).join('');
   const L=entries.filter(isBudIn).sort((a,b)=>String(b.date).localeCompare(String(a.date))||(b.at||0)-(a.at||0));
   $('#hEmpty').classList.toggle('hide',L.length>0);$('#hl').classList.toggle('hide',!L.length);
   $('#hl tbody').innerHTML=L.map(e=>`<tr><td>${esc(String(e.date).slice(5).replace('-','/'))}</td><td>${e.cat?esc(label(e)):'공통'}</td><td>${esc([e.place,e.purpose].filter(Boolean).join(' · '))}</td><td class="n pos"><b>+${won(e.amount)}</b></td><td><button class="ghost del" data-hdl="${esc(e.id)}">삭제</button></td></tr>`).join('')+
