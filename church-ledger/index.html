@@ -123,7 +123,11 @@ button.phb{color:var(--ink);font-weight:700}
 #pv{z-index:30}
 .nbadge{display:inline-block;min-width:20px;padding:0 6px;margin-left:2px;border-radius:999px;background:var(--red);color:#fff;font-size:12px;font-weight:800;line-height:20px;text-align:center}
 .clinfo{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;background:var(--paper);border:1px solid var(--rule);border-radius:10px;padding:12px 14px;font-size:15px}.clinfo span{color:var(--mute)}
-.clst{display:inline-block;padding:2px 10px;border-radius:999px;font-size:13px;font-weight:800;white-space:nowrap}.clst.wait{background:light-dark(#fdebd0,#3d2a10);color:light-dark(#8a4b00,#f5c27a)}.clst.done{background:var(--ok);color:#fff}
+.clst{display:inline-block;padding:2px 10px;border-radius:999px;font-size:13px;font-weight:800;white-space:nowrap}.clst.wait{background:light-dark(#fdebd0,#3d2a10);color:light-dark(#8a4b00,#f5c27a)}.clst.done{background:var(--ok);color:#fff}.clst.rej{background:light-dark(#fde2e1,#3d1716);color:var(--red)}
+.itembox{border:3px solid var(--gold);background:light-dark(#fff8e1,#2e2614);border-radius:12px;padding:12px 14px}.itembox.ok{border-color:var(--ok);background:light-dark(#eef6f1,#16241f)}
+.itembox .itemlab{font-size:17px;font-weight:800;color:light-dark(#7a4b00,#f5c27a)}.itembox.ok .itemlab{color:var(--ok)}.itembox select{font-size:17px;font-weight:700;border:2px solid var(--gold)}
+.itemok{margin-top:8px;font-weight:700;font-size:16px}.itembox.shake{animation:shk .4s}@keyframes shk{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+.rejbox{border:2px solid var(--red);border-radius:10px;padding:12px;display:grid;gap:8px}
 .clbar{display:block;width:100%;text-align:left;margin-bottom:10px;background:light-dark(#fdecea,#3a1716);border:2px solid var(--red);color:light-dark(#8f1d14,#ffb4ab);font-weight:700;font-size:15px}
 .recItem{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;border:1px solid var(--rule);border-radius:10px;padding:10px 12px;background:var(--bg)}
 .recItem>div:first-child{flex:1 1 220px}.recItem b{display:block}.recItem .why{margin:0}
@@ -274,12 +278,18 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
 <div id="clM" class="pv hide" role="dialog" aria-modal="true" aria-labelledby="clT"><form id="clMF" class="pvbox fgrid" style="max-width:600px" autocomplete="off">
   <div class="row" style="justify-content:space-between"><h2 id="clT" style="font-size:20px;margin:0">예산 청구서</h2><span id="clSt"></span></div>
   <div id="clInfoBox" class="clinfo"></div>
-  <div><label for="clItem">내용 (항목) <span class="note">— 틀렸으면 고르세요</span></label><select id="clItem"></select><div class="note" id="clItemOrig"></div></div>
+  <div id="clItemBox" class="itembox"><label for="clItem" class="itemlab">⚠ 내용 (항목) 꼭 확인하세요</label>
+    <div class="note" style="margin:-2px 0 6px">지출 내역에 이 항목으로 들어갑니다. 청구한 사람이 고른 항목이 틀릴 수 있어요.</div>
+    <select id="clItem"></select><div class="note" id="clItemOrig" style="margin-top:4px"></div>
+    <label class="chk itemok"><input type="checkbox" id="clItemOk"> 항목을 확인했어요</label></div>
   <div><label for="clNote">비고</label><textarea id="clNote" rows="2" placeholder="예: 영수증 2장 중 1장만 인정"></textarea></div>
   <div><label for="clDone">입금(처리 완료)한 날</label><input id="clDone" type="date"></div>
   <div><label>증빙자료</label><div id="clFiles" class="phs"><span class="note">없음</span></div></div>
+  <div id="clRejBox" class="rejbox hide"><label for="clRej" style="color:var(--red);font-weight:700">반려 (보완 요청) 사유 — 청구한 사람에게 보입니다</label>
+    <textarea id="clRej" rows="3" placeholder="예: 영수증 글씨가 안 보여요. 다시 찍어 올려 주세요. / 합계 금액이 영수증과 달라요."></textarea>
+    <div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="pri" id="clRejGo" style="background:var(--red);border-color:var(--red)">반려 보내기</button><button type="button" class="ghost hide" id="clRejUndo">반려 취소 (처리 안 함으로)</button><button type="button" class="ghost" id="clRejX">닫기</button></div></div>
   <p class="note" id="clHint" style="margin:0"></p>
-  <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><div class="row" style="flex-wrap:wrap;gap:8px"><button class="pri" id="clGo">입금 완료로 처리</button><button type="button" class="ghost" id="clSaveOnly">저장만</button><button type="button" class="ghost hide" id="clPdf">PDF로 저장 (사진 포함)</button><button type="button" id="clX" class="ghost">닫기</button></div><button type="button" class="ghost del hide" id="clUndo">↩ 입금 전으로 되돌리기</button></div>
+  <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><div class="row" style="flex-wrap:wrap;gap:8px"><button class="pri" id="clGo">입금 완료로 처리</button><button type="button" class="ghost" id="clSaveOnly">저장만</button><button type="button" class="ghost del" id="clRejOpen">반려 (보완 요청)</button><button type="button" class="ghost hide" id="clPdf">PDF로 저장 (사진 포함)</button><button type="button" id="clX" class="ghost">닫기</button></div><button type="button" class="ghost del hide" id="clUndo">↩ 입금 전으로 되돌리기</button></div>
 </form></div>
 <div id="recM" class="pv hide" role="dialog" aria-modal="true" aria-labelledby="recT"><form id="recF" class="pvbox fgrid" style="max-width:520px" autocomplete="off">
   <h2 id="recT" style="font-size:20px;margin:0">매달 반복 기록 만들기</h2>
@@ -314,7 +324,7 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
   <h2>예산 청구</h2>
   <p class="note">다른 분이 먼저 쓴 돈을 청구서 화면에서 내면 여기에 모입니다. 확인하고 입금한 뒤 <b>처리 완료</b>를 누르면 지출 내역에 들어갑니다.</p>
   <div class="card row" style="gap:10px;align-items:center;margin:12px 0 16px;padding:12px 16px"><span>청구서 화면 주소</span><code id="clLink" style="font-size:14px;word-break:break-all"></code><button type="button" class="ghost" id="clCopy">주소 복사</button></div>
-  <div class="row" style="justify-content:space-between;margin-bottom:6px"><select id="clF" style="width:auto"><option value="wait">처리 안 한 것</option><option value="done">처리 완료</option><option value="">전체</option></select><span class="note" id="clInfo"></span></div>
+  <div class="row" style="justify-content:space-between;margin-bottom:6px"><select id="clF" style="width:auto"><option value="" selected>전체</option><option value="wait">처리 안 한 것</option><option value="reject">반려 (보완 요청)</option><option value="done">처리 완료</option></select><span class="note" id="clInfo"></span></div>
   <div class="scroll"><table class="stack" id="clt"><thead><tr><th>상태</th><th>지출 날짜</th><th>이름 · 연락처</th><th>내용 (항목)</th><th class="n">금액</th><th>입금 계좌</th><th></th></tr></thead><tbody></tbody></table></div>
   <div id="clEmpty" class="empty hide">해당하는 청구서가 없습니다.</div>
 </div></section>
@@ -549,7 +559,7 @@ const pctHTML=(s,b)=>{const p=b>0?s/b*100:(s>0?100:0);return `<div class="pct"><
 const fmt=n=>(Math.round(+n||0)).toLocaleString('ko-KR');
 const sgnz=v=>v<0?'−'+fmt(-v):fmt(v);
 const sgn=n=>n>0?'+'+fmt(n):n<0?'−'+fmt(-n):'';
-const lineOpts=()=>budget.cats.map(c=>hasSubs(c)?`<optgroup label="${esc(c.name)}">${c.subs.map(x=>`<option value="${esc(c.id+':'+x.id)}">${esc(c.name)} › ${esc(x.name)}</option>`).join('')}</optgroup>`:`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
+const lineOpts=(B=budget)=>B.cats.map(c=>hasSubs(c)?`<optgroup label="${esc(c.name)}">${c.subs.map(x=>`<option value="${esc(c.id+':'+x.id)}">${esc(c.name)} › ${esc(x.name)}</option>`).join('')}</optgroup>`:`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
 
 /* ---------- 렌더 ---------- */
 function render(){renderClaims();pubItems();if(!$('#v-report').classList.contains('hide'))renderReport();if(!$('#v-hold').classList.contains('hide'))renderHold();renderHead();renderBudget();renderMonthly();renderEntries();renderTransfers();if(!$('#v-retreat').classList.contains('hide')){if(rYear!==year||!$('#rKey').value)rLoad();else rCalc()}}
@@ -660,7 +670,7 @@ function renderEntries(){
   $('#fCat').value=fc;
   const fd=$('#fDet').value,dl=detailsFor(e=>matchCat(e,$('#fCat').value));
   $('#fDet').innerHTML='<option value="">모든 세부 내역</option>'+dl.map(d=>`<option value="${esc(d)}">${esc(d)}</option>`).join('');$('#fDet').value=dl.includes(fd)?fd:'';$('#fDet').classList.toggle('hide',!dl.length);
-  {const P=claims.filter(c=>c.status!=='done');$('#clBar').classList.toggle('hide',!P.length);$('#clBar').textContent=`⚠ 처리 안 한 예산 청구 ${P.length}건 · ${won(P.reduce((a,c)=>a+(+c.amount||0),0))} — 아직 입금(선지출 처리)하지 않았어요. 눌러서 처리하기`}
+  {const P=claims.filter(c=>c.status==='wait');$('#clBar').classList.toggle('hide',!P.length);$('#clBar').textContent=`⚠ 처리 안 한 예산 청구 ${P.length}건 · ${won(P.reduce((a,c)=>a+(+c.amount||0),0))} — 아직 입금(선지출 처리)하지 않았어요. 눌러서 처리하기`}
   const W=entries.filter(isWait);$('#waitBar').classList.toggle('hide',!W.length||$('#fType').value==='wait');
   $('#waitBar').textContent=`이체 대기 ${W.length}건 · ${won(W.reduce((a,e)=>a+(+e.amount||0),0))} — 다른 사람이 먼저 결제한 돈을 아직 돌려주지 않았어요. 보기`;
   const list=filtered(),sIn=list.filter(isIn).reduce((a,e)=>a+(+e.amount||0),0),sOut=list.filter(e=>!isIn(e)).reduce((a,e)=>a+(+e.amount||0),0);
@@ -876,16 +886,17 @@ async function pubItems(){if(!canWrite)return;const cy=new Date().getFullYear(),
   const d={year:Y,items},j=JSON.stringify(d);if(j===pubLast)return;pubLast=j;
   if(db)db.doc('public/items').set({...d,at:Date.now()}).catch(()=>{pubLast=''});else LS.set('cl-pubitems',d)}
 const clTel=t=>{t=String(t||'').replace(/\D/g,'');return t.length===11?t.replace(/(\d{3})(\d{4})(\d{4})/,'$1-$2-$3'):t};
-const clStTag=c=>c.status==='done'?`<span class="clst done">완료 · ${esc(String(c.doneAt||'').slice(5).replace('-','/'))}</span>`:'<span class="clst wait">처리 안 함</span>';
-function renderClaims(){const P=claims.filter(c=>c.status!=='done');$('#clBadge').textContent=P.length;$('#clBadge').classList.toggle('hide',!P.length);
+const clStTag=c=>c.status==='done'?`<span class="clst done">완료 · ${esc(String(c.doneAt||'').slice(5).replace('-','/'))}</span>`:c.status==='reject'?`<span class="clst rej">반려 · ${esc(String(c.rejectedAt||'').slice(5).replace('-','/'))}</span>`:c.reject?'<span class="clst wait">재요청 · 처리 안 함</span>':'<span class="clst wait">처리 안 함</span>';
+const CLO={wait:0,reject:1,done:2};
+function renderClaims(){const P=claims.filter(c=>c.status==='wait');$('#clBadge').textContent=P.length;$('#clBadge').classList.toggle('hide',!P.length);
   if($('#v-claims').classList.contains('hide'))return;
   $('#clLink').textContent=/^(localhost|127\.)/.test(location.hostname)?new URL('claim.html',location.href).href.split('#')[0]:'https://invedory.com/claim/';
-  const f=$('#clF').value,L=claims.filter(c=>!f||(f==='done')===(c.status==='done')).sort((a,b)=>(a.status==='done')-(b.status==='done')||String(b.date).localeCompare(String(a.date)));
+  const f=$('#clF').value,L=claims.filter(c=>!f||f===(c.status||'wait')).sort((a,b)=>(CLO[a.status]??0)-(CLO[b.status]??0)||String(b.date).localeCompare(String(a.date)));
   $('#clInfo').textContent=`처리 안 함 ${P.length}건 · ${won(P.reduce((a,c)=>a+(+c.amount||0),0))}`;
   $('#clEmpty').classList.toggle('hide',L.length>0);$('#clt').classList.toggle('hide',!L.length);
   $('#clt tbody').innerHTML=L.map(c=>`<tr><td>${clStTag(c)}</td><td>${esc(String(c.date).replace(/-/g,'.'))}</td><td><b>${esc(c.name)}</b><div class="why">${esc(clTel(c.contact||c.phone))}</div></td>
-    <td>${esc(c.item&&c.item.label||'')}${c.desc?`<div class="why">${esc(c.desc)}</div>`:''}${c.note?`<div class="why">비고: ${esc(c.note)}</div>`:''}</td><td class="n"><b>${won(c.amount)}</b></td>
-    <td>${esc(c.bank)} ${esc(c.account)}<div class="why">예금주 ${esc(c.holder)}</div></td><td><div class="row" style="gap:6px;flex-wrap:nowrap"><button class="${c.status==='done'?'ghost':'pri'}" data-clo="${esc(c.key)}">${c.status==='done'?'보기 · 수정':'처리하기'}</button>${c.status==='done'?`<button class="ghost" data-clpdf="${esc(c.key)}" title="사진 포함 PDF">PDF</button>`:''}</div></td></tr>`).join('')}
+    <td>${esc(c.item&&c.item.label||'')}${c.desc?`<div class="why">${esc(c.desc)}</div>`:''}${c.note?`<div class="why">비고: ${esc(c.note)}</div>`:''}${c.reject?`<div class="why" style="color:var(--red)">${c.status==='reject'?'반려 사유':'지난 반려 사유'}: ${esc(c.reject)}</div>`:''}</td><td class="n"><b>${won(c.amount)}</b></td>
+    <td>${esc(c.bank)} ${esc(c.account)}<div class="why">예금주 ${esc(c.holder)}</div></td><td><div class="row" style="gap:6px;flex-wrap:nowrap"><button class="${c.status==='wait'?'pri':'ghost'}" data-clo="${esc(c.key)}">${c.status==='done'?'보기 · 수정':c.status==='reject'?'보기':'처리하기'}</button>${c.status==='done'?`<button class="ghost" data-clpdf="${esc(c.key)}" title="사진 포함 PDF">PDF</button>`:''}</div></td></tr>`).join('')}
 $('#clF').addEventListener('change',renderClaims);
 $('#clCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('#clLink').textContent);toast('주소를 복사했습니다. 단톡방 등에 보내 주세요.')}catch{toast('복사하지 못했습니다. 주소를 길게 눌러 복사해 주세요.')}};
 $('#clBar').onclick=()=>{location.hash='claims';$('#clF').value='wait';renderClaims()};
@@ -900,7 +911,7 @@ async function claimPdf(c,btn){if(!c)return;const w=window.open('','_blank');if(
   const dd=v=>esc(String(v||'').replace(/-/g,'.')),org=(rpCfg.org||'').trim(),cr=c.createdAt?new Date(c.createdAt):null;
   const rows=[['청구인',esc(c.name)],['연락처',esc(clTel(c.contact||c.phone))],['지출 날짜',dd(c.date)],['청구 금액',`<b>${won(c.amount)}</b> (금 ${hanWon(c.amount)}원정)`],
     ['내용 (항목)',esc(c.item&&c.item.label||'')],['사용 내역',esc(c.desc||'-')],['입금 계좌',`${esc(c.bank)} ${esc(c.account)}`],['예금주',esc(c.holder)],
-    ['청구일',cr?`${cr.getFullYear()}.${String(cr.getMonth()+1).padStart(2,'0')}.${String(cr.getDate()).padStart(2,'0')}`:'-'],['처리',c.status==='done'?`입금 완료 · ${dd(c.doneAt)}`:'처리 안 함'],['비고',esc(c.note||'-')]];
+    ['청구일',cr?`${cr.getFullYear()}.${String(cr.getMonth()+1).padStart(2,'0')}.${String(cr.getDate()).padStart(2,'0')}`:'-'],['처리',c.status==='done'?`입금 완료 · ${dd(c.doneAt)}`:c.status==='reject'?`반려 · ${dd(c.rejectedAt)} (${esc(c.reject||'')})`:'처리 안 함'],['비고',esc(c.note||'-')]];
   const title=`예산청구_${c.name}_${String(c.date)}_${c.amount}원`;
   w.document.open();w.document.write(`<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>${esc(title)}</title><style>
 @page{size:A4;margin:14mm}*{box-sizing:border-box}body{font-family:"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;color:#111;margin:0;padding:16px;font-size:14px}
@@ -919,14 +930,28 @@ ${imgs.length?imgs.map((d,i)=>`<div class="ph"><h3>증빙자료 ${i+1} / ${imgs.
 $('#clPdf').onclick=()=>claimPdf(clCur,$('#clPdf'));
 const PH_CH=800000;
 async function getClFile(fid){if(db){const sn=await db.doc('claimFiles/'+fid).get();if(!sn.exists)return null;const d=sn.data();let o=d.data;for(let i=1;i<(d.n||1);i++){const t=await db.doc('claimFiles/'+fid+'~'+i).get();o+=t.exists?t.data().data:''}return o}return LS.get('cl-cf',{})[fid]||null}
+let clBud=null,clBudY=0;
+// 청구서의 연도(처리했으면 지출 내역이 들어간 연도) 예산에서 항목을 고릅니다. 지금 보고 있는 연도와 달라도 됩니다.
+async function budOf(y){if(y===year)return budget;try{const d=db?(await db.doc('ledger/'+y).get()).data():LS.get('cl-b-'+y,null);return d&&d.cats?d:{cats:[]}}catch{return{cats:[]}}}
+const bKeyName=(B,k)=>{const [ci,si]=String(k||'').split(':'),c=B.cats.find(x=>x.id===ci);if(!c)return'';const x=si&&(c.subs||[]).find(z=>z.id===si);return c.name+(x?' › '+x.name:'')};
 async function openClaim(key){const c=claims.find(x=>x.key===key);if(!c)return;clCur=c;const done=c.status==='done';
+  clBudY=done&&c.entryYear?c.entryYear:(+String(c.date).slice(0,4)||year);clBud=await budOf(clBudY);if(clCur!==c)return;
   $('#clT').textContent=`${c.name}님 예산 청구`;$('#clSt').innerHTML=clStTag(c);
   $('#clInfoBox').innerHTML=[['지출 날짜',String(c.date).replace(/-/g,'.')],['청구 금액',`<b>${won(c.amount)}</b>`,1],['연락처',clTel(c.contact||c.phone)],['무엇에 썼나요',c.desc||'-'],['입금 계좌',`${esc(c.bank)} ${esc(c.account)} <button type="button" class="ghost" id="clAcc" style="min-height:28px;padding:0 8px;font-size:13px">복사</button>`,1],['예금주',c.holder]].map(([a,b,raw])=>`<span>${a}</span><div>${raw?b:esc(b)}</div>`).join('');
-  $('#clItem').innerHTML='<option value="">고르세요</option>'+lineOpts();const ik=c.item&&c.item.key;$('#clItem').value=ik&&ik!=='~'&&[...$('#clItem').options].some(o=>o.value===ik)?ik:'';
-  $('#clItemOrig').textContent=`청구한 사람이 고른 항목: ${c.item&&c.item.label||'-'}`+(c.item&&c.item.year&&c.item.year!==year?` (${c.item.year}년 항목 · 지금 장부는 ${year}년)`:'');
+  $('#clItem').innerHTML=(clBud.cats.length?'<option value="">고르세요</option>':`<option value="">${clBudY}년 예산 항목이 없습니다</option>`)+lineOpts(clBud);
+  const ik=c.item&&c.item.key,opts=[...$('#clItem').options].map(o=>o.value);
+  // 처리한 청구서는 지출 내역에 넣은 항목, 아니면 청구인이 고른 항목. 큰 항목만 골랐고 세부 항목이 하나뿐이면 그걸로.
+  let pre=ik&&ik!=='~'&&opts.includes(ik)?ik:'';
+  if(!pre&&ik&&ik!=='~'){const sub=opts.filter(v=>v.startsWith(ik+':'));if(sub.length===1)pre=sub[0]}
+  $('#clItem').value=pre;$('#clItemOk').checked=done;clItemMark();
+  $('#clItemOrig').textContent=`청구한 사람이 고른 항목: ${c.item&&c.item.label||'-'}`+(clBudY!==year?` · ${clBudY}년 예산 항목에서 고릅니다`:'');
   $('#clNote').value=c.note||'';$('#clDone').value=c.doneAt||(today().startsWith(String(year))?today():c.date);
   $('#clGo').textContent=done?'수정 저장':'입금 완료로 처리';$('#clSaveOnly').classList.toggle('hide',done);$('#clUndo').classList.toggle('hide',!done);$('#clPdf').classList.toggle('hide',!done);$('#clUndo').dataset.sure='';$('#clUndo').textContent='↩ 입금 전으로 되돌리기';
   $('#clHint').textContent=done?`지출 내역에 ${c.entryYear}년 기록으로 들어가 있습니다. 항목 · 비고 · 입금한 날을 고치면 지출 내역도 같이 바뀝니다.`:'처리 완료하면 지출 내역에 "다른 사람이 먼저 결제 · 이체 완료"로 들어갑니다. 증빙 사진도 같이 옮겨집니다.';
+  const rj=c.status==='reject';$('#clRej').value=c.reject||'';$('#clRejBox').classList.toggle('hide',!rj);$('#clRejOpen').classList.toggle('hide',done||rj);
+  $('#clRejUndo').classList.toggle('hide',!rj);$('#clRejGo').textContent=rj?'반려 사유 고치기':'반려 보내기';
+  if(rj)$('#clHint').textContent=`${String(c.rejectedAt||'').replace(/-/g,'.')} 반려했습니다. 청구한 사람이 고쳐서 다시 내면 '처리 안 함'으로 돌아옵니다. 바로 입금 완료로 처리할 수도 있습니다.`;
+  else if(!done&&c.reject)$('#clHint').innerHTML=`반려 후 고쳐서 다시 낸 <b>재요청</b>입니다. 같은 청구서라 따로 중복으로 잡히지 않습니다. (지난 반려 사유: ${esc(c.reject)})`;
   $('#clM').classList.remove('hide');
   const F=$('#clFiles');F.innerHTML=(c.files||[]).length?(c.files||[]).map((f,i)=>`<div class="ph" data-clf="${i}"><span class="note">불러오는 중</span></div>`).join(''):'<span class="note">없음</span>';
   (c.files||[]).forEach(async(fid,i)=>{try{const d=await getClFile(fid);const el=F.querySelector(`[data-clf="${i}"]`);if(el&&clCur===c)el.innerHTML=d&&String(d).startsWith('data:image/')?`<a href="#" data-climg="${i}"><img src="${d}" alt="증빙 ${i+1}"></a>`:'<span class="note">없음</span>'}catch{}})}
@@ -935,16 +960,17 @@ $('#clInfoBox').addEventListener('click',async e=>{if(e.target.id!=='clAcc')retu
 $('#clX').onclick=()=>{$('#clM').classList.add('hide');clCur=null};
 $('#clM').addEventListener('click',e=>{if(e.target.id==='clM'){$('#clM').classList.add('hide');clCur=null}});
 async function putClaim(c){if(db)return db.doc('claims/'+c.key).set(c);const a=LS.get('cl-claims',{});a[c.key]=c;LS.set('cl-claims',a);claims=Object.values(a)}
-async function putClIdx(c){const d={cid:c.cid,name:c.name,date:c.date,amount:c.amount,itemLabel:c.item&&c.item.label||'',status:c.status,doneAt:c.doneAt||'',createdAt:c.createdAt||0,updatedAt:Date.now()};
+async function putClIdx(c){const d={cid:c.cid,name:c.name,date:c.date,amount:c.amount,itemLabel:c.item&&c.item.label||'',status:c.status,doneAt:c.doneAt||'',reject:c.reject||'',rejectedAt:c.rejectedAt||'',createdAt:c.createdAt||0,updatedAt:Date.now()};
   if(db)return db.doc('claimants/'+c.pk+'/items/'+c.cid).set(d);const a=LS.get('cl-cidx',{});(a[c.pk]=a[c.pk]||{})[c.cid]=d;LS.set('cl-cidx',a)}
 async function readEntry(y,id){if(y===year)return entries.find(e=>e.id===id)||null;if(db){const sn=await db.doc('ledger/'+y+'/entries/'+id).get();return sn.exists?sn.data():null}return LS.get('cl-e-'+y,[]).find(e=>e.id===id)||null}
 async function writeEntry(y,e){if(db||y===year)return store.saveEntry(y,e);const a=LS.get('cl-e-'+y,[]).filter(x=>x.id!==e.id);a.push(e);LS.set('cl-e-'+y,a)}
 async function dropEntry(y,id){if(db||y===year)return store.delEntry(y,id);LS.set('cl-e-'+y,LS.get('cl-e-'+y,[]).filter(x=>x.id!==id))}
-function clItemObj(){const k=$('#clItem').value;return k?{key:k,label:keyName(k),year}:(clCur.item||{key:'~',label:'정하지 않음'})}
+function clItemObj(){const k=$('#clItem').value;return k?{key:k,label:bKeyName(clBud,k)||k,year:clBudY}:(clCur.item||{key:'~',label:'정하지 않음'})}
 $('#clSaveOnly').onclick=async()=>{const c=clCur;if(!c)return;const n={...c,item:clItemObj(),note:$('#clNote').value.trim(),updatedAt:Date.now()};
   try{await putClaim(n);await putClIdx(n);toast('저장했습니다.');$('#clM').classList.add('hide');render()}catch(err){saveErr(err)}};
 $('#clMF').addEventListener('submit',async ev=>{ev.preventDefault();const c=clCur;if(!c)return;const k=$('#clItem').value,doneAt=$('#clDone').value,b=$('#clGo');
-  if(!k)return toast('내용(항목)을 골라 주세요. 지출 내역에 어느 항목으로 넣을지 정해야 합니다.');if(!doneAt)return toast('입금한 날을 골라 주세요.');
+  if(!k||!$('#clItemOk').checked){const B=$('#clItemBox');B.classList.remove('shake');void B.offsetWidth;B.classList.add('shake');B.scrollIntoView({block:'center',behavior:'smooth'});(k?$('#clItemOk'):$('#clItem')).focus();
+    return toast(k?'항목이 맞는지 확인하고 "항목을 확인했어요"에 체크해 주세요.':'내용(항목)을 골라 주세요. 지출 내역에 어느 항목으로 넣을지 정해야 합니다.')}if(!doneAt)return toast('입금한 날을 골라 주세요.');
   const [ck,sk]=k.split(':'),note=$('#clNote').value.trim(),y=+String(c.date).slice(0,4);
   b.disabled=true;
   try{if(c.status!=='done'){
@@ -963,6 +989,18 @@ $('#clUndo').onclick=async()=>{const c=clCur,b=$('#clUndo');if(!c)return;if(b.da
     if(e){for(const pid of e.photos||[]){try{await store.delPhoto(c.entryYear,pid)}catch{}}await dropEntry(c.entryYear,e.id)}
     const n={...c,status:'wait',doneAt:'',entryId:'',entryYear:0,updatedAt:Date.now()};await putClaim(n);await putClIdx(n);
     toast('입금 전(처리 안 함)으로 되돌렸습니다. 지출 내역에서도 뺐어요.');$('#clM').classList.add('hide');clCur=null;render()}catch(err){saveErr(err)}};
+
+$('#clRejOpen').onclick=()=>{$('#clRejBox').classList.remove('hide');$('#clRejOpen').classList.add('hide');$('#clRej').focus()};
+$('#clRejX').onclick=()=>{if(clCur&&clCur.status==='reject')return $('#clM').classList.add('hide');$('#clRejBox').classList.add('hide');$('#clRejOpen').classList.remove('hide')};
+$('#clRejGo').onclick=async()=>{const c=clCur;if(!c)return;const r=$('#clRej').value.trim();if(!r){toast('왜 반려하는지 적어 주세요. 청구한 사람에게 보입니다.');return $('#clRej').focus()}
+  const n={...c,status:'reject',reject:r,rejectedAt:c.status==='reject'&&c.rejectedAt?c.rejectedAt:today(),note:$('#clNote').value.trim(),updatedAt:Date.now()};
+  try{await putClaim(n);await putClIdx(n);toast(c.status==='reject'?'반려 사유를 고쳤습니다.':`${c.name}님 청구를 반려했습니다. 청구한 사람 화면에 사유가 보입니다.`);$('#clM').classList.add('hide');clCur=null;render()}catch(err){saveErr(err)}};
+$('#clRejUndo').onclick=async()=>{const c=clCur;if(!c)return;const n={...c,status:'wait',reject:'',rejectedAt:'',updatedAt:Date.now()};
+  try{await putClaim(n);await putClIdx(n);toast('반려를 취소했습니다. 처리 안 함으로 돌아갔어요.');$('#clM').classList.add('hide');clCur=null;render()}catch(err){saveErr(err)}};
+
+function clItemMark(){$('#clItemBox').classList.toggle('ok',!!$('#clItem').value&&$('#clItemOk').checked)}
+$('#clItem').addEventListener('change',()=>{$('#clItemOk').checked=!!$('#clItem').value;clItemMark()});
+$('#clItemOk').addEventListener('change',()=>{if($('#clItemOk').checked&&!$('#clItem').value){$('#clItemOk').checked=false;toast('먼저 항목을 골라 주세요.');$('#clItem').focus()}clItemMark()});
 
 /* ---------- 매달 반복 기록 ---------- */
 const recs=()=>rpCfg.recur||[];
