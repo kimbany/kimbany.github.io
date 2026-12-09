@@ -82,6 +82,11 @@ tr.inrow td{font-weight:700;border-bottom:3px double var(--wine)}
 .seg input:checked+span{background:var(--wine);color:light-dark(#fff,#1c1a1b)}.seg label:last-child input:checked+span{background:var(--ok)}
 .seg input:focus-visible+span{outline:3px solid var(--gold);outline-offset:-3px}
 #ef.is-in{border-color:var(--ok)}
+#ppBox .seg label:last-child input:checked+span{background:#a15c00}
+.tag{display:inline-block;margin-top:4px;padding:1px 8px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap}
+.tag.wait{background:light-dark(#fdebd0,#3d2a10);color:light-dark(#8a4b00,#f5c27a)}.tag.done{background:light-dark(#e3efe9,#1b2e27);color:var(--ok)}
+button.rb{min-height:32px;padding:2px 8px;font-size:13px}.det{font-size:13px;color:var(--wine);font-weight:500}
+.waitbar{display:block;width:100%;text-align:left;margin-bottom:10px;background:light-dark(#fdebd0,#3d2a10);border-color:light-dark(#f3c98b,#6b4a1c);color:light-dark(#6b3a00,#f5c27a);font-size:14px}
 .empty{padding:28px;text-align:center;color:var(--mute);border:1px dashed var(--rule);border-radius:12px}
 .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:8px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9}
 .toast.on{opacity:1}
@@ -199,21 +204,32 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
     <div class="seg" role="radiogroup" aria-label="수입 또는 지출"><label><input type="radio" name="eType" value="out" checked><span>− 지출</span></label><label><input type="radio" name="eType" value="in"><span>+ 수입 (후원금 등)</span></label></div>
     <div><label for="eDate">언제 (날짜)</label><input id="eDate" type="date" required></div>
     <div><label for="eCat" id="lCat">항목(구분)</label><select id="eCat"></select></div>
+    <div><label for="eDet">세부 내역 <span class="note">(선택 · 같은 항목 안에서 여러 번 쓸 때 구분)</span></label><select id="eDet"></select>
+      <input id="eDetNew" class="hide" placeholder="새 세부 내역 이름 (예: 1학기 독서 동아리)" style="margin-top:8px" aria-label="새 세부 내역"></div>
     <div><label for="eAmt">금액 (원)</label><input id="eAmt" class="amt" inputmode="numeric" required placeholder="0"></div>
     <div><label for="ePlace" id="lPlace">어디서 (사용처)</label><input id="ePlace" placeholder="예: ○○문구, 교회 식당"></div>
     <div><label for="ePurpose" id="lPurpose">왜 (사용 목적)</label><input id="ePurpose" placeholder="예: 여름성경학교 교재 구입"></div>
     <div class="row" style="gap:12px"><div style="flex:1 1 120px"><label for="ePay" id="lPay">결제 방법</label><select id="ePay"><option>카드</option><option>계좌이체</option><option>현금</option><option>기타</option></select></div>
       <div style="flex:1 1 120px"><label for="eWho">담당자</label><input id="eWho"></div></div>
+    <div id="ppBox"><label>누가 결제했나요?</label>
+      <div class="seg" role="radiogroup" aria-label="결제한 사람"><label><input type="radio" name="ePaid" value="self" checked><span>내가 바로 결제</span></label><label><input type="radio" name="ePaid" value="other"><span>다른 사람이 먼저 결제</span></label></div>
+      <div id="ppMore" class="hide fgrid" style="margin-top:12px">
+        <div class="row" style="gap:12px"><div style="flex:1 1 130px"><label for="ePayer">먼저 결제한 사람</label><input id="ePayer" placeholder="이름"></div>
+          <div style="flex:1 1 150px"><label for="eReimb">돌려준 돈 이체</label><select id="eReimb"><option value="">아직 안 함 (이체 대기)</option><option value="done">이체 완료</option></select></div></div>
+        <div id="eReimbBox" class="hide"><label for="eReimbAt">이체한 날</label><input id="eReimbAt" type="date"></div>
+      </div></div>
     <div><label for="eMemo">메모 (영수증 번호 등)</label><textarea id="eMemo" rows="2"></textarea></div>
     <div class="row"><button class="pri" id="eSave" type="submit">기록하기</button><button type="button" id="eCancel" class="ghost hide">수정 취소</button></div>
   </form>
   <div>
     <div class="row" style="margin-bottom:10px">
-      <select id="fType" style="flex:1 1 100px" aria-label="구분"><option value="">수입·지출</option><option value="out">지출만</option><option value="in">수입만</option></select>
+      <select id="fType" style="flex:1 1 100px" aria-label="구분"><option value="">수입·지출</option><option value="out">지출만</option><option value="in">수입만</option><option value="wait">이체 대기 (선결제)</option></select>
       <select id="fMonth" style="flex:1 1 110px" aria-label="월"></select>
       <select id="fCat" style="flex:1 1 140px" aria-label="항목"></select>
+      <select id="fDet" style="flex:1 1 140px" aria-label="세부 내역" class="hide"></select>
       <input id="fQ" style="flex:2 1 180px" placeholder="사용처 · 보낸 분 · 내용 · 메모 검색" aria-label="검색">
     </div>
+    <button id="waitBar" type="button" class="waitbar hide"></button>
     <div class="row" style="justify-content:space-between;margin-bottom:6px"><span class="note" id="fInfo"></span>
       <div class="row"><button id="csvCopy" class="ghost">표 복사</button><button id="csvDl" class="ghost hide">CSV 내려받기</button></div></div>
     <div class="scroll"><table class="stack" id="et"><thead><tr><th>날짜</th><th>항목</th><th>어디서 · 누가</th><th>왜 · 내용</th><th class="n">금액</th><th></th></tr></thead><tbody></tbody></table></div>
@@ -343,17 +359,25 @@ function renderMonthly(){
 }
 const matchCat=(e,fc)=>!fc||(fc==='~'?!e.cat:fc.includes(':')?(e.cat+':'+(e.sub||''))===fc:e.cat===fc);
 function filtered(){
-  const fm=$('#fMonth').value,fc=$('#fCat').value,ft=$('#fType').value,q=$('#fQ').value.trim().toLowerCase();
-  return entries.filter(e=>(!fm||+String(e.date).slice(5,7)===+fm)&&(!ft||(ft==='in')===isIn(e))&&matchCat(e,fc)&&(!q||[e.place,e.purpose,e.memo,e.who].join(' ').toLowerCase().includes(q)))
+  const fm=$('#fMonth').value,fc=$('#fCat').value,ft=$('#fType').value,fd=$('#fDet').value,q=$('#fQ').value.trim().toLowerCase();
+  return entries.filter(e=>(!fm||+String(e.date).slice(5,7)===+fm)&&(!ft||(ft==='wait'?isWait(e):(ft==='in')===isIn(e)))&&matchCat(e,fc)&&(!fd||e.detail===fd)&&(!q||[e.place,e.purpose,e.memo,e.who,e.detail,e.payer].join(' ').toLowerCase().includes(q)))
     .sort((a,b)=>String(b.date).localeCompare(String(a.date))||(b.at||0)-(a.at||0));
 }
+const isWait=e=>!isIn(e)&&e.prepaid&&!e.reimbursed;
+const detailsFor=pred=>{const m=new Map();for(const e of [...entries].sort((a,b)=>(b.at||0)-(a.at||0)))if(e.detail&&pred(e)&&!m.has(e.detail))m.set(e.detail,1);return[...m.keys()]};
+function fillDetSelect(keepVal){const key=$('#eCat').value,cur=keepVal??$('#eDet').value,list=detailsFor(e=>keyOf(e)===key);
+  if(cur&&cur!=='__new'&&!list.includes(cur))list.unshift(cur);
+  $('#eDet').innerHTML='<option value="">없음</option>'+list.map(d=>`<option value="${esc(d)}">${esc(d)}</option>`).join('')+'<option value="__new">+ 새로 추가하기</option>';
+  $('#eDet').value=list.includes(cur)||cur==='__new'?cur:'';$('#eDetNew').classList.toggle('hide',$('#eDet').value!=='__new')}
+function applyPaid(){const other=!document.querySelector('input[name=ePaid][value=self]').checked;$('#ppMore').classList.toggle('hide',!other);
+  const done=$('#eReimb').value==='done';$('#eReimbBox').classList.toggle('hide',!other||!done);if(done&&!$('#eReimbAt').value)$('#eReimbAt').value=today()}
 const eType=()=>document.querySelector('input[name=eType]:checked')?.value||'out';
 function fillCatSelect(){const ec=$('#eCat').value,inc=eType()==='in';
   const o=budget.cats.map(c=>hasSubs(c)?`<optgroup label="${esc(c.name)}">${c.subs.map(x=>`<option value="${esc(c.id+':'+x.id)}">${esc(c.name)} › ${esc(x.name)}</option>`).join('')}<option value="${esc(c.id)}">${esc(c.name)} › 기타</option></optgroup>`:`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
   $('#eCat').innerHTML=(inc?'<option value="">지정 없음 (일반 후원)</option>':'')+(budget.cats.length?o:(inc?'':'<option value="">먼저 예산 항목을 만드세요</option>'));
-  if([...$('#eCat').options].some(x=>x.value===ec))$('#eCat').value=ec}
+  if([...$('#eCat').options].some(x=>x.value===ec))$('#eCat').value=ec;fillDetSelect()}
 function applyType(){const inc=eType()==='in';
-  $('#ef').classList.toggle('is-in',inc);
+  $('#ef').classList.toggle('is-in',inc);$('#ppBox').classList.toggle('hide',inc);applyPaid();
   $('#lPlace').textContent=inc?'누가 (보낸 분 · 단체)':'어디서 (사용처)';$('#ePlace').placeholder=inc?'예: ○○○ 집사님, ○○선교회':'예: ○○문구, 교회 식당';
   $('#lPurpose').textContent=inc?'내용 (후원 목적)':'왜 (사용 목적)';$('#ePurpose').placeholder=inc?'예: 여름 수련회 후원':'예: 여름성경학교 교재 구입';
   $('#lPay').textContent=inc?'받은 방법':'결제 방법';if(inc&&!editId&&$('#ePay').value==='카드')$('#ePay').value='계좌이체';$('#lCat').textContent=inc?'항목(구분) · 지정 후원이면 고르세요':'항목(구분)';
@@ -365,11 +389,15 @@ function renderEntries(){
   $('#fCat').innerHTML='<option value="">모든 항목</option>'+fOpts+(entries.some(e=>isIn(e)&&!e.cat)?'<option value="~">일반 후원 (지정 없음)</option>':'');
   if(fc&&![...$('#fCat').options].some(o=>o.value===fc))$('#fCat').insertAdjacentHTML('beforeend',`<option value="${esc(fc)}">${fc.endsWith(':')?esc(catName(fc.slice(0,-1)))+' › 기타':'선택한 항목'}</option>`);
   $('#fCat').value=fc;
+  const fd=$('#fDet').value,dl=detailsFor(e=>matchCat(e,$('#fCat').value));
+  $('#fDet').innerHTML='<option value="">모든 세부 내역</option>'+dl.map(d=>`<option value="${esc(d)}">${esc(d)}</option>`).join('');$('#fDet').value=dl.includes(fd)?fd:'';$('#fDet').classList.toggle('hide',!dl.length);
+  const W=entries.filter(isWait);$('#waitBar').classList.toggle('hide',!W.length||$('#fType').value==='wait');
+  $('#waitBar').textContent=`이체 대기 ${W.length}건 · ${won(W.reduce((a,e)=>a+(+e.amount||0),0))} — 다른 사람이 먼저 결제한 돈을 아직 돌려주지 않았어요. 보기`;
   const list=filtered(),sIn=list.filter(isIn).reduce((a,e)=>a+(+e.amount||0),0),sOut=list.filter(e=>!isIn(e)).reduce((a,e)=>a+(+e.amount||0),0);
   $('#fInfo').textContent=`${list.length}건`+(sIn?` · 수입 +${won(sIn)}`:'')+(sOut||!sIn?` · 지출 −${won(sOut)}`:'');
   $('#eEmpty').classList.toggle('hide',list.length>0);$('#et').classList.toggle('hide',!list.length);
-  $('#et tbody').innerHTML=list.map(e=>{const inc=isIn(e);return `<tr><td class="n" style="text-align:left">${esc(String(e.date).slice(5).replace('-','/'))}</td><td>${e.cat?esc(catName(e.cat)):'<span class="note">일반 후원</span>'}${e.sub?`<div class="why">${esc(subName(e.cat,e.sub))}</div>`:''}</td>
-    <td>${esc(e.place)}</td><td>${esc(e.purpose)}${e.memo?`<div class="why">${esc(e.memo)}</div>`:''}${e.who||e.pay?`<div class="why">${esc([e.pay,e.who].filter(Boolean).join(' · '))}</div>`:''}</td>
+  $('#et tbody').innerHTML=list.map(e=>{const inc=isIn(e);return `<tr><td class="n" style="text-align:left">${esc(String(e.date).slice(5).replace('-','/'))}</td><td>${e.cat?esc(catName(e.cat)):'<span class="note">일반 후원</span>'}${e.sub?`<div class="why">${esc(subName(e.cat,e.sub))}</div>`:''}${e.detail?`<div class="det">› ${esc(e.detail)}</div>`:''}</td>
+    <td>${esc(e.place)}${!inc&&e.prepaid?`<div><span class="tag ${e.reimbursed?'done':'wait'}">선결제 · ${esc(e.payer||'이름 없음')} · ${e.reimbursed?esc(String(e.reimbursedAt||'').slice(5).replace('-','/'))+' 이체 완료':'이체 대기'}</span>${e.reimbursed?'':`<button class="ghost rb" data-rb="${esc(e.id)}">이체 완료로</button>`}</div>`:''}</td><td>${esc(e.purpose)}${e.memo?`<div class="why">${esc(e.memo)}</div>`:''}${e.who||e.pay?`<div class="why">${esc([e.pay,e.who].filter(Boolean).join(' · '))}</div>`:''}</td>
     <td class="n ${inc?'pos':''}"><b>${inc?'+':'−'}${won(e.amount)}</b></td><td style="white-space:nowrap"><button class="ghost" data-ed="${esc(e.id)}">수정</button><button class="ghost del" data-dl="${esc(e.id)}">삭제</button></td></tr>`}).join('')+
     (list.length?`<tr class="sum"><td>합계</td><td></td><td></td><td></td><td class="n">${sIn?`<div class="pos">+${won(sIn)}</div>`:''}${sOut||!sIn?`<div>−${won(sOut)}</div>`:''}</td><td></td></tr>`:'');
   applyType();
@@ -438,27 +466,39 @@ function saveErr(e){if(e&&e.code==='invalid_argument'){canWrite=false;warn('이 
 
 /* ---------- 지출 입력 ---------- */
 document.querySelectorAll('#eAmt').forEach(i=>i.addEventListener('input',()=>{const v=num(i.value);i.value=v?v.toLocaleString('ko-KR'):''}));
-function clearForm(){editId=null;$('#ef').reset();$('#eDate').value=today().startsWith(String(year))?today():year+'-01-01';$('#eSave').textContent='기록하기';$('#eCancel').classList.add('hide');try{const l=LS.get('cl-last',{});if(l.who)$('#eWho').value=l.who;if(l.pay)$('#ePay').value=l.pay}catch{}applyType()}
+function clearForm(){editId=null;$('#ef').reset();$('#eDate').value=today().startsWith(String(year))?today():year+'-01-01';$('#eSave').textContent='기록하기';$('#eCancel').classList.add('hide');$('#eDetNew').value='';try{const l=LS.get('cl-last',{});if(l.who)$('#eWho').value=l.who;if(l.pay)$('#ePay').value=l.pay}catch{}applyType()}
 document.querySelectorAll('input[name=eType]').forEach(r=>r.addEventListener('change',applyType));
+document.querySelectorAll('input[name=ePaid]').forEach(r=>r.addEventListener('change',applyPaid));$('#eReimb').addEventListener('change',applyPaid);
+$('#eCat').addEventListener('change',()=>fillDetSelect(''));
+$('#eDet').addEventListener('change',()=>{const n=$('#eDet').value==='__new';$('#eDetNew').classList.toggle('hide',!n);if(n)$('#eDetNew').focus()});
 $('#ef').addEventListener('submit',async ev=>{ev.preventDefault();
-  const ty=eType(),[ck,sk]=$('#eCat').value.split(':');const e={id:editId||uid(),type:ty,date:$('#eDate').value,cat:ck||'',sub:sk||'',amount:num($('#eAmt').value),place:$('#ePlace').value.trim(),purpose:$('#ePurpose').value.trim(),pay:$('#ePay').value,who:$('#eWho').value.trim(),memo:$('#eMemo').value.trim()};
+  const ty=eType(),[ck,sk]=$('#eCat').value.split(':');const e={id:editId||uid(),type:ty,date:$('#eDate').value,cat:ck||'',sub:sk||'',amount:num($('#eAmt').value),place:$('#ePlace').value.trim(),purpose:$('#ePurpose').value.trim(),pay:$('#ePay').value,who:$('#eWho').value.trim(),memo:$('#eMemo').value.trim(),
+    detail:($('#eDet').value==='__new'?$('#eDetNew').value:$('#eDet').value).trim()};
+  if($('#eDet').value==='__new'&&!e.detail)return toast('새 세부 내역 이름을 적어 주세요.');
+  if(ty!=='in'&&!document.querySelector('input[name=ePaid][value=self]').checked){e.prepaid=true;e.payer=$('#ePayer').value.trim();e.reimbursed=$('#eReimb').value==='done';e.reimbursedAt=e.reimbursed?($('#eReimbAt').value||today()):'';
+    if(!e.payer)return toast('먼저 결제한 사람 이름을 적어 주세요.')}else{e.prepaid=false;e.payer='';e.reimbursed=false;e.reimbursedAt=''}
   if(!e.cat&&ty!=='in')return toast('항목을 골라 주세요.');if(!e.amount)return toast('금액을 입력해 주세요.');
   if(!String(e.date).startsWith(String(year)))return toast(year+'년 날짜만 이 장부에 기록됩니다. 위에서 연도를 바꿔 주세요.');
   const old=entries.find(x=>x.id===e.id);e.at=old?.at||Date.now();
   $('#eSave').disabled=true;
-  try{await store.saveEntry(year,e);LS.set('cl-last',{who:e.who,pay:e.pay});toast(editId?'수정했습니다.':(ty==='in'?'수입 +':'지출 −')+won(e.amount)+' 기록했습니다.');const keepCat=keyOf(e);clearForm();document.querySelector(`input[name=eType][value=${ty}]`).checked=true;applyType();$('#eCat').value=keepCat}
+  try{await store.saveEntry(year,e);LS.set('cl-last',{who:e.who,pay:e.pay});toast(editId?'수정했습니다.':(ty==='in'?'수입 +':'지출 −')+won(e.amount)+' 기록했습니다.');const keepCat=keyOf(e);clearForm();document.querySelector(`input[name=eType][value=${ty}]`).checked=true;applyType();$('#eCat').value=keepCat;fillDetSelect(e.detail)}
   catch(err){saveErr(err)}$('#eSave').disabled=!canWrite;$('#eAmt').focus()});
 $('#eCancel').onclick=clearForm;
-$('#et').addEventListener('click',async ev=>{const ed=ev.target.dataset.ed,dl=ev.target.dataset.dl;
+$('#et').addEventListener('click',async ev=>{const ed=ev.target.dataset.ed,dl=ev.target.dataset.dl,rb=ev.target.dataset.rb;
+  if(rb){const e=entries.find(x=>x.id===rb);if(!e)return;ev.target.disabled=true;
+    try{await store.saveEntry(year,{...e,reimbursed:true,reimbursedAt:today()});toast((e.payer||'')+'님께 '+won(e.amount)+' 이체 완료로 표시했습니다.')}catch(err){saveErr(err)}return}
   if(ed){const e=entries.find(x=>x.id===ed);if(!e)return;editId=e.id;document.querySelector(`input[name=eType][value=${isIn(e)?'in':'out'}]`).checked=true;applyType();$('#eDate').value=e.date;$('#eCat').value=keyOf(e);$('#eAmt').value=(+e.amount).toLocaleString('ko-KR');$('#ePlace').value=e.place||'';$('#ePurpose').value=e.purpose||'';$('#ePay').value=e.pay||'카드';$('#eWho').value=e.who||'';$('#eMemo').value=e.memo||'';
+    fillDetSelect(e.detail||'');$('#eDetNew').value='';
+    document.querySelector(`input[name=ePaid][value=${e.prepaid?'other':'self'}]`).checked=true;$('#ePayer').value=e.payer||'';$('#eReimb').value=e.reimbursed?'done':'';$('#eReimbAt').value=e.reimbursedAt||'';
     applyType();$('#eSave').textContent='수정 저장';$('#eCancel').classList.remove('hide');$('#ef').scrollIntoView({behavior:'smooth',block:'start'});$('#eAmt').focus()}
   if(dl){const b=ev.target;if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='정말 삭제?';setTimeout(()=>{b.dataset.sure='';b.textContent='삭제'},3000);return}
     try{await store.delEntry(year,dl);toast('삭제했습니다.')}catch(e){saveErr(e)}}});
-['#fMonth','#fCat','#fType'].forEach(s=>$(s).addEventListener('change',renderEntries));$('#fQ').addEventListener('input',renderEntries);
+$('#waitBar').onclick=()=>{$('#fType').value='wait';renderEntries()};
+['#fMonth','#fCat','#fType','#fDet'].forEach(s=>$(s).addEventListener('change',renderEntries));$('#fQ').addEventListener('input',renderEntries);
 $('#fMonth').innerHTML='<option value="">전체 월</option>'+Array.from({length:12},(_,i)=>`<option value="${i+1}">${i+1}월</option>`).join('');
 
 /* ---------- 내보내기 ---------- */
-const csv=()=>{const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';return '﻿'+[['날짜','구분','항목','세부 항목','금액','어디서','왜','결제','담당자','메모'],...filtered().map(e=>[e.date,isIn(e)?'수입':'지출',e.cat?catName(e.cat):'일반 후원',e.sub?subName(e.cat,e.sub):'',isIn(e)?+e.amount:-e.amount,e.place,e.purpose,e.pay,e.who,e.memo])].map(r=>r.map(q).join(',')).join('\n')};
+const csv=()=>{const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';return '﻿'+[['날짜','구분','항목','세부 항목','세부 내역','금액','어디서','왜','결제','담당자','선결제한 사람','이체','메모'],...filtered().map(e=>[e.date,isIn(e)?'수입':'지출',e.cat?catName(e.cat):'일반 후원',e.sub?subName(e.cat,e.sub):'',e.detail||'',isIn(e)?+e.amount:-e.amount,e.place,e.purpose,e.pay,e.who,e.prepaid?e.payer:'',e.prepaid?(e.reimbursed?'완료 '+(e.reimbursedAt||''):'대기'):'',e.memo])].map(r=>r.map(q).join(',')).join('\n')};
 $('#csvCopy').onclick=async()=>{try{await navigator.clipboard.writeText(csv().slice(1).replace(/","/g,'"\t"'));toast('복사했습니다. 엑셀에 붙여넣으세요.')}catch{toast('복사하지 못했습니다.')}};
 let dls=null;$('#csvDl').onclick=async()=>{const filename=`교회장부_${year}${$('#fMonth').value?'_'+$('#fMonth').value+'월':''}.csv`,data=new Blob([csv()],{type:'text/csv'});
   if(dls){try{await dls.save({filename,data})}catch{}return}
