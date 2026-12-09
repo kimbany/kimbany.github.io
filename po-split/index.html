@@ -180,7 +180,7 @@ tr.unk td{background:var(--warn-soft)}
     <div id="dlNote"></div>
     <div class="dlgrid">
       <div>
-        <p class="hint" style="margin-bottom:6px"><b>1차 가공</b>: 원본(전체) 시트 · 업체별 시트와 각각의 “-1” 시트(입고예정일마다 센터별 · 상품별 확정수량 합계)가 한 파일에 들어 있습니다.</p>
+        <p class="hint" style="margin-bottom:6px"><b>1차 가공</b>: 원본(전체) 시트 · 업체별 시트와 각각의 “-1” 시트(물류센터별 · 전체 확정수량 합계, 모두 수식)가 한 파일에 들어 있습니다.</p>
         <div class="dlrow"><button class="primary" id="dl1">1차 가공 엑셀 받기</button></div>
       </div>
       <div>
@@ -313,23 +313,29 @@ function makeSheet(data,rows){
   ws['!cols']=data.header.map(h=>COL_WIDTH[h]?{wch:COL_WIDTH[h]+1}:{wch:9});
   return ws;
 }
-/* 1차-1: 입고예정일마다 [센터별] 물류센터 → 상품 확정수량 + 센터 총합계, [상품별] 센터를 합친 상품 확정수량 + 총합계.
-   상품 줄은 숫자, 소계 · 총합계 · 상품별 합계는 수식. */
-function pivotSheet(data,rows){
+/* 1차-1: 업체(또는 전체) 시트를 바탕으로 묶음을 위에서 아래로 쌓는다. 숫자 칸은 모두 수식.
+   [물류센터마다]  행 레이블 / 입고예정일 / 물류센터 / 상품들 / 총합계
+   [마지막 전체]   행 레이블 / 입고예정일 / 상품들(모든 센터 합) / 총합계
+   상품 줄 = SUMPRODUCT 로 원래 시트(src)에서 상품 · 물류센터 · 입고예정일이 맞는 확정수량을 더한 값. */
+function pivotSheet(data,rows,src){
   const H=data.header;
   const iD=H.indexOf('입고예정일'), iC=H.indexOf('물류센터'), iN=H.indexOf('SKU 이름');
   let iQ=H.indexOf('확정수량'); if(iQ<0) iQ=H.indexOf('발주수량');
   const blank='(비어 있음)';
+  const isBlank=v=>v==null||String(v).trim()==='';
+  const numDates=iD>=0&&rows.every(r=>isBlank(r[iD])||typeof r[iD]==='number');
   // 입고예정일은 날짜만 (시간이 붙어 있어도 떼어 냄)
-  const dl=v=>{
-    if(v==null||v==='') return blank;
+  const dkey=v=>{
+    if(isBlank(v)) return blank;
     if(typeof v==='number') return fmtCell(Math.floor(v),'date');
     const t=String(v).trim(), m=t.match(/^(\d{4})[-./]\s*(\d{1,2})[-./]\s*(\d{1,2})/);
     return m?`${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`:t;
   };
+  const dateVal=new Map(); // 날짜 글자 → 엑셀 날짜 숫자
   const tree=new Map();
   rows.forEach(r=>{
-    const d=iD>=0?dl(r[iD]):blank, c=iC>=0&&r[iC]!=null&&r[iC]!==''?String(r[iC]):blank, n=r[iN]!=null?String(r[iN]):blank;
+    const d=iD>=0?dkey(r[iD]):blank; if(numDates&&typeof r[iD]==='number') dateVal.set(d,Math.floor(r[iD]));
+    const c=iC>=0&&!isBlank(r[iC])?String(r[iC]):blank, n=!isBlank(r[iN])?String(r[iN]):blank;
     const q=+r[iQ]||0;
     if(!tree.has(d)) tree.set(d,new Map()); const cm=tree.get(d);
     if(!cm.has(c)) cm.set(c,new Map()); const nm=cm.get(c);
@@ -337,46 +343,62 @@ function pivotSheet(data,rows){
   });
   const cmp=(a,b)=>a===blank?1:b===blank?-1:a.localeCompare(b,'ko');
   const sumv=m=>[...m.values()].reduce((a,v)=>a+v,0);
+
+  // 원래 시트 범위 (머리줄 1행, 상품 2행부터)
+  const last=Math.max(2,rows.length+1);
+  const sheetRef="'"+String(src).replace(/'/g,"''")+"'!";
+  const col=i=>XLSX.utils.encode_col(i);
+  const rng=i=>`${sheetRef}$${col(i)}$2:$${col(i)}$${last}`;
+  const eq=(i,cell,isB)=>i<0?'1':isB?`(TRIM(${rng(i)})="")`:`(${rng(i)}=${cell})`;
+  const dateCond=(cell,isB)=> iD<0?'1' : isB?`(${rng(iD)}="")` : numDates?`(INT(${rng(iD)})=${cell})` : `(LEFT(${rng(iD)},10)=${cell})`;
+
   // 합계 줄 색: 머리줄 · 총합계 하늘색, 입고예정일 노랑, 물류센터 살구색
-  const SKY='BDD7EE', YELLOW='FFFF00', PEACH='F8CBAD', LG='D9D9D9', LINE='9BC2E6';
-  const thin={bottom:{style:'thin',color:{rgb:'E7E7E7'}}};
+  const SKY='BDD7EE', YELLOW='FFFF00', PEACH='F8CBAD', LINE='9BC2E6';
   const st={
     head:{font:{bold:true},fill:{fgColor:{rgb:SKY}}},
-    date:{font:{bold:true},fill:{fgColor:{rgb:YELLOW}}},
-    sec:{font:{bold:true,sz:12},fill:{fgColor:{rgb:LG}}},
+    date:{font:{bold:true},fill:{fgColor:{rgb:YELLOW}},alignment:{horizontal:'left'}},
     center:{font:{bold:true},fill:{fgColor:{rgb:PEACH}},alignment:{indent:1}},
-    item:{alignment:{indent:2},border:thin},
+    item:{alignment:{indent:2},border:{bottom:{style:'thin',color:{rgb:'E7E7E7'}}}},
     tot:{font:{bold:true},fill:{fgColor:{rgb:SKY}},border:{top:{style:'thin',color:{rgb:LINE}}}},
   };
-  const aoa=[[],[]], styles=[null,null], formulas={};
+  const aoa=[[],[]], styles=[null,null], formulas={}, dateCells={};
   const push=(label,val,s)=>{aoa.push([label,val]);styles.push(s?[s,s]:null);return aoa.length};
-  const B=r=>'B'+r;
-  push('행 레이블','',st.head);
-  const dates=[...tree.keys()].sort(cmp);
-  dates.forEach((d,di)=>{
-    if(di>0){push('',null,null);push('',null,null)}
-    const cm=tree.get(d);
-    push(d,'',st.date);
-    push('센터별','',st.sec);
-    const where=new Map(); // 상품 → 센터별 상품 줄 번호들
-    [...cm.keys()].sort(cmp).forEach((c,ci)=>{
+  const B=r=>'B'+r, A=r=>'$A$'+r;
+  const putDate=(d,v)=>{const r=push(d,v,st.date); if(dateVal.has(d)) dateCells[r]=dateVal.get(d); return r};
+
+  if(!rows.length){ push('행 레이블','',st.head); const t=push('총합계',0,st.tot); formulas[t]='0'; }
+  [...tree.keys()].sort(cmp).forEach(d=>{
+    const cm=tree.get(d); const where=new Map(); // 상품 → 센터 묶음 안의 줄 번호들
+    [...cm.keys()].sort(cmp).forEach(c=>{
       const nm=cm.get(c); const names=[...nm.keys()].sort(cmp);
+      push('행 레이블','',st.head);
+      const dr=putDate(d,sumv(nm));
       const cr=push(c,sumv(nm),st.center);
-      names.forEach(n=>{const r=push(n,nm.get(n),st.item); if(!where.has(n)) where.set(n,[]); where.get(n).push(r)});
+      names.forEach(n=>{
+        const r=push(n,nm.get(n),st.item);
+        if(!where.has(n)) where.set(n,[]); where.get(n).push(r);
+        formulas[r]=`SUMPRODUCT(${eq(iN,A(r),n===blank)}*${eq(iC,A(cr),c===blank)}*${dateCond(A(dr),d===blank)}*${rng(iQ)})`;
+      });
       formulas[cr]=names.length?`SUM(${B(cr+1)}:${B(cr+names.length)})`:'0';
+      formulas[dr]=B(cr);
       const tr=push('총합계',sumv(nm),st.tot); formulas[tr]=B(cr);
     });
-    push('',null,null);push('',null,null);
-    push('상품별','',st.sec);
-    const names=[...where.keys()].sort(cmp); let first=0,last=0;
+    // 전체 (모든 물류센터 합)
+    const all=[...cm.values()].reduce((a,m)=>a+sumv(m),0);
+    push('행 레이블','',st.head);
+    const dr=putDate(d,all);
+    const names=[...where.keys()].sort(cmp); let first=0,lastR=0;
     names.forEach(n=>{const tot=[...cm.values()].reduce((a,m)=>a+(m.get(n)||0),0);
-      const r=push(n,tot,st.item); if(!first) first=r; last=r; formulas[r]=where.get(n).map(B).join('+')});
-    const tr=push('총합계',[...cm.values()].reduce((a,m)=>a+sumv(m),0),st.tot);
-    formulas[tr]=first?`SUM(${B(first)}:${B(last)})`:'0';
+      const r=push(n,tot,st.item); if(!first) first=r; lastR=r; formulas[r]=where.get(n).map(B).join('+')});
+    const sumF=first?`SUM(${B(first)}:${B(lastR)})`:'0';
+    formulas[dr]=sumF;
+    const tr=push('총합계',all,st.tot); formulas[tr]=sumF;
   });
   const ws=XLSX.utils.aoa_to_sheet(aoa);
   Object.entries(formulas).forEach(([r,f])=>{const c=ws['B'+r]; if(c){c.f=f; c.t='n'}});
   styles.forEach((rs,r)=>rs&&rs.forEach((s,c)=>{const a=XLSX.utils.encode_cell({r,c}); if(!ws[a]) ws[a]={t:'s',v:''}; ws[a].s=c===1?{...s,numFmt:'#,##0'}:s}));
+  // 날짜 줄 A칸은 진짜 날짜 값(수식이 비교에 씀), 화면에는 yyyy-mm-dd
+  Object.entries(dateCells).forEach(([r,v])=>{const c=ws['A'+r]; c.t='n'; c.v=v; c.z='yyyy-mm-dd'; c.s={...c.s,numFmt:'yyyy-mm-dd'}});
   ws['!cols']=[{wch:64},{wch:14}];
   return ws;
 }
@@ -529,8 +551,8 @@ function changed(){S.dirty=true;renderAll()}
 /* ---------- actions ---------- */
 $('dl1').onclick=()=>{const {data,cls}=S._last||{}; if(!data)return; const {order,g}=groups(data,cls);
   const orig=data.sheetName||'원본';
-  const sheets=[[orig,makeSheet(data,data.rows)],[subName(orig),pivotSheet(data,data.rows)]];
-  order.forEach(n=>{ if(n===UNK&&!g[n].length) return; sheets.push([n,makeSheet(data,g[n])]); sheets.push([subName(n),pivotSheet(data,g[n])]) });
+  const sheets=[[orig,makeSheet(data,data.rows)],[subName(orig),pivotSheet(data,data.rows,orig.slice(0,31))]];
+  order.forEach(n=>{ if(n===UNK&&!g[n].length) return; sheets.push([n,makeSheet(data,g[n])]); sheets.push([subName(n),pivotSheet(data,g[n],n.slice(0,31))]) });
   save(`${baseName(data)}_1차가공.xlsx`,new Blob([wbBuffer(sheets)]))};
 $('addVendor').onclick=()=>{const inp=$('newVendor'); const n=inp.value.trim();
   if(!n) return toast('업체 이름을 넣어 주세요.');
