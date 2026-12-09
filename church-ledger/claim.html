@@ -166,8 +166,11 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
   <h2>휴대폰 번호로 시작하기</h2>
   <p class="note">비밀번호 없이 휴대폰 번호만 넣으면 됩니다. 이 번호로 낸 청구서만 보입니다.</p>
   <form id="lf" class="fgrid" autocomplete="off" style="margin-top:12px">
-    <div><label for="tel">휴대폰 번호</label><input id="tel" type="tel" inputmode="numeric" required placeholder="010-1234-5678" autocomplete="tel"></div>
-    <button class="pri">시작하기</button>
+    <div><label for="tel">휴대폰 번호</label><input id="tel" type="tel" inputmode="numeric" maxlength="13" required placeholder="01012345678 (숫자만 넣어도 돼요)" autocomplete="tel"></div>
+    <div id="telOk" class="hide" style="border:2px solid var(--wine);border-radius:10px;padding:14px;text-align:center">
+      <div class="note">이 번호가 맞나요?</div><div id="telOkN" style="font-size:26px;font-weight:700;letter-spacing:1px;margin:6px 0 12px"></div>
+      <div class="row" style="justify-content:center;gap:8px"><button type="button" class="pri" id="telYes">네, 맞아요</button><button type="button" class="ghost" id="telNo">다시 입력</button></div></div>
+    <button class="pri" id="lfGo">시작하기</button>
   </form>
 </div></section>
 
@@ -230,6 +233,9 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,9);
 const toast=t=>{const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),2600)};
 const LS={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
 const digits=s=>String(s||'').replace(/\D/g,'');
+const telLive=v=>{const d=String(v).replace(/\D/g,'').slice(0,11);
+  if(d.startsWith('02')){const x=d.slice(0,10);return x.length<3?x:x.length<6?'02-'+x.slice(2):x.length<10?'02-'+x.slice(2,5)+'-'+x.slice(5):'02-'+x.slice(2,6)+'-'+x.slice(6)}
+  return d.length<4?d:d.length<8?d.slice(0,3)+'-'+d.slice(3):d.length<11?d.slice(0,3)+'-'+d.slice(3,6)+'-'+d.slice(6):d.slice(0,3)+'-'+d.slice(3,7)+'-'+d.slice(7)};
 const telFmt=d=>d.length===11?d.replace(/(\d{3})(\d{4})(\d{4})/,'$1-$2-$3'):d.length===10?d.replace(/(\d{3})(\d{3})(\d{4})/,'$1-$2-$3'):d;
 const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
 async function sha(t){return hex(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t)))}
@@ -345,7 +351,11 @@ function route(){const v=location.hash.slice(1)==='list'?'list':'new';$('#v-new'
 addEventListener('hashchange',route);
 async function enter(t){tel=t;pk=await phoneKey(tel);LS.set('cl-tel',tel);$('#whoTel').textContent=telFmt(tel);$('#who').classList.remove('hide');
   $('#v-login').classList.add('hide');$('#app').classList.remove('hide');if(unsub)unsub();unsub=S.listMine(pk,L=>{mine=L;renderList()});resetForm();route()}
-$('#lf').addEventListener('submit',e=>{e.preventDefault();const d=digits($('#tel').value);if(!/^01\d{8,9}$/.test(d))return toast('휴대폰 번호를 확인해 주세요.');enter(d)});
+['#tel','#cContact'].forEach(q=>$(q).addEventListener('input',e=>{const el=e.target,v=telLive(el.value);if(el.value!==v)el.value=v;if(q==='#tel'){$('#telOk').classList.add('hide');$('#lfGo').classList.remove('hide')}}));
+$('#lf').addEventListener('submit',e=>{e.preventDefault();const d=digits($('#tel').value);if(!/^01\d{8,9}$/.test(d))return toast('휴대폰 번호를 확인해 주세요. (예: 010-1234-5678)');
+  $('#tel').value=telFmt(d);$('#telOkN').textContent=telFmt(d);$('#telOk').classList.remove('hide');$('#lfGo').classList.add('hide');$('#telYes').focus()});
+$('#telYes').onclick=()=>{const d=digits($('#tel').value);if(!/^01\d{8,9}$/.test(d))return;$('#telOk').classList.add('hide');$('#lfGo').classList.remove('hide');enter(d)};
+$('#telNo').onclick=()=>{$('#telOk').classList.add('hide');$('#lfGo').classList.remove('hide');$('#tel').focus();$('#tel').select()};
 $('#logout').onclick=()=>{LS.set('cl-tel','');if(unsub)unsub();mine=[];$('#app').classList.add('hide');$('#who').classList.add('hide');$('#v-login').classList.remove('hide');$('#tel').value=''};
 (async()=>{try{S=await makeStore()}catch{warn('연결하지 못했습니다. 잠시 후 다시 열어 주세요.');return}
   if(S.local)warn('테스트 모드: 공유 저장소에 연결되지 않아 이 브라우저에만 저장됩니다.');
