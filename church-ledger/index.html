@@ -117,6 +117,8 @@ button.phb{color:var(--ink);font-weight:700}
   .rp .hd,.rp .lb{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 .bh{font-size:18px;margin:26px 0 8px;display:flex;gap:10px;align-items:baseline}.bh .note{font-weight:500}
 .bnote{min-width:150px;font-size:14px}.bprev{min-width:110px;text-align:right}
+.recItem{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;border:1px solid var(--rule);border-radius:10px;padding:10px 12px;background:var(--bg)}
+.recItem>div:first-child{flex:1 1 220px}.recItem b{display:block}.recItem .why{margin:0}
 .subtabs{display:flex;gap:6px;margin:14px 0 18px;border-bottom:1px solid var(--rule)}
 .subtabs a{padding:10px 16px 9px;text-decoration:none;color:var(--mute);font-weight:700;border-bottom:3px solid transparent}.subtabs a.on{color:var(--wine);border-color:var(--wine)}
 .ptiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:12px}.ptiles div{border:1px solid var(--rule);border-radius:12px;padding:12px 14px;background:var(--paper)}
@@ -260,6 +262,25 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
     <div id="pEmpty" class="empty hide">아직 명단이 없습니다. 위에서 이름을 넣어 주세요.</div>
   </div>
 </div></section>
+<div id="recM" class="pv hide" role="dialog" aria-modal="true" aria-labelledby="recT"><form id="recF" class="pvbox fgrid" style="max-width:520px" autocomplete="off">
+  <h2 id="recT" style="font-size:20px;margin:0">매달 반복 기록 만들기</h2>
+  <div><label for="recName">이름</label><input id="recName" required placeholder="예: 국내선교 후원"></div>
+  <div><label for="recCat">지출 항목 (보내는 돈)</label><select id="recCat" required></select></div>
+  <div><label>받는 곳 · 금액 (한 달)</label><div id="recPays" class="fgrid" style="gap:8px"></div><button type="button" class="ghost" id="recPayAdd" style="margin-top:6px">+ 받는 곳 추가</button></div>
+  <div class="row" style="gap:12px"><div style="flex:1 1 180px"><label for="recInc">함께 들어오는 수입 (선택)</label><select id="recInc"></select></div>
+    <div style="flex:1 1 140px"><label for="recIncAmt">수입 금액 (한 달)</label><input id="recIncAmt" class="amt" inputmode="numeric" placeholder="0"></div></div>
+  <div><label for="recIncFrom">수입은 어디서</label><input id="recIncFrom" placeholder="예: 교회 선교부"></div>
+  <div><label for="recPay">보내는 방법</label><select id="recPay"><option>계좌이체</option><option>현금</option><option>카드</option><option>기타</option></select></div>
+  <p class="note" id="recCalc" style="margin:0"></p>
+  <div class="row" style="justify-content:space-between"><div class="row"><button class="pri">저장</button><button type="button" id="recX" class="ghost">닫기</button></div><button type="button" id="recDel" class="ghost del hide">이 반복 기록 지우기</button></div>
+</form></div>
+<div id="recRunM" class="pv hide" role="dialog" aria-modal="true" aria-labelledby="recRunT"><form id="recRunF" class="pvbox fgrid" style="max-width:520px" autocomplete="off">
+  <h2 id="recRunT" style="font-size:20px;margin:0"></h2>
+  <div><label for="recDate">날짜</label><input id="recDate" type="date" required></div>
+  <div class="scroll"><table id="recRunT2"><thead><tr><th>구분</th><th>어디</th><th class="n">금액</th></tr></thead><tbody></tbody></table></div>
+  <p class="note neg hide" id="recWarn" style="margin:0"></p>
+  <div class="row"><button class="pri" id="recGo">이대로 기록하기</button><button type="button" id="recRunX" class="ghost">닫기</button></div>
+</form></div>
 <div id="rcvM" class="pv hide" role="dialog" aria-modal="true" aria-labelledby="rcvT"><form id="rcv" class="pvbox fgrid" style="max-width:440px" autocomplete="off">
   <h2 id="rcvT" style="font-size:20px;margin:0"></h2>
   <p id="rcvInfo" class="note" style="margin:0"></p>
@@ -350,6 +371,12 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
 </div></section>
 
 <section class="band hide" id="v-entries"><div class="wrap grid2">
+  <div class="fgrid" style="align-content:start;gap:18px">
+  <div id="recBox" class="card" style="padding:16px 18px">
+    <div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0;font-size:16px">매달 반복 기록</h3><button type="button" class="ghost" id="recNew">+ 새로 만들기</button></div>
+    <p class="note" style="margin:4px 0 10px">매달 똑같이 들어오고 나가는 돈(예: 국내선교 후원)을 한 번에 기록합니다.</p>
+    <div id="recList" class="fgrid" style="gap:8px"></div>
+  </div>
   <form id="ef" class="card fgrid" autocomplete="off">
     <h2 id="efTitle" style="margin:0">새 기록</h2>
     <div class="seg" role="radiogroup" aria-label="수입 또는 지출"><label><input type="radio" name="eType" value="out" checked><span>− 지출</span></label><label><input type="radio" name="eType" value="in"><span>+ 수입 (헌금 · 찬조 등)</span></label></div>
@@ -377,6 +404,7 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
     <div><label for="eMemo">메모 (영수증 번호 등)</label><textarea id="eMemo" rows="2"></textarea></div>
     <div class="row"><button class="pri" id="eSave" type="submit">기록하기</button><button type="button" id="eCancel" class="ghost hide">수정 취소</button></div>
   </form>
+  </div>
   <div>
     <div class="row" style="margin-bottom:10px">
       <select id="fType" style="flex:1 1 100px" aria-label="구분"><option value="">수입·지출</option><option value="out">지출만</option><option value="in">수입만</option><option value="wait">이체 대기 (선결제)</option></select>
@@ -521,7 +549,10 @@ function renderBudget(){
   $('#bEmpty').classList.toggle('hide',draft.cats.length>0);$('#bt').classList.toggle('hide',!draft.cats.length);
   $('#bt thead').innerHTML=`<tr><th>항목(구분)</th><th class="n">작년 결산</th><th class="n">처음 예산</th><th class="n">전용</th><th class="n">현재 예산</th><th class="n">지출</th><th class="n">남은 예산<div class="why">더 쓸 수 있는 돈</div></th><th class="n">집행률</th><th>비고</th><th></th></tr>`;  const a=document.activeElement,keep=a&&a.dataset.i!=null?[a.dataset.i,a.dataset.j??'',a.dataset.f]:null;
   const amtIn=(i,j,v,ro)=>ro?`<span class="sumv">${fmt(v)}</span>`:`<input data-i="${i}" ${j!==''?`data-j="${j}"`:''} data-f="budget" class="amt" inputmode="numeric" style="text-align:right;min-width:120px" value="${v?fmt(v):''}" aria-label="예산">`;
-  const mid=(L,key)=>{const left=L.cur-L.out;return `<td class="n">${L.adj?`<button class="ghost adj ${L.adj<0?'neg':'pos'}" data-tk="${esc(key)}">${sgn(L.adj)}</button>`:''}</td><td class="n">${fmt(L.cur)}</td>`+
+  const link=(key,cur)=>{const r=recs().filter(x=>x.key===key&&x.inc);if(!r.length)return '';const ids=[...new Set(r.map(x=>x.inc))];
+    const got=ids.reduce((a,id)=>{const l=draft.incs.find(z=>z.id===id);return a+(l&&+l.budget?+l.budget:r.filter(x=>x.inc===id).reduce((b,x)=>b+(+x.incAmt||0)*12,0))},0);
+    return `<div class="why" style="white-space:nowrap">${esc(ids.map(incName).join('·'))} ${fmt(got)}<br>+ 우리 예산 ${sgnz(cur-got)}</div>`};
+  const mid=(L,key)=>{const left=L.cur-L.out;return `<td class="n">${L.adj?`<button class="ghost adj ${L.adj<0?'neg':'pos'}" data-tk="${esc(key)}">${sgn(L.adj)}</button>`:''}</td><td class="n">${fmt(L.cur)}${link(key,L.cur)}</td>`+
     `<td class="n">${fmt(L.out)}</td><td class="n ${left<0?'neg':''}">${sgnz(left)}</td><td class="n">${pctHTML(L.out,L.cur)}</td>`};
   const nt=(i,j,v)=>`<td><input data-i="${i}" ${j!==''?`data-j="${j}"`:''} data-f="note" class="bnote" value="${esc(v||'')}" aria-label="비고"></td>`;
   const pa=(c,x)=>prevAct.out[nz(c.name)+(x?'›'+nz(x.name):'')]||0,pvv=(o,c,x)=>o.prev!=null&&o.prev!==''?+o.prev:pa(c,x);
@@ -610,7 +641,7 @@ function renderEntries(){
   applyType();
 }
 let trFilter='';
-function renderTransfers(){
+function renderTransfers(){renderRec();
   const list=transfers.filter(t=>!trFilter||keysOf(t.from).includes(trFilter)||keysOf(t.to).includes(trFilter)).sort((a,b)=>String(b.date).localeCompare(String(a.date))||(b.at||0)-(a.at||0));
   $('#tl').classList.toggle('hide',!transfers.length);
   $('#tlFilter').innerHTML=trFilter?`${esc(keyName(trFilter))} 기록만 보는 중 · <button class="ghost" id="tlAll" type="button">전체 보기</button>`:'처음 예산은 그대로 두고, 옮긴 돈만 따로 기록합니다.';
@@ -797,6 +828,51 @@ $('#rKey').addEventListener('change',()=>{rFromLedger();rCalc();pReset()});
 $('#rUseSpent').onclick=()=>{const k=$('#rKey').value;if(k){$('#rCost').value=fmt(savedLine(agg(),k).out);rCalc()}};
 $('#rUseBudget').onclick=()=>{const k=$('#rKey').value;if(k){$('#rCost').value=fmt(savedLine(agg(),k).cur);rCalc()}};
 $('#rUseInc').onclick=()=>{const k=$('#rKey').value;if(k){const v=savedLine(agg(),k).inc;$('#rDon').value=v?fmt(v):'';rCalc()}};
+/* ---------- 매달 반복 기록 ---------- */
+const recs=()=>rpCfg.recur||[];
+function saveRecs(L){rpCfg.recur=L;rpSave();renderRec();renderBudget()}
+let recEdit=null,recRun=null;
+const recMonthDone=(r,ym)=>entries.some(e=>e.rec===r.id&&String(e.date).startsWith(ym));
+function renderRec(){const ym=today().slice(0,7),L=recs();
+  $('#recList').innerHTML=L.length?L.map(r=>{const out=(r.pays||[]).reduce((a,x)=>a+(+x.amount||0),0),inc=+r.incAmt||0,done=String(year)===ym.slice(0,4)&&recMonthDone(r,ym);
+    return `<div class="recItem"><div><b>${esc(r.name)}</b><div class="why">${esc(keyName(r.key||''))} · 보냄 ${won(out)}${inc?` · 받음 ${won(inc)} · 우리 예산 ${won(out-inc)}`:''}</div>${done?'<span class="tag done">이번 달 기록함</span>':''}</div>
+    <div class="row" style="gap:4px;flex:0 0 auto"><button type="button" class="pri" data-rrun="${esc(r.id)}" style="white-space:nowrap">이번 달 기록</button><button type="button" class="ghost" data-redit="${esc(r.id)}">설정</button></div></div>`}).join(''):'<p class="note" style="margin:0">아직 없습니다. <b>+ 새로 만들기</b>를 눌러 보세요.</p>'}
+function recPayRow(x){return `<div class="row rp2" style="gap:8px"><input class="rpN" style="flex:2 1 150px" placeholder="받는 곳 (예: ○○교회)" value="${esc(x.name||'')}" aria-label="받는 곳"><input class="amt rpA" inputmode="numeric" style="flex:1 1 110px" placeholder="금액" value="${x.amount?fmt(x.amount):''}" aria-label="금액"><button type="button" class="ghost del rpD">빼기</button></div>`}
+function recCalc(){const out=[...document.querySelectorAll('#recPays .rpA')].reduce((a,i)=>a+num(i.value),0),inc=num($('#recIncAmt').value);
+  $('#recCalc').textContent=`한 달: 보내는 돈 ${won(out)}`+(inc?` = 받는 돈 ${won(inc)} + 우리 예산 ${won(out-inc)}`:'')+` · 1년이면 ${won(out*12)}`}
+function openRec(r){recEdit=r?r.id:null;$('#recT').textContent=r?'반복 기록 설정':'매달 반복 기록 만들기';$('#recF').reset();
+  $('#recCat').innerHTML='<option value="">고르세요</option>'+lineOpts();$('#recInc').innerHTML='<option value="">없음</option>'+incsOf(budget).map(l=>`<option value="${esc(l.id)}">${esc(l.name)}</option>`).join('');
+  $('#recName').value=r?r.name:'';$('#recCat').value=r?r.key||'':'';$('#recInc').value=r?r.inc||'':'';$('#recIncAmt').value=r&&r.incAmt?fmt(r.incAmt):'';$('#recIncFrom').value=r?r.incFrom||'':'';$('#recPay').value=r?r.pay||'계좌이체':'계좌이체';
+  $('#recPays').innerHTML=(r&&r.pays&&r.pays.length?r.pays:[{},{}]).map(recPayRow).join('');$('#recDel').classList.toggle('hide',!r);recCalc();$('#recM').classList.remove('hide');$('#recName').focus()}
+$('#recNew').onclick=()=>openRec(null);
+$('#recX').onclick=()=>$('#recM').classList.add('hide');
+$('#recPayAdd').onclick=()=>{$('#recPays').insertAdjacentHTML('beforeend',recPayRow({}));recCalc()};
+$('#recPays').addEventListener('click',e=>{if(e.target.classList.contains('rpD')){e.target.closest('.rp2').remove();recCalc()}});
+$('#recF').addEventListener('input',e=>{if(e.target.classList.contains('amt')){const v=num(e.target.value);e.target.value=v?fmt(v):''}recCalc()});
+$('#recF').addEventListener('submit',e=>{e.preventDefault();const pays=[...document.querySelectorAll('#recPays .rp2')].map(r=>({name:r.querySelector('.rpN').value.trim(),amount:num(r.querySelector('.rpA').value)})).filter(x=>x.name||x.amount);
+  if(!$('#recCat').value)return toast('지출 항목을 골라 주세요.');if(!pays.length)return toast('받는 곳을 하나 이상 적어 주세요.');
+  const r={id:recEdit||uid(),name:$('#recName').value.trim()||'반복 기록',key:$('#recCat').value,pays,inc:$('#recInc').value,incAmt:num($('#recIncAmt').value),incFrom:$('#recIncFrom').value.trim(),pay:$('#recPay').value};
+  const L=recs().filter(x=>x.id!==r.id);const i=recs().findIndex(x=>x.id===r.id);L.splice(i<0?L.length:i,0,r);saveRecs(L);$('#recM').classList.add('hide');toast('저장했습니다.')});
+$('#recDel').onclick=e=>{const b=e.target;if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='정말 지울까요? (기록한 돈은 그대로)';return}b.dataset.sure='';b.textContent='이 반복 기록 지우기';saveRecs(recs().filter(x=>x.id!==recEdit));$('#recM').classList.add('hide')};
+$('#recList').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const r=recs().find(x=>x.id===(b.dataset.redit||b.dataset.rrun));if(!r)return;
+  if(b.dataset.redit)return openRec(r);
+  recRun=r;$('#recRunT').textContent=r.name+' · 이번 달 기록';$('#recDate').value=today().startsWith(String(year))?today():year+'-01-01';
+  const rows=[...(r.inc&&r.incAmt?[['수입 · '+incName(r.inc),r.incFrom||'',r.incAmt,1]]:[]),...r.pays.map(x=>['지출 · '+keyName(r.key),x.name,x.amount,0])];
+  $('#recRunT2 tbody').innerHTML=rows.map(([a,b2,c,i])=>`<tr><td>${esc(a)}</td><td>${esc(b2)}</td><td class="n ${i?'pos':''}">${i?'+':'−'}${won(c)}</td></tr>`).join('');
+  recWarn();$('#recGo').dataset.sure='';$('#recGo').textContent='이대로 기록하기';$('#recRunM').classList.remove('hide')});
+function recWarn(){const r=recRun,ym=String($('#recDate').value).slice(0,7),d=r&&recMonthDone(r,ym);$('#recWarn').textContent=d?ym.replace('-','년 ')+'월에는 이미 기록했어요. 한 번 더 기록하려면 버튼을 두 번 누르세요.':'';$('#recWarn').classList.toggle('hide',!d)}
+$('#recDate').addEventListener('input',recWarn);
+$('#recRunX').onclick=()=>$('#recRunM').classList.add('hide');
+[$('#recM'),$('#recRunM')].forEach(m=>m.addEventListener('click',e=>{if(e.target===m)m.classList.add('hide')}));
+$('#recRunF').addEventListener('submit',async e=>{e.preventDefault();const r=recRun,date=$('#recDate').value,b=$('#recGo');if(!r)return;
+  if(!String(date).startsWith(String(year)))return toast(year+'년 날짜로 적어 주세요.');
+  if(recMonthDone(r,date.slice(0,7))&&b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='그래도 기록하기';return}
+  const [c,sb]=r.key.split(':'),base={date,cat:c,sub:sb||'',purpose:r.name,who:'',memo:'',detail:'',prepaid:false,payer:'',reimbursed:false,reimbursedAt:'',photos:[],rec:r.id},t=Date.now();
+  const L=[...(r.inc&&r.incAmt?[{...base,id:uid(),type:'in',inc:r.inc,kind:lineKind(incsOf(budget).find(l=>l.id===r.inc)),amount:r.incAmt,place:r.incFrom||'',pay:'계좌이체',at:t}]:[]),
+    ...r.pays.map((x,i)=>({...base,id:uid(),type:'out',kind:'',inc:'',amount:x.amount,place:x.name,pay:r.pay||'계좌이체',at:t+i+1}))];
+  b.disabled=true;try{for(const en of L)await store.saveEntry(year,en);toast(`${L.length}건을 기록했습니다.`);$('#recRunM').classList.add('hide')}catch(err){saveErr(err)}b.disabled=false});
+addEventListener('keydown',e=>{if(e.key==='Escape'){$('#recM').classList.add('hide');$('#recRunM').classList.add('hide')}});
+
 /* ---------- 보유 예산 ---------- */
 function holdAgg(){const H={},h=k=>H[k]=H[k]||{carry:0,drawn:0,inc:0,out:0,hold:0};
   for(const r of carryList())h(r.cat||'').carry+=+r.amount||0;
