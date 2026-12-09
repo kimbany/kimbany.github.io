@@ -480,9 +480,11 @@ const store={
   async delEntry(y,id){if(db)return db.collection('ledger/'+y+'/entries').doc(id).delete();LS.set('cl-e-'+y,LS.get('cl-e-'+y,[]).filter(x=>x.id!==id));listen(y)},
   async saveTransfer(y,t){if(db)return db.collection('ledger/'+y+'/transfers').doc(t.id).set(t);const a=LS.get('cl-t-'+y,[]).filter(x=>x.id!==t.id);a.push(t);LS.set('cl-t-'+y,a);listen(y)},
   async delTransfer(y,id){if(db)return db.collection('ledger/'+y+'/transfers').doc(id).delete();LS.set('cl-t-'+y,LS.get('cl-t-'+y,[]).filter(x=>x.id!==id));listen(y)},
-  async savePhoto(y,p){if(db)return db.collection('ledger/'+y+'/photos').doc(p.id).set(p);LS.set('cl-p-'+p.id,p)},
-  async getPhoto(y,id){if(db){const s=await db.collection('ledger/'+y+'/photos').doc(id).get();return s.exists?s.data():null}return LS.get('cl-p-'+id,null)},
-  async delPhoto(y,id){if(db)return db.collection('ledger/'+y+'/photos').doc(id).delete();try{localStorage.removeItem('cl-p-'+id)}catch{}},
+  async savePhoto(y,p){if(db){const C=db.collection('ledger/'+y+'/photos'),d=String(p.data||''),n=Math.ceil(d.length/PH_CH);if(n<=1)return C.doc(p.id).set(p);
+    for(let i=1;i<n;i++)await C.doc(p.id+'~'+i).set({entry:p.entry,part:i,data:d.slice(i*PH_CH,(i+1)*PH_CH),at:p.at});return C.doc(p.id).set({...p,data:d.slice(0,PH_CH),n})}LS.set('cl-p-'+p.id,p)},
+  async getPhoto(y,id){if(db){const C=db.collection('ledger/'+y+'/photos'),s=await C.doc(id).get();if(!s.exists)return null;const d=s.data();
+    for(let i=1;i<(d.n||1);i++){const t=await C.doc(id+'~'+i).get();d.data+=t.exists?t.data().data:''}return d}return LS.get('cl-p-'+id,null)},
+  async delPhoto(y,id){if(db){const C=db.collection('ledger/'+y+'/photos'),s=await C.doc(id).get(),n=s.exists&&s.data().n||1;for(let i=1;i<n;i++)await C.doc(id+'~'+i).delete();return C.doc(id).delete()}try{localStorage.removeItem('cl-p-'+id)}catch{}},
   async saveRoster(y,id,doc){if(db)return db.collection('ledger/'+y+'/retreats').doc(id).set(doc);const a=LS.get('cl-ro-'+y,{});a[id]=doc;LS.set('cl-ro-'+y,a)},
   async years(){if(db){try{const s=await db.doc('meta/years').get();return s.exists?(s.data().list||[]):[]}catch{return[]}}return LS.get('cl-years',[])},
   async saveYears(l){if(db)return db.doc('meta/years').set({list:l});LS.set('cl-years',l)}
@@ -865,14 +867,14 @@ function watchClaims(){if(clUn){clUn();clUn=null}
   clUn=db.collection('claims').onSnapshot(q=>{claims=q.docs.map(d=>d.data());render()},e=>warn('예산 청구를 불러오지 못했습니다 ('+e.code+').'))}
 addEventListener('storage',e=>{if(!db&&e.key==='cl-claims'){claims=Object.values(LS.get('cl-claims',{}));render()}});
 function pubItems(){if(!canWrite||!budget.cats.length||year!==Math.max(...years))return;
-  const items=[];for(const c of budget.cats){if(hasSubs(c))for(const x of c.subs)items.push({key:c.id+':'+x.id,label:c.name+' › '+x.name});else items.push({key:c.id,label:c.name})}
+  const items=budget.cats.map(c=>({key:c.id,label:c.name}));
   const d={year,items},j=JSON.stringify(d);if(j===pubLast)return;pubLast=j;
   if(db)db.doc('public/items').set({...d,at:Date.now()}).catch(()=>{pubLast=''});else LS.set('cl-pubitems',d)}
 const clTel=t=>{t=String(t||'').replace(/\D/g,'');return t.length===11?t.replace(/(\d{3})(\d{4})(\d{4})/,'$1-$2-$3'):t};
 const clStTag=c=>c.status==='done'?`<span class="clst done">완료 · ${esc(String(c.doneAt||'').slice(5).replace('-','/'))}</span>`:'<span class="clst wait">처리 안 함</span>';
 function renderClaims(){const P=claims.filter(c=>c.status!=='done');$('#clBadge').textContent=P.length;$('#clBadge').classList.toggle('hide',!P.length);
   if($('#v-claims').classList.contains('hide'))return;
-  $('#clLink').textContent=new URL('claim.html',location.href).href.split('#')[0];
+  $('#clLink').textContent=/^(localhost|127\.)/.test(location.hostname)?new URL('claim.html',location.href).href.split('#')[0]:'https://invedory.com/claim/';
   const f=$('#clF').value,L=claims.filter(c=>!f||(f==='done')===(c.status==='done')).sort((a,b)=>(a.status==='done')-(b.status==='done')||String(b.date).localeCompare(String(a.date)));
   $('#clInfo').textContent=`처리 안 함 ${P.length}건 · ${won(P.reduce((a,c)=>a+(+c.amount||0),0))}`;
   $('#clEmpty').classList.toggle('hide',L.length>0);$('#clt').classList.toggle('hide',!L.length);
@@ -883,7 +885,8 @@ $('#clF').addEventListener('change',renderClaims);
 $('#clCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('#clLink').textContent);toast('주소를 복사했습니다. 단톡방 등에 보내 주세요.')}catch{toast('복사하지 못했습니다. 주소를 길게 눌러 복사해 주세요.')}};
 $('#clBar').onclick=()=>{location.hash='claims';$('#clF').value='wait';renderClaims()};
 $('#clt').addEventListener('click',e=>{const b=e.target.closest('button[data-clo]');if(b)openClaim(b.dataset.clo)});
-async function getClFile(fid){if(db){const sn=await db.doc('claimFiles/'+fid).get();return sn.exists?sn.data().data:null}return LS.get('cl-cf',{})[fid]||null}
+const PH_CH=800000;
+async function getClFile(fid){if(db){const sn=await db.doc('claimFiles/'+fid).get();if(!sn.exists)return null;const d=sn.data();let o=d.data;for(let i=1;i<(d.n||1);i++){const t=await db.doc('claimFiles/'+fid+'~'+i).get();o+=t.exists?t.data().data:''}return o}return LS.get('cl-cf',{})[fid]||null}
 async function openClaim(key){const c=claims.find(x=>x.key===key);if(!c)return;clCur=c;const done=c.status==='done';
   $('#clT').textContent=`${c.name}님 예산 청구`;$('#clSt').innerHTML=clStTag(c);
   $('#clInfoBox').innerHTML=[['지출 날짜',String(c.date).replace(/-/g,'.')],['청구 금액',`<b>${won(c.amount)}</b>`,1],['연락처',clTel(c.contact||c.phone)],['무엇에 썼나요',c.desc||'-'],['입금 계좌',`${esc(c.bank)} ${esc(c.account)} <button type="button" class="ghost" id="clAcc" style="min-height:28px;padding:0 8px;font-size:13px">복사</button>`,1],['예금주',c.holder]].map(([a,b,raw])=>`<span>${a}</span><div>${raw?b:esc(b)}</div>`).join('');
