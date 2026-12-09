@@ -248,7 +248,7 @@ async function makeStore(){
   if(!window.FIREBASE_CONFIG){ // 연결 전 · 테스트용: 이 브라우저에만 저장
     const C=()=>LS.get('cl-claims',{}),I=()=>LS.get('cl-cidx',{});const subs=[];addEventListener('storage',()=>subs.forEach(f=>f()));
     return{local:true,
-      async items(){return LS.get('cl-pubitems',null)},
+      watchItems(cb){const f=()=>cb(LS.get('cl-pubitems',null));addEventListener('storage',f);f()},
       listMine(pk,cb){const f=()=>cb(Object.values(I()[pk]||{}));subs.push(f);f();return()=>{}},
       async getClaim(key){return C()[key]||null},
       async putClaim(d){const c=C();c[d.key]=d;LS.set('cl-claims',c)},
@@ -261,7 +261,7 @@ async function makeStore(){
   const [{initializeApp},F]=await Promise.all([import(B+'firebase-app.js'),import(B+'firebase-firestore.js')]);
   const fs=F.getFirestore(initializeApp(window.FIREBASE_CONFIG,'claim'));
   return{
-    async items(){const s=await F.getDoc(F.doc(fs,'public/items'));return s.exists()?s.data():null},
+    watchItems(cb){const r=F.doc(fs,'public/items');F.onSnapshot(r,s=>cb(s.exists()?s.data():null),()=>{F.getDoc(r).then(s=>cb(s.exists()?s.data():null)).catch(()=>{})})},
     listMine(pk,cb){return F.onSnapshot(F.collection(fs,'claimants/'+pk+'/items'),s=>cb(s.docs.map(d=>d.data())),e=>warn('청구 내역을 불러오지 못했습니다 ('+e.code+').'))},
     async getClaim(key){const s=await F.getDoc(F.doc(fs,'claims/'+key));return s.exists()?s.data():null},
     async putClaim(d){await F.setDoc(F.doc(fs,'claims/'+d.key),d)},
@@ -359,7 +359,7 @@ $('#telNo').onclick=()=>{$('#telOk').classList.add('hide');$('#lfGo').classList.
 $('#logout').onclick=()=>{LS.set('cl-tel','');if(unsub)unsub();mine=[];$('#app').classList.add('hide');$('#who').classList.add('hide');$('#v-login').classList.remove('hide');$('#tel').value=''};
 (async()=>{try{S=await makeStore()}catch{warn('연결하지 못했습니다. 잠시 후 다시 열어 주세요.');return}
   if(S.local)warn('테스트 모드: 공유 저장소에 연결되지 않아 이 브라우저에만 저장됩니다.');
-  try{items=await S.items()}catch{}
+  try{S.watchItems(d=>{items=d;if(!$('#app').classList.contains('hide'))fillItems(edit?$('#cItem').value:undefined)})}catch{}
   const t=LS.get('cl-tel','');if(t)enter(t);else $('#tel').focus()})();
 
 </script>

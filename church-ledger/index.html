@@ -866,9 +866,14 @@ function watchClaims(){if(clUn){clUn();clUn=null}
   if(!db){claims=Object.values(LS.get('cl-claims',{}));render();return}
   clUn=db.collection('claims').onSnapshot(q=>{claims=q.docs.map(d=>d.data());render()},e=>warn('예산 청구를 불러오지 못했습니다 ('+e.code+').'))}
 addEventListener('storage',e=>{if(!db&&e.key==='cl-claims'){claims=Object.values(LS.get('cl-claims',{}));render()}});
-function pubItems(){if(!canWrite||!budget.cats.length||year!==Math.max(...years))return;
-  const items=budget.cats.map(c=>({key:c.id,label:c.name}));
-  const d={year,items},j=JSON.stringify(d);if(j===pubLast)return;pubLast=j;
+// 청구서 '내용(항목)' 목록: 오늘 날짜의 연도 장부(없으면 가장 최근 연도)의 큰 항목을 올립니다. 보고 있는 연도와 상관없음.
+let pubCache={y:0,b:null,t:0};
+async function pubItems(){if(!canWrite)return;const cy=new Date().getFullYear(),Y=years.includes(cy)?cy:Math.max(...years);let B;
+  if(Y===year)B=budget;else if(pubCache.y===Y&&Date.now()-pubCache.t<60000)B=pubCache.b;
+  else{try{B=db?((await db.doc('ledger/'+Y).get()).data()||null):LS.get('cl-b-'+Y,null)}catch{B=null}pubCache={y:Y,b:B,t:Date.now()}}
+  if(!B||!(B.cats||[]).length)return;
+  const items=B.cats.map(c=>({key:c.id,label:c.name}));
+  const d={year:Y,items},j=JSON.stringify(d);if(j===pubLast)return;pubLast=j;
   if(db)db.doc('public/items').set({...d,at:Date.now()}).catch(()=>{pubLast=''});else LS.set('cl-pubitems',d)}
 const clTel=t=>{t=String(t||'').replace(/\D/g,'');return t.length===11?t.replace(/(\d{3})(\d{4})(\d{4})/,'$1-$2-$3'):t};
 const clStTag=c=>c.status==='done'?`<span class="clst done">완료 · ${esc(String(c.doneAt||'').slice(5).replace('-','/'))}</span>`:'<span class="clst wait">처리 안 함</span>';
