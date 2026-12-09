@@ -71,6 +71,9 @@ label{display:block;font-size:14px;font-weight:500;margin-bottom:4px}
 #mt td.c{cursor:pointer}#mt td.c:hover{background:var(--paper);color:var(--wine)}
 #mt th:first-child,#mt td:first-child{position:sticky;left:0;background:var(--bg);z-index:1}
 #mt td.z{color:var(--rule)}
+tr.crow td{background:var(--paper)}#mt tr.crow td:first-child{background:var(--paper);font-weight:700}
+.subn{display:flex;align-items:center;gap:8px;padding-left:14px;white-space:nowrap}.subn>span{color:var(--mute);flex:none}
+.sumv{display:inline-block;padding:9px 11px;font-weight:700}
 .empty{padding:28px;text-align:center;color:var(--mute);border:1px dashed var(--rule);border-radius:12px}
 .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:8px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9}
 .toast.on{opacity:1}
@@ -209,65 +212,87 @@ function listen(y){
 function warn(t){const w=$('#warn');w.textContent=t;w.classList.toggle('hide',!t)}
 
 /* ---------- 계산 ---------- */
-const catName=id=>(budget.cats.find(c=>c.id===id)||{}).name||'(삭제된 항목)';
-const spentBy=()=>{const m={};for(const e of entries)m[e.cat]=(m[e.cat]||0)+(+e.amount||0);return m};
+const catOf=id=>budget.cats.find(c=>c.id===id);
+const catName=id=>(catOf(id)||{}).name||'(삭제된 항목)';
+const subName=(c,sid)=>((catOf(c)||{}).subs||[]).find(x=>x.id===sid)?.name||'(삭제된 세부)';
+const label=e=>catName(e.cat)+(e.sub?' › '+subName(e.cat,e.sub):'');
+const keyOf=e=>e.sub?e.cat+':'+e.sub:e.cat;
+const hasSubs=c=>!!(c.subs&&c.subs.length);
+const catBudget=c=>hasSubs(c)?c.subs.reduce((a,x)=>a+(+x.budget||0),0):(+c.budget||0);
+const allocOf=b=>b.cats.reduce((a,c)=>a+catBudget(c),0);
+const spentBy=()=>{const m={};for(const e of entries){const v=+e.amount||0;m[e.cat]=(m[e.cat]||0)+v;if(e.sub){const k=e.cat+':'+e.sub;m[k]=(m[k]||0)+v}else{const k=e.cat+':';m[k]=(m[k]||0)+v}}return m};
 const totalSpent=()=>entries.reduce((a,e)=>a+(+e.amount||0),0);
 const resetDraft=()=>{draft=JSON.parse(JSON.stringify(budget));if(!draft.cats)draft.cats=[]};
 const dirty=()=>draft&&JSON.stringify(draft)!==JSON.stringify(budget);
 const pctHTML=(s,b)=>{const p=b>0?s/b*100:(s>0?100:0);return `<div class="pct"><span>${p.toFixed(0)}%</span><span class="t"><i class="${p>100?'over':''}" style="width:${Math.min(p,100)}%"></i></span></div>`};
+const fmt=n=>(Math.round(+n||0)).toLocaleString('ko-KR');
 
 /* ---------- 렌더 ---------- */
 function render(){renderHead();renderBudget();renderMonthly();renderEntries()}
 function renderHead(){
-  const tot=+budget.total||budget.cats.reduce((a,c)=>a+(+c.budget||0),0),sp=totalSpent(),p=tot?sp/tot*100:0;
+  const tot=+budget.total||allocOf(budget),sp=totalSpent(),p=tot?sp/tot*100:0;
   $('#yLabel').textContent=year+'년';
   $('#hRemain').textContent=won(tot-sp);$('#hTotal').textContent=won(tot);$('#hSpent').textContent=won(sp);$('#hPct').textContent=p.toFixed(1)+'%';
   $('#hMeter').style.width=Math.min(p,100)+'%';
 }
 function renderBudget(){
-  const sb=spentBy(),alloc=draft.cats.reduce((a,c)=>a+(+c.budget||0),0);
-  if(document.activeElement!==$('#bTotal'))$('#bTotal').value=draft.total?(+draft.total).toLocaleString('ko-KR'):'';
+  const sb=spentBy(),alloc=allocOf(draft);
+  if(document.activeElement!==$('#bTotal'))$('#bTotal').value=draft.total?fmt(draft.total):'';
   $('#bAlloc').textContent=won(alloc);const left=(+draft.total||0)-alloc;$('#bLeft').textContent=won(left);$('#bLeft').classList.toggle('neg',left<0);
-  $('#bCount').textContent=draft.cats.length+'개';
+  $('#bCount').textContent=draft.cats.length+'개'+(draft.cats.some(hasSubs)?' · 세부 '+draft.cats.reduce((a,c)=>a+(c.subs||[]).length,0)+'개':'');
   $('#bEmpty').classList.toggle('hide',draft.cats.length>0);$('#bt').classList.toggle('hide',!draft.cats.length);
-  const a=document.activeElement,keep=a&&a.dataset.i!=null?[a.dataset.i,a.dataset.f]:null;
+  const a=document.activeElement,keep=a&&a.dataset.i!=null?[a.dataset.i,a.dataset.j??'',a.dataset.f]:null;
+  const amtIn=(i,j,v,ro)=>ro?`<span class="sumv">${fmt(v)}</span>`:`<input data-i="${i}" ${j!==''?`data-j="${j}"`:''} data-f="budget" class="amt" inputmode="numeric" style="text-align:right;min-width:130px" value="${v?fmt(v):''}" aria-label="예산">`;
   const tb=$('#bt tbody');
-  tb.innerHTML=draft.cats.map((c,i)=>{const s=sb[c.id]||0,r=(+c.budget||0)-s;return `<tr>
-    <td><input data-i="${i}" data-f="name" value="${esc(c.name)}" aria-label="항목 이름"></td>
-    <td class="n"><input data-i="${i}" data-f="budget" class="amt" inputmode="numeric" style="text-align:right;min-width:130px" value="${c.budget?(+c.budget).toLocaleString('ko-KR'):''}" aria-label="예산"></td>
-    <td class="n">${won(s)}</td><td class="n ${r<0?'neg':''}">${won(r)}</td><td class="n">${pctHTML(s,+c.budget)}</td>
-    <td><button class="ghost del" data-rm="${i}" aria-label="항목 삭제">${s?'삭제 불가':'삭제'}</button></td></tr>`}).join('')+
+  tb.innerHTML=draft.cats.map((c,i)=>{const cb=catBudget(c),s=sb[c.id]||0,r=cb-s,subs=c.subs||[];
+    let h=`<tr class="crow"><td><input data-i="${i}" data-f="name" value="${esc(c.name)}" aria-label="항목 이름" style="font-weight:700"></td>
+    <td class="n">${amtIn(i,'',cb,hasSubs(c))}</td>
+    <td class="n">${won(s)}</td><td class="n ${r<0?'neg':''}">${won(r)}</td><td class="n">${pctHTML(s,cb)}</td>
+    <td style="white-space:nowrap"><button class="ghost" data-addsub="${i}">+ 세부</button><button class="ghost del" data-rm="${i}" aria-label="항목 삭제">삭제</button></td></tr>`;
+    h+=subs.map((x,j)=>{const ss=sb[c.id+':'+x.id]||0,rr=(+x.budget||0)-ss;return `<tr class="srow"><td><div class="subn"><span aria-hidden="true">└</span><input data-i="${i}" data-j="${j}" data-f="name" value="${esc(x.name)}" aria-label="세부 항목 이름"></div></td>
+      <td class="n">${amtIn(i,j,+x.budget||0,false)}</td><td class="n">${won(ss)}</td><td class="n ${rr<0?'neg':''}">${won(rr)}</td><td class="n">${pctHTML(ss,+x.budget)}</td>
+      <td><button class="ghost del" data-rm="${i}" data-rmj="${j}" aria-label="세부 항목 삭제">삭제</button></td></tr>`}).join('');
+    const un=hasSubs(c)?(sb[c.id+':']||0):0;
+    if(un)h+=`<tr class="srow"><td><div class="subn note"><span aria-hidden="true">└</span>기타</div></td><td></td><td class="n">${won(un)}</td><td></td><td></td><td></td></tr>`;
+    return h}).join('')+
     (draft.cats.length?`<tr class="sum"><td>합계</td><td class="n">${won(alloc)}</td><td class="n">${won(totalSpent())}</td><td class="n">${won(alloc-totalSpent())}</td><td class="n">${pctHTML(totalSpent(),alloc)}</td><td></td></tr>`:'');
-  if(keep){const el=tb.querySelector(`[data-i="${keep[0]}"][data-f="${keep[1]}"]`);if(el){el.focus();const v=el.value.length;el.setSelectionRange(v,v)}}
+  if(keep){const el=tb.querySelector(`[data-i="${keep[0]}"]${keep[1]!==''?`[data-j="${keep[1]}"]`:':not([data-j])'}[data-f="${keep[2]}"]`);if(el){el.focus();const v=el.value.length;el.setSelectionRange(v,v)}}
   $('#bDirty').textContent=dirty()?'저장하지 않은 변경이 있습니다':'';$('#bSave').disabled=!dirty()||!canWrite;
-  // 상단 항목 막대
 }
 function renderMonthly(){
-  const cats=budget.cats,m={},col=Array(12).fill(0);
-  for(const e of entries){const mo=+String(e.date).slice(5,7)-1;if(mo<0||mo>11)continue;(m[e.cat]=m[e.cat]||Array(12).fill(0))[mo]+=+e.amount||0;col[mo]+=+e.amount||0}
-  const extra=Object.keys(m).filter(k=>!cats.find(c=>c.id===k)).map(k=>({id:k,name:'(삭제된 항목)',budget:0}));
-  const rows=[...cats,...extra];
+  const cats=budget.cats,m={},col=Array(12).fill(0),Z=()=>Array(12).fill(0);
+  for(const e of entries){const mo=+String(e.date).slice(5,7)-1;if(mo<0||mo>11)continue;const v=+e.amount||0;
+    (m[e.cat]=m[e.cat]||Z())[mo]+=v;const k=e.cat+':'+(e.sub||'');(m[k]=m[k]||Z())[mo]+=v;col[mo]+=v}
+  const extra=[...new Set(entries.map(e=>e.cat))].filter(k=>!catOf(k)).map(k=>({id:k,name:'(삭제된 항목)',budget:0}));
+  const rows=[];
+  for(const c of [...cats,...extra]){rows.push({key:c.id,name:c.name,budget:catBudget(c),cls:'crow'});
+    if(hasSubs(c)){for(const x of c.subs)rows.push({key:c.id+':'+x.id,name:x.name,budget:+x.budget||0,cls:'srow'});
+      if(m[c.id+':'])rows.push({key:c.id+':',name:'기타',budget:0,cls:'srow'})}}
   $('#mt thead').innerHTML=`<tr><th>항목</th>${col.map((_,i)=>`<th class="n">${i+1}월</th>`).join('')}<th class="n">합계</th><th class="n">예산</th><th class="n">잔액</th><th class="n">집행률</th></tr>`;
   if(!rows.length){$('#mt tbody').innerHTML=`<tr><td colspan="17" class="note">예산 설정에서 항목을 먼저 만들어 주세요.</td></tr>`;return}
-  $('#mt tbody').innerHTML=rows.map(c=>{const a=m[c.id]||Array(12).fill(0),s=a.reduce((x,y)=>x+y,0),r=(+c.budget||0)-s;
-    return `<tr><td>${esc(c.name)}</td>${a.map((v,i)=>`<td class="n c ${v?'':'z'}" data-cat="${esc(c.id)}" data-m="${i+1}">${v?v.toLocaleString('ko-KR'):'·'}</td>`).join('')}
-    <td class="n"><b>${s.toLocaleString('ko-KR')}</b></td><td class="n">${(+c.budget||0).toLocaleString('ko-KR')}</td><td class="n ${r<0?'neg':''}">${r.toLocaleString('ko-KR')}</td><td class="n">${pctHTML(s,+c.budget)}</td></tr>`}).join('')+
-    `<tr class="sum"><td>월 합계</td>${col.map((v,i)=>`<td class="n c" data-cat="" data-m="${i+1}">${v.toLocaleString('ko-KR')}</td>`).join('')}<td class="n">${totalSpent().toLocaleString('ko-KR')}</td><td class="n">${cats.reduce((a,c)=>a+(+c.budget||0),0).toLocaleString('ko-KR')}</td><td class="n">${(cats.reduce((a,c)=>a+(+c.budget||0),0)-totalSpent()).toLocaleString('ko-KR')}</td><td></td></tr>`;
+  $('#mt tbody').innerHTML=rows.map(rw=>{const a=m[rw.key]||Z(),s=a.reduce((x,y)=>x+y,0),r=rw.budget-s;
+    return `<tr class="${rw.cls}"><td>${rw.cls==='srow'?'<span class="subn"><span aria-hidden="true">└</span>'+esc(rw.name)+'</span>':esc(rw.name)}</td>${a.map((v,i)=>`<td class="n c ${v?'':'z'}" data-cat="${esc(rw.key)}" data-m="${i+1}">${v?fmt(v):'·'}</td>`).join('')}
+    <td class="n"><b>${fmt(s)}</b></td><td class="n">${fmt(rw.budget)}</td><td class="n ${r<0?'neg':''}">${fmt(r)}</td><td class="n">${pctHTML(s,rw.budget)}</td></tr>`}).join('')+
+    `<tr class="sum"><td>월 합계</td>${col.map((v,i)=>`<td class="n c" data-cat="" data-m="${i+1}">${fmt(v)}</td>`).join('')}<td class="n">${fmt(totalSpent())}</td><td class="n">${fmt(allocOf(budget))}</td><td class="n">${fmt(allocOf(budget)-totalSpent())}</td><td></td></tr>`;
 }
+const matchCat=(e,fc)=>!fc||(fc.includes(':')?(e.cat+':'+(e.sub||''))===fc:e.cat===fc);
 function filtered(){
   const fm=$('#fMonth').value,fc=$('#fCat').value,q=$('#fQ').value.trim().toLowerCase();
-  return entries.filter(e=>(!fm||+String(e.date).slice(5,7)===+fm)&&(!fc||e.cat===fc)&&(!q||[e.place,e.purpose,e.memo,e.who].join(' ').toLowerCase().includes(q)))
+  return entries.filter(e=>(!fm||+String(e.date).slice(5,7)===+fm)&&matchCat(e,fc)&&(!q||[e.place,e.purpose,e.memo,e.who].join(' ').toLowerCase().includes(q)))
     .sort((a,b)=>String(b.date).localeCompare(String(a.date))||(b.at||0)-(a.at||0));
 }
 function renderEntries(){
-  const opts=budget.cats.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
+  const eOpts=budget.cats.map(c=>hasSubs(c)?`<optgroup label="${esc(c.name)}">${c.subs.map(x=>`<option value="${esc(c.id+':'+x.id)}">${esc(c.name)} › ${esc(x.name)}</option>`).join('')}<option value="${esc(c.id)}">${esc(c.name)} › 기타</option></optgroup>`:`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
+  const fOpts=budget.cats.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}${hasSubs(c)?' (전체)':''}</option>`+(c.subs||[]).map(x=>`<option value="${esc(c.id+':'+x.id)}">  └ ${esc(x.name)}</option>`).join('')).join('');
   const ec=$('#eCat').value,fc=$('#fCat').value;
-  $('#eCat').innerHTML=budget.cats.length?opts:'<option value="">먼저 예산 항목을 만드세요</option>';if(ec)$('#eCat').value=ec;
-  $('#fCat').innerHTML='<option value="">모든 항목</option>'+opts;$('#fCat').value=fc;
+  $('#eCat').innerHTML=budget.cats.length?eOpts:'<option value="">먼저 예산 항목을 만드세요</option>';if(ec)$('#eCat').value=ec;
+  $('#fCat').innerHTML='<option value="">모든 항목</option>'+fOpts;
+  if(fc&&![...$('#fCat').options].some(o=>o.value===fc))$('#fCat').insertAdjacentHTML('beforeend',`<option value="${esc(fc)}">${fc.endsWith(':')?esc(catName(fc.slice(0,-1)))+' › 기타':'선택한 항목'}</option>`);
+  $('#fCat').value=fc;
   const list=filtered(),sum=list.reduce((a,e)=>a+(+e.amount||0),0);
   $('#fInfo').textContent=`${list.length}건 · 합계 ${won(sum)}`;
   $('#eEmpty').classList.toggle('hide',list.length>0);$('#et').classList.toggle('hide',!list.length);
-  $('#et tbody').innerHTML=list.map(e=>`<tr><td class="n" style="text-align:left">${esc(String(e.date).slice(5).replace('-','/'))}</td><td>${esc(catName(e.cat))}</td>
+  $('#et tbody').innerHTML=list.map(e=>`<tr><td class="n" style="text-align:left">${esc(String(e.date).slice(5).replace('-','/'))}</td><td>${esc(catName(e.cat))}${e.sub?`<div class="why">${esc(subName(e.cat,e.sub))}</div>`:''}</td>
     <td>${esc(e.place)}</td><td>${esc(e.purpose)}${e.memo?`<div class="why">${esc(e.memo)}</div>`:''}${e.who||e.pay?`<div class="why">${esc([e.pay,e.who].filter(Boolean).join(' · '))}</div>`:''}</td>
     <td class="n"><b>${won(e.amount)}</b></td><td style="white-space:nowrap"><button class="ghost" data-ed="${esc(e.id)}">수정</button><button class="ghost del" data-dl="${esc(e.id)}">삭제</button></td></tr>`).join('')+
     (list.length?`<tr class="sum"><td>합계</td><td></td><td></td><td></td><td class="n">${won(sum)}</td><td></td></tr>`:'');
@@ -275,19 +300,27 @@ function renderEntries(){
 }
 
 /* ---------- 예산 편집 ---------- */
-$('#bTotal').addEventListener('input',e=>{draft.total=num(e.target.value);e.target.value=draft.total?draft.total.toLocaleString('ko-KR'):'';renderBudget()});
-$('#bt').addEventListener('input',e=>{const t=e.target,i=t.dataset.i;if(i==null)return;
-  if(t.dataset.f==='budget'){draft.cats[i].budget=num(t.value)}else draft.cats[i].name=t.value;renderBudget()});
-$('#bt').addEventListener('click',e=>{const i=e.target.dataset.rm;if(i==null)return;const c=draft.cats[i];
+$('#bTotal').addEventListener('input',e=>{draft.total=num(e.target.value);e.target.value=draft.total?fmt(draft.total):'';renderBudget()});
+$('#bt').addEventListener('input',e=>{const t=e.target,i=t.dataset.i,j=t.dataset.j;if(i==null)return;
+  const o=j!=null?draft.cats[i].subs[j]:draft.cats[i];
+  if(t.dataset.f==='budget')o.budget=num(t.value);else o.name=t.value;renderBudget()});
+$('#bt').addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
+  if(t.dataset.addsub!=null){const c=draft.cats[t.dataset.addsub];c.subs=c.subs||[];
+    c.subs.push({id:uid(),name:'새 세부 항목',budget:c.subs.length?0:(+c.budget||0)});renderBudget();
+    const el=$('#bt').querySelector(`input[data-i="${t.dataset.addsub}"][data-j="${c.subs.length-1}"][data-f=name]`);el?.focus();el?.select();return}
+  const i=t.dataset.rm;if(i==null)return;const c=draft.cats[i],j=t.dataset.rmj;
+  if(j!=null){const x=c.subs[j];if(entries.some(e=>e.cat===c.id&&e.sub===x.id))return toast('지출 기록이 있는 세부 항목은 지울 수 없습니다. 이름만 바꿔 주세요.');
+    c.subs.splice(j,1);if(!c.subs.length){delete c.subs;c.budget=0}renderBudget();return}
   if(entries.some(x=>x.cat===c.id))return toast('지출 기록이 있는 항목은 지울 수 없습니다. 이름만 바꿔 주세요.');
   draft.cats.splice(i,1);renderBudget()});
-$('#bAdd').onclick=()=>{draft.cats.push({id:uid(),name:'새 항목',budget:0});renderBudget();const ins=$('#bt').querySelectorAll('input[data-f=name]');ins[ins.length-1]?.select()};
+$('#bAdd').onclick=()=>{draft.cats.push({id:uid(),name:'새 항목',budget:0});renderBudget();const ins=$('#bt').querySelectorAll('tr.crow input[data-f=name]');ins[ins.length-1]?.select()};
 $('#bPreset').onclick=()=>{draft.cats=PRESET.map(n=>({id:uid(),name:n,budget:0}));renderBudget()};
 $('#bCopy').onclick=async()=>{let p;if(db){const s=await db.doc('ledger/'+(year-1)).get();p=s.exists?s.data():null}else p=LS.get('cl-b-'+(year-1),null);
   if(!p||!p.cats?.length)return toast((year-1)+'년 예산이 없습니다.');draft=JSON.parse(JSON.stringify(p));renderBudget();toast((year-1)+'년 예산을 불러왔습니다. 저장을 눌러 주세요.')};
-$('#bFill').onclick=()=>{draft.total=draft.cats.reduce((a,c)=>a+(+c.budget||0),0);renderBudget()};
+$('#bFill').onclick=()=>{draft.total=allocOf(draft);renderBudget()};
 $('#bSave').onclick=async()=>{const b=$('#bSave');b.disabled=true;
-  try{draft.cats=draft.cats.map(c=>({...c,name:c.name.trim()||'이름 없음'}));await store.saveBudget(year,JSON.parse(JSON.stringify(draft)));budget=JSON.parse(JSON.stringify(draft));toast('예산을 저장했습니다.')}
+  try{draft.cats=draft.cats.map(c=>{const n={...c,name:c.name.trim()||'이름 없음'};if(hasSubs(n)){n.subs=n.subs.map(x=>({...x,name:x.name.trim()||'이름 없음'}));n.budget=catBudget(n)}return n});
+    await store.saveBudget(year,JSON.parse(JSON.stringify(draft)));budget=JSON.parse(JSON.stringify(draft));toast('예산을 저장했습니다.')}
   catch(e){saveErr(e)}renderBudget()};
 function saveErr(e){if(e&&e.code==='invalid_argument'){canWrite=false;warn('이 장부를 볼 수만 있는 권한입니다. 기록하려면 소유자에게 편집 권한을 요청하세요.')}else toast('저장하지 못했습니다. 다시 시도해 주세요.');render()}
 
@@ -295,16 +328,16 @@ function saveErr(e){if(e&&e.code==='invalid_argument'){canWrite=false;warn('이 
 document.querySelectorAll('#eAmt').forEach(i=>i.addEventListener('input',()=>{const v=num(i.value);i.value=v?v.toLocaleString('ko-KR'):''}));
 function clearForm(){editId=null;$('#ef').reset();$('#eDate').value=today().startsWith(String(year))?today():year+'-01-01';$('#efTitle').textContent='지출 입력';$('#eSave').textContent='기록하기';$('#eCancel').classList.add('hide');try{const l=LS.get('cl-last',{});if(l.who)$('#eWho').value=l.who;if(l.pay)$('#ePay').value=l.pay}catch{}}
 $('#ef').addEventListener('submit',async ev=>{ev.preventDefault();
-  const e={id:editId||uid(),date:$('#eDate').value,cat:$('#eCat').value,amount:num($('#eAmt').value),place:$('#ePlace').value.trim(),purpose:$('#ePurpose').value.trim(),pay:$('#ePay').value,who:$('#eWho').value.trim(),memo:$('#eMemo').value.trim()};
+  const [ck,sk]=$('#eCat').value.split(':');const e={id:editId||uid(),date:$('#eDate').value,cat:ck,sub:sk||'',amount:num($('#eAmt').value),place:$('#ePlace').value.trim(),purpose:$('#ePurpose').value.trim(),pay:$('#ePay').value,who:$('#eWho').value.trim(),memo:$('#eMemo').value.trim()};
   if(!e.cat)return toast('항목을 골라 주세요.');if(!e.amount)return toast('금액을 입력해 주세요.');
   if(!String(e.date).startsWith(String(year)))return toast(year+'년 날짜만 이 장부에 기록됩니다. 위에서 연도를 바꿔 주세요.');
   const old=entries.find(x=>x.id===e.id);e.at=old?.at||Date.now();
   $('#eSave').disabled=true;
-  try{await store.saveEntry(year,e);LS.set('cl-last',{who:e.who,pay:e.pay});toast(editId?'수정했습니다.':won(e.amount)+' 기록했습니다.');const keepCat=e.cat;clearForm();$('#eCat').value=keepCat}
+  try{await store.saveEntry(year,e);LS.set('cl-last',{who:e.who,pay:e.pay});toast(editId?'수정했습니다.':won(e.amount)+' 기록했습니다.');const keepCat=keyOf(e);clearForm();$('#eCat').value=keepCat}
   catch(err){saveErr(err)}$('#eSave').disabled=!canWrite;$('#eAmt').focus()});
 $('#eCancel').onclick=clearForm;
 $('#et').addEventListener('click',async ev=>{const ed=ev.target.dataset.ed,dl=ev.target.dataset.dl;
-  if(ed){const e=entries.find(x=>x.id===ed);if(!e)return;editId=e.id;$('#eDate').value=e.date;$('#eCat').value=e.cat;$('#eAmt').value=(+e.amount).toLocaleString('ko-KR');$('#ePlace').value=e.place||'';$('#ePurpose').value=e.purpose||'';$('#ePay').value=e.pay||'카드';$('#eWho').value=e.who||'';$('#eMemo').value=e.memo||'';
+  if(ed){const e=entries.find(x=>x.id===ed);if(!e)return;editId=e.id;$('#eDate').value=e.date;$('#eCat').value=keyOf(e);$('#eAmt').value=(+e.amount).toLocaleString('ko-KR');$('#ePlace').value=e.place||'';$('#ePurpose').value=e.purpose||'';$('#ePay').value=e.pay||'카드';$('#eWho').value=e.who||'';$('#eMemo').value=e.memo||'';
     $('#efTitle').textContent='지출 수정';$('#eSave').textContent='수정 저장';$('#eCancel').classList.remove('hide');$('#ef').scrollIntoView({behavior:'smooth',block:'start'});$('#eAmt').focus()}
   if(dl){const b=ev.target;if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='정말 삭제?';setTimeout(()=>{b.dataset.sure='';b.textContent='삭제'},3000);return}
     try{await store.delEntry(year,dl);toast('삭제했습니다.')}catch(e){saveErr(e)}}});
@@ -312,7 +345,7 @@ $('#et').addEventListener('click',async ev=>{const ed=ev.target.dataset.ed,dl=ev
 $('#fMonth').innerHTML='<option value="">전체 월</option>'+Array.from({length:12},(_,i)=>`<option value="${i+1}">${i+1}월</option>`).join('');
 
 /* ---------- 내보내기 ---------- */
-const csv=()=>{const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';return '﻿'+[['날짜','항목','금액','어디서','왜','결제','담당자','메모'],...filtered().map(e=>[e.date,catName(e.cat),e.amount,e.place,e.purpose,e.pay,e.who,e.memo])].map(r=>r.map(q).join(',')).join('\n')};
+const csv=()=>{const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';return '﻿'+[['날짜','항목','세부 항목','금액','어디서','왜','결제','담당자','메모'],...filtered().map(e=>[e.date,catName(e.cat),e.sub?subName(e.cat,e.sub):'',e.amount,e.place,e.purpose,e.pay,e.who,e.memo])].map(r=>r.map(q).join(',')).join('\n')};
 $('#csvCopy').onclick=async()=>{try{await navigator.clipboard.writeText(csv().slice(1).replace(/","/g,'"\t"'));toast('복사했습니다. 엑셀에 붙여넣으세요.')}catch{toast('복사하지 못했습니다.')}};
 let dls=null;$('#csvDl').onclick=async()=>{const filename=`교회지출_${year}${$('#fMonth').value?'_'+$('#fMonth').value+'월':''}.csv`,data=new Blob([csv()],{type:'text/csv'});
   if(dls){try{await dls.save({filename,data})}catch{}return}
