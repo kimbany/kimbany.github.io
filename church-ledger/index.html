@@ -284,7 +284,9 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
     <div class="note" style="margin:-2px 0 6px">지출 내역에 이 항목으로 들어갑니다. 청구한 사람이 고른 항목이 틀릴 수 있어요.</div>
     <select id="clItem"></select><div class="note" id="clItemOrig" style="margin-top:4px"></div>
     <label class="chk itemok"><input type="checkbox" id="clItemOk"> 항목을 확인했어요</label></div>
-  <div><label for="clNote">비고</label><textarea id="clNote" rows="2" placeholder="예: 영수증 2장 중 1장만 인정"></textarea></div>
+  <div><label for="clPaid">입금(지급)할 금액</label><input id="clPaid" class="amt" inputmode="numeric" style="font-size:17px;font-weight:700;max-width:240px"><div class="note" id="clPaidNote"></div></div>
+  <div><label for="clReply">청구한 사람에게 남길 말 <span class="note">(선택 · 청구인 화면과 PDF에 보여요)</span></label><textarea id="clReply" rows="2" placeholder="예: 지원 한도가 5,000원이라 5,000원만 입금했어요."></textarea></div>
+  <div><label for="clNote">비고 <span class="note">(재정부만 봐요)</span></label><textarea id="clNote" rows="2" placeholder="예: 영수증 2장 중 1장만 인정"></textarea></div>
   <div><label for="clDone">입금(처리 완료)한 날</label><input id="clDone" type="date"></div>
   <div><label>증빙자료</label><div id="clFiles" class="phs"><span class="note">없음</span></div></div>
   <div id="clRejBox" class="rejbox hide"><label for="clRej" style="color:var(--red);font-weight:700">반려 (보완 요청) 사유 — 청구한 사람에게 보입니다</label>
@@ -935,7 +937,7 @@ function renderClaims(){const P=claims.filter(c=>c.status==='wait');$('#clBadge'
   $('#clInfo').textContent=`처리 안 함 ${P.length}건 · ${won(P.reduce((a,c)=>a+(+c.amount||0),0))}`;
   $('#clEmpty').classList.toggle('hide',L.length>0);$('#clt').classList.toggle('hide',!L.length);
   $('#clt tbody').innerHTML=L.map(c=>`<tr><td>${clStTag(c)}</td><td>${esc(String(c.date).replace(/-/g,'.'))}</td><td><b>${esc(c.name)}</b><div class="why">${esc(clTel(c.contact||c.phone))}</div></td>
-    <td>${esc(c.item&&c.item.label||'')}${c.desc?`<div class="why">${esc(c.desc)}</div>`:''}${c.note?`<div class="why">비고: ${esc(c.note)}</div>`:''}${c.reject?`<div class="why" style="color:var(--red)">${c.status==='reject'?'반려 사유':'지난 반려 사유'}: ${esc(c.reject)}</div>`:''}</td><td class="n"><b>${won(c.amount)}</b></td>
+    <td>${esc(c.item&&c.item.label||'')}${c.desc?`<div class="why">${esc(c.desc)}</div>`:''}${c.reply?`<div class="why" style="color:var(--ok)">💬 남긴 말: ${esc(c.reply)}</div>`:''}${c.note?`<div class="why">비고: ${esc(c.note)}</div>`:''}${c.reject?`<div class="why" style="color:var(--red)">${c.status==='reject'?'반려 사유':'지난 반려 사유'}: ${esc(c.reject)}</div>`:''}</td><td class="n">${c.status==='done'&&c.paid!=null&&+c.paid!==+c.amount?`<b>${won(c.paid)}</b><div class="why">청구 ${won(c.amount)}</div>`:`<b>${won(c.amount)}</b>`}</td>
     <td>${esc(c.bank)} ${esc(c.account)}<div class="why">예금주 ${esc(c.holder)}</div></td><td><div class="row" style="gap:6px;flex-wrap:nowrap"><button class="${c.status==='wait'?'pri':'ghost'}" data-clo="${esc(c.key)}">${c.status==='done'?'보기 · 수정':c.status==='reject'?'보기':'처리하기'}</button>${c.status==='done'?`<button class="ghost" data-clpdf="${esc(c.key)}" title="사진 포함 PDF">PDF</button>`:''}</div></td></tr>`).join('')}
 $('#clF').addEventListener('change',renderClaims);
 $('#clCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('#clLink').textContent);toast('주소를 복사했습니다. 단톡방 등에 보내 주세요.')}catch{toast('복사하지 못했습니다. 주소를 길게 눌러 복사해 주세요.')}};
@@ -951,7 +953,8 @@ async function claimPdf(c,btn){if(!c)return;const w=window.open('','_blank');if(
   const dd=v=>esc(String(v||'').replace(/-/g,'.')),org=(rpCfg.org||'').trim(),cr=c.createdAt?new Date(c.createdAt):null;
   const rows=[['청구인',esc(c.name)],['연락처',esc(clTel(c.contact||c.phone))],['지출 날짜',dd(c.date)],['청구 금액',`<b>${won(c.amount)}</b> (금 ${hanWon(c.amount)}원정)`],
     ['내용 (항목)',esc(c.item&&c.item.label||'')],['사용 내역',esc(c.desc||'-')],['입금 계좌',`${esc(c.bank)} ${esc(c.account)}`],['예금주',esc(c.holder)],
-    ['청구일',cr?`${cr.getFullYear()}.${String(cr.getMonth()+1).padStart(2,'0')}.${String(cr.getDate()).padStart(2,'0')}`:'-'],['처리',c.status==='done'?`입금 완료 · ${dd(c.doneAt)}`:c.status==='reject'?`반려 · ${dd(c.rejectedAt)} (${esc(c.reject||'')})`:'처리 안 함'],['비고',esc(c.note||'-')]];
+    ['청구일',cr?`${cr.getFullYear()}.${String(cr.getMonth()+1).padStart(2,'0')}.${String(cr.getDate()).padStart(2,'0')}`:'-'],...(c.status==='done'?[['입금 금액',`<b>${won(c.paid??c.amount)}</b>`+(c.paid!=null&&+c.paid!==+c.amount?` (청구보다 ${won(Math.abs(c.amount-c.paid))} ${c.paid<c.amount?'적게':'많이'})`:'')]]:[]),
+    ...(c.reply?[['재정부 답변',esc(c.reply)]]:[]),['처리',c.status==='done'?`입금 완료 · ${dd(c.doneAt)}`:c.status==='reject'?`반려 · ${dd(c.rejectedAt)} (${esc(c.reject||'')})`:'처리 안 함'],['비고',esc(c.note||'-')]];
   const title=`예산청구_${c.name}_${String(c.date)}_${c.amount}원`;
   w.document.open();w.document.write(`<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>${esc(title)}</title><style>
 @page{size:A4;margin:14mm}*{box-sizing:border-box}body{font-family:"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;color:#111;margin:0;padding:16px;font-size:14px}
@@ -985,7 +988,7 @@ async function openClaim(key){const c=claims.find(x=>x.key===key);if(!c)return;c
   if(!pre&&ik&&ik!=='~'){const sub=opts.filter(v=>v.startsWith(ik+':'));if(sub.length===1)pre=sub[0]}
   $('#clItem').value=pre;$('#clItemOk').checked=done;clItemMark();
   $('#clItemOrig').textContent=`청구한 사람이 고른 항목: ${c.item&&c.item.label||'-'}`+(clBudY!==year?` · ${clBudY}년 예산 항목에서 고릅니다`:'');
-  $('#clNote').value=c.note||'';$('#clDone').value=c.doneAt||(today().startsWith(String(year))?today():c.date);
+  $('#clNote').value=c.note||'';$('#clReply').value=c.reply||'';$('#clPaid').value=fmt(c.paid??c.amount);clPaidNote();$('#clDone').value=c.doneAt||(today().startsWith(String(year))?today():c.date);
   $('#clGo').textContent=done?'수정 저장':'입금 완료로 처리';$('#clSaveOnly').classList.toggle('hide',done);$('#clUndo').classList.toggle('hide',!done);$('#clPdf').classList.toggle('hide',!done);$('#clUndo').dataset.sure='';$('#clUndo').textContent='↩ 입금 전으로 되돌리기';
   $('#clHint').textContent=done?`지출 내역에 ${c.entryYear}년 기록으로 들어가 있습니다. 항목 · 비고 · 입금한 날을 고치면 지출 내역도 같이 바뀝니다.`:'처리 완료하면 지출 내역에 "다른 사람이 먼저 결제 · 이체 완료"로 들어갑니다. 증빙 사진도 같이 옮겨집니다.';
   const rj=c.status==='reject';$('#clRej').value=c.reject||'';$('#clRejBox').classList.toggle('hide',!rj);$('#clRejOpen').classList.toggle('hide',done||rj);
@@ -1000,27 +1003,29 @@ $('#clInfoBox').addEventListener('click',async e=>{if(e.target.id!=='clAcc')retu
 $('#clX').onclick=()=>{$('#clM').classList.add('hide');clCur=null};
 $('#clM').addEventListener('click',e=>{if(e.target.id==='clM'){$('#clM').classList.add('hide');clCur=null}});
 async function putClaim(c){if(db)return db.doc('claims/'+c.key).set(c);const a=LS.get('cl-claims',{});a[c.key]=c;LS.set('cl-claims',a);claims=Object.values(a)}
-async function putClIdx(c){const d={cid:c.cid,name:c.name,date:c.date,amount:c.amount,itemLabel:c.item&&c.item.label||'',status:c.status,doneAt:c.doneAt||'',reject:c.reject||'',rejectedAt:c.rejectedAt||'',createdAt:c.createdAt||0,updatedAt:Date.now()};
+async function putClIdx(c){const d={cid:c.cid,name:c.name,date:c.date,amount:c.amount,itemLabel:c.item&&c.item.label||'',status:c.status,doneAt:c.doneAt||'',paid:c.status==='done'?(c.paid??c.amount):null,reply:c.reply||'',reject:c.reject||'',rejectedAt:c.rejectedAt||'',createdAt:c.createdAt||0,updatedAt:Date.now()};
   if(db)return db.doc('claimants/'+c.pk+'/items/'+c.cid).set(d);const a=LS.get('cl-cidx',{});(a[c.pk]=a[c.pk]||{})[c.cid]=d;LS.set('cl-cidx',a)}
 async function readEntry(y,id){if(y===year)return entries.find(e=>e.id===id)||null;if(db){const sn=await db.doc('ledger/'+y+'/entries/'+id).get();return sn.exists?sn.data():null}return LS.get('cl-e-'+y,[]).find(e=>e.id===id)||null}
 async function writeEntry(y,e){if(db||y===year)return store.saveEntry(y,e);const a=LS.get('cl-e-'+y,[]).filter(x=>x.id!==e.id);a.push(e);LS.set('cl-e-'+y,a)}
 async function dropEntry(y,id){if(db||y===year)return store.delEntry(y,id);LS.set('cl-e-'+y,LS.get('cl-e-'+y,[]).filter(x=>x.id!==id))}
 function clItemObj(){const k=$('#clItem').value;return k?{key:k,label:bKeyName(clBud,k)||k,year:clBudY}:(clCur.item||{key:'~',label:'정하지 않음'})}
-$('#clSaveOnly').onclick=async()=>{const c=clCur;if(!c)return;const n={...c,item:clItemObj(),note:$('#clNote').value.trim(),updatedAt:Date.now()};
+$('#clSaveOnly').onclick=async()=>{const c=clCur;if(!c)return;const n={...c,item:clItemObj(),note:$('#clNote').value.trim(),reply:$('#clReply').value.trim(),paid:num($('#clPaid').value)||+c.amount,updatedAt:Date.now()};
   try{await putClaim(n);await putClIdx(n);toast('저장했습니다.');$('#clM').classList.add('hide');render()}catch(err){saveErr(err)}};
 $('#clMF').addEventListener('submit',async ev=>{ev.preventDefault();const c=clCur;if(!c)return;const k=$('#clItem').value,doneAt=$('#clDone').value,b=$('#clGo');
   if(!k||!$('#clItemOk').checked){const B=$('#clItemBox');B.classList.remove('shake');void B.offsetWidth;B.classList.add('shake');B.scrollIntoView({block:'center',behavior:'smooth'});(k?$('#clItemOk'):$('#clItem')).focus();
     return toast(k?'항목이 맞는지 확인하고 "항목을 확인했어요"에 체크해 주세요.':'내용(항목)을 골라 주세요. 지출 내역에 어느 항목으로 넣을지 정해야 합니다.')}if(!doneAt)return toast('입금한 날을 골라 주세요.');
-  const [ck,sk]=k.split(':'),note=$('#clNote').value.trim(),y=+String(c.date).slice(0,4);
+  const [ck,sk]=k.split(':'),note=$('#clNote').value.trim(),y=+String(c.date).slice(0,4),reply=$('#clReply').value.trim(),paid=num($('#clPaid').value);
+  if(!(paid>0))return toast('입금(지급)할 금액을 적어 주세요.');
+  if(paid!==+c.amount&&!reply&&!confirm(`청구 ${won(c.amount)}과 다르게 ${won(paid)}을 입금합니다.\n청구한 사람에게 남길 말이 비어 있어요. 그대로 처리할까요?\n\n(취소를 누르고 '청구한 사람에게 남길 말'에 이유를 적으면 청구인 화면에 보여요.)`)){$('#clReply').focus();return}
   b.disabled=true;
   try{if(c.status!=='done'){
-      const e={id:uid(),type:'out',kind:'',inc:'',date:c.date,cat:ck,sub:sk||'',amount:+c.amount,place:c.name,purpose:c.desc||(c.item&&c.item.label)||'예산 청구',pay:'계좌이체',who:'',memo:note,detail:'',prepaid:true,payer:c.name,reimbursed:true,reimbursedAt:doneAt,photos:[],claim:c.key,at:Date.now()};
+      const e={id:uid(),type:'out',kind:'',inc:'',date:c.date,cat:ck,sub:sk||'',amount:paid,place:c.name,purpose:c.desc||(c.item&&c.item.label)||'예산 청구',pay:'계좌이체',who:'',memo:note,detail:'',prepaid:true,payer:c.name,reimbursed:true,reimbursedAt:doneAt,photos:[],claim:c.key,at:Date.now()};
       for(const fid of c.files||[]){try{const d=await getClFile(fid);if(!d)continue;const pid=uid();await store.savePhoto(y,{id:pid,entry:e.id,data:d,at:Date.now()});e.photos.push(pid)}catch{}}
       await writeEntry(y,e);
-      const n={...c,status:'done',doneAt,note,item:clItemObj(),entryId:e.id,entryYear:y,updatedAt:Date.now()};await putClaim(n);await putClIdx(n);
-      toast(`${c.name}님 청구 ${won(c.amount)}을 처리 완료했습니다. 지출 내역에 들어갔어요.`)}
-    else{const n={...c,doneAt,note,item:clItemObj(),updatedAt:Date.now()};
-      const e=c.entryId?await readEntry(c.entryYear,c.entryId):null;if(e)await writeEntry(c.entryYear,{...e,cat:ck,sub:sk||'',memo:note,reimbursedAt:doneAt});
+      const n={...c,status:'done',doneAt,note,reply,paid,item:clItemObj(),entryId:e.id,entryYear:y,updatedAt:Date.now()};await putClaim(n);await putClIdx(n);
+      toast(`${c.name}님 청구 ${won(paid)}을 처리 완료했습니다. 지출 내역에 들어갔어요.`)}
+    else{const n={...c,doneAt,note,reply,paid,item:clItemObj(),updatedAt:Date.now()};
+      const e=c.entryId?await readEntry(c.entryYear,c.entryId):null;if(e)await writeEntry(c.entryYear,{...e,cat:ck,sub:sk||'',memo:note,amount:paid,reimbursedAt:doneAt});
       await putClaim(n);await putClIdx(n);toast('고친 내용을 저장했습니다.')}
     $('#clM').classList.add('hide');clCur=null;render()}
   catch(err){saveErr(err)}b.disabled=false});
@@ -1041,6 +1046,10 @@ $('#clRejUndo').onclick=async()=>{const c=clCur;if(!c)return;const n={...c,statu
 function clItemMark(){$('#clItemBox').classList.toggle('ok',!!$('#clItem').value&&$('#clItemOk').checked)}
 $('#clItem').addEventListener('change',()=>{$('#clItemOk').checked=!!$('#clItem').value;clItemMark()});
 $('#clItemOk').addEventListener('change',()=>{if($('#clItemOk').checked&&!$('#clItem').value){$('#clItemOk').checked=false;toast('먼저 항목을 골라 주세요.');$('#clItem').focus()}clItemMark()});
+
+function clPaidNote(){const c=clCur;if(!c)return;const p=num($('#clPaid').value),d=p-(+c.amount);
+  $('#clPaidNote').innerHTML=!p?'':d===0?'청구한 금액 그대로':`<b style="color:var(--red)">청구 ${won(c.amount)}보다 ${won(Math.abs(d))} ${d<0?'적게':'많이'}</b> — 아래 '남길 말'에 이유를 적어 주세요`}
+$('#clPaid').addEventListener('input',e=>{amtFmt(e.target);clPaidNote()});
 
 /* ---------- 매달 반복 기록 ---------- */
 const recs=()=>rpCfg.recur||[];
