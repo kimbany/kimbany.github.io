@@ -121,6 +121,12 @@ button.phb{color:var(--ink);font-weight:700}
 .warnbox b{display:block;font-size:18px;margin-bottom:2px}
 .recItem.done{border-color:var(--ok);background:light-dark(#eef6f1,#16241f)}.recdone{display:inline-block;margin-top:6px;padding:3px 10px;border-radius:999px;background:var(--ok);color:#fff;font-weight:800;font-size:13px}
 #pv{z-index:30}
+/* 큰 항목 줄을 눈에 띄게 (예산 설정 · 보유 예산) */
+#bt tr.crow td,#ht tr.hcat td{background:light-dark(#f6e6e9,#3a1d23);border-top:3px solid var(--wine)}
+#bt tr.crow td:first-child,#ht tr.hcat td:first-child{box-shadow:inset 6px 0 0 var(--wine)}
+#bt tr.crow input[data-f=name]{font-size:17px;font-weight:800;color:light-dark(#6d1f2c,#f2b8c2);border-color:light-dark(#d9a9b2,#6d3a44);background:light-dark(#fff,#2a1418)}
+#bt tr.crow .sumv,#bt tr.crow td.n{font-weight:800}
+#bt tr.srow td:first-child,#ht tr.srow td:first-child{padding-left:22px}
 #it tr.grp td{background:var(--bg);font-weight:700;padding-top:14px}#it tr.budrow td{background:light-dark(#fff8e1,#2e2614)}.budtag{display:inline-block;padding:3px 10px;border-radius:999px;background:var(--gold);color:#3a2800;font-weight:800;font-size:13px}
 .split{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:12px 14px;border:2px solid var(--rule);border-radius:12px;font-size:16px}.split .sb{color:light-dark(#7a4b00,#f5c27a)}.split .so{color:var(--ok)}
 .split b{font-size:18px}
