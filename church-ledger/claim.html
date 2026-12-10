@@ -148,6 +148,7 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
 .citem.done{cursor:default;opacity:.92}
 .st{display:inline-block;margin-top:4px;padding:2px 10px;border-radius:999px;font-size:13px;font-weight:800}
 .st.wait{background:light-dark(#fdebd0,#3d2a10);color:light-dark(#8a4b00,#f5c27a)}.st.done{background:var(--ok);color:#fff}.st.rej{background:light-dark(#fde2e1,#3d1716);color:light-dark(#b3261e,#ff8a80)}
+.replymsg{margin-top:8px;padding:8px 10px;border-radius:8px;background:light-dark(#e3efe9,#1b2e27);color:light-dark(#1f5135,#a8dcc0);font-size:14px}
 .rejmsg{margin-top:8px;padding:8px 10px;border-radius:8px;background:light-dark(#fde2e1,#3d1716);color:light-dark(#8c1d18,#ffb4ab);font-size:14px}
 .cl-top .wrap{grid-template-columns:1fr auto}
 </style>
@@ -336,7 +337,8 @@ function renderList(){const L=[...mine].sort((a,b)=>(b.createdAt||0)-(a.createdA
   $('#clEmpty').classList.toggle('hide',L.length>0);
   $('#cl').innerHTML=L.map(x=>{const done=x.status==='done';return `<div class="citem ${done?'done':''}" data-cid="${esc(x.cid)}">
     <div class="row" style="justify-content:space-between;align-items:start;gap:8px"><div><b>${esc(x.itemLabel||'')}</b><div class="why">지출 ${esc(String(x.date||'').replace(/-/g,'.'))} · ${esc(x.name||'')}</div></div>
-    <div style="text-align:right"><b style="font-size:18px">${won(x.amount)}</b><div>${done?`<span class="st done">완료 · ${esc(String(x.doneAt||'').replace(/-/g,'.'))} 입금</span>`:x.status==='reject'?'<span class="st rej">반려 · 보완 요청</span>':(x.reject?'<span class="st wait">재요청 · 처리중</span>':'<span class="st wait">처리중</span>')}</div></div></div>
+    <div style="text-align:right">${done&&x.paid!=null&&+x.paid!==+x.amount?`<b style="font-size:18px">${won(x.paid)}</b><div class="why">청구 ${won(x.amount)}</div>`:`<b style="font-size:18px">${won(x.amount)}</b>`}<div>${done?`<span class="st done">완료 · ${esc(String(x.doneAt||'').replace(/-/g,'.'))} 입금</span>`:x.status==='reject'?'<span class="st rej">반려 · 보완 요청</span>':(x.reject?'<span class="st wait">재요청 · 처리중</span>':'<span class="st wait">처리중</span>')}</div></div></div>
+    ${x.reply&&x.status!=='reject'?`<div class="replymsg"><b>💬 재정부</b>: ${esc(x.reply)}</div>`:''}
     ${x.status==='reject'?`<div class="rejmsg"><b>반려 사유</b> (${esc(String(x.rejectedAt||'').replace(/-/g,'.'))}): ${esc(x.reject||'')}<br><div style="margin-top:8px"><button type="button" class="pri" data-reask="1">수정해서 재요청하기</button></div></div>`:''}
     ${done?'':`<div class="unlock hide row" style="gap:8px;margin-top:10px"><input class="upin" type="password" inputmode="numeric" maxlength="4" placeholder="비밀번호 4자리" aria-label="비밀번호" style="flex:1 1 120px"><button type="button" class="pri ugo">열기</button></div>`}</div>`}).join('')}
 $('#cl').addEventListener('click',async e=>{const card=e.target.closest('.citem');if(!card)return;const x=mine.find(m=>m.cid===card.dataset.cid);if(!x)return;
