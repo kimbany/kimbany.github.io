@@ -121,6 +121,8 @@ button.phb{color:var(--ink);font-weight:700}
 .warnbox b{display:block;font-size:18px;margin-bottom:2px}
 .recItem.done{border-color:var(--ok);background:light-dark(#eef6f1,#16241f)}.recdone{display:inline-block;margin-top:6px;padding:3px 10px;border-radius:999px;background:var(--ok);color:#fff;font-weight:800;font-size:13px}
 #pv{z-index:30}
+/* 예산 설정: 작년 결산 칸은 화면에서 숨김 (적어 둔 값은 그대로 보관) */
+#it tr>:nth-child(2),#bt tr>:nth-child(2){display:none}
 .nbadge{display:inline-block;min-width:20px;padding:0 6px;margin-left:2px;border-radius:999px;background:var(--red);color:#fff;font-size:12px;font-weight:800;line-height:20px;text-align:center}
 .clinfo{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;background:var(--paper);border:1px solid var(--rule);border-radius:10px;padding:12px 14px;font-size:15px}.clinfo span{color:var(--mute)}
 .clst{display:inline-block;padding:2px 10px;border-radius:999px;font-size:13px;font-weight:800;white-space:nowrap}.clst.wait{background:light-dark(#fdebd0,#3d2a10);color:light-dark(#8a4b00,#f5c27a)}.clst.done{background:var(--ok);color:#fff}.clst.rej{background:light-dark(#fde2e1,#3d1716);color:var(--red)}
