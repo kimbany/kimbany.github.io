@@ -121,6 +121,12 @@ button.phb{color:var(--ink);font-weight:700}
 .warnbox b{display:block;font-size:18px;margin-bottom:2px}
 .recItem.done{border-color:var(--ok);background:light-dark(#eef6f1,#16241f)}.recdone{display:inline-block;margin-top:6px;padding:3px 10px;border-radius:999px;background:var(--ok);color:#fff;font-weight:800;font-size:13px}
 #pv{z-index:30}
+/* 큰 항목 줄을 눈에 띄게 (예산 설정 · 보유 예산) */
+#bt tr.crow td,#ht tr.hcat td{background:light-dark(#f6e6e9,#3a1d23);border-top:3px solid var(--wine)}
+#bt tr.crow td:first-child,#ht tr.hcat td:first-child{box-shadow:inset 6px 0 0 var(--wine)}
+#bt tr.crow input[data-f=name]{font-size:17px;font-weight:800;color:light-dark(#6d1f2c,#f2b8c2);border-color:light-dark(#d9a9b2,#6d3a44);background:light-dark(#fff,#2a1418)}
+#bt tr.crow .sumv,#bt tr.crow td.n{font-weight:800}
+#bt tr.srow td:first-child,#ht tr.srow td:first-child{padding-left:22px}
 #it tr.grp td{background:var(--bg);font-weight:700;padding-top:14px}#it tr.budrow td{background:light-dark(#fff8e1,#2e2614)}.budtag{display:inline-block;padding:3px 10px;border-radius:999px;background:var(--gold);color:#3a2800;font-weight:800;font-size:13px}
 .split{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:12px 14px;border:2px solid var(--rule);border-radius:12px;font-size:16px}.split .sb{color:light-dark(#7a4b00,#f5c27a)}.split .so{color:var(--ok)}
 .split b{font-size:18px}
@@ -365,8 +371,8 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
     </div>
     </div>
     <div>
-      <div class="scroll"><table class="stack" id="ht"><thead><tr><th>항목</th><th class="n">현재 예산</th><th class="n">우리가 모을 돈<div class="why">예상 수입</div></th><th class="n">교회에서 타 올 몫</th><th class="n">타 온 예산</th><th class="n">더 타 올 수 있음</th><th class="n">쓴 돈</th><th class="n">통장 잔액</th></tr></thead><tbody></tbody></table></div>
-      <p class="note"><b>교회에서 타 올 몫</b> = 현재 예산 − 그 항목에 쓰려고 모으는 돈(수련회비 · 선교비지원 등). 어느 수입이 어느 항목에 쓰이는지는 <a href="#budget">예산 설정</a> 수입 예산의 "쓰는 곳"에서 정해요.<br>통장 잔액 = 작년에서 넘어온 돈 + 타 온 예산 + 찬조 등 수입 − 쓴 돈. 지금 내 통장에 그 항목 몫으로 남아 있는 돈이에요.</p>
+      <div class="scroll"><table class="stack" id="ht"><thead><tr><th>항목</th><th class="n">현재 예산</th><th class="n">수입예상 금액</th><th class="n">교회에서 타 올 몫</th><th class="n">타 온 예산</th><th class="n">더 타 올 수 있음</th><th class="n">쓴 돈</th><th class="n">통장 잔액</th></tr></thead><tbody></tbody></table></div>
+      <p class="note"><b>교회에서 타 올 몫</b> = 현재 예산 − 그 항목의 수입예상 금액(수련회비 · 선교비지원 등). 어느 수입이 어느 항목에 쓰이는지는 <a href="#budget">예산 설정</a> 수입 예산의 "쓰는 곳"에서 정해요.<br>통장 잔액 = 작년에서 넘어온 돈 + 타 온 예산 + 찬조 등 수입 − 쓴 돈. 지금 내 통장에 그 항목 몫으로 남아 있는 돈이에요.</p>
       <h3 style="font-size:16px;margin:22px 0 6px">타 온 기록</h3>
       <div class="scroll"><table class="stack" id="hl"><thead><tr><th>날짜</th><th>항목</th><th>어디서 · 내용</th><th class="n">금액</th><th></th></tr></thead><tbody></tbody></table></div>
       <div id="hEmpty" class="empty hide">아직 타 온 기록이 없습니다.</div>
@@ -637,11 +643,11 @@ function renderBudget(){
   const IB=draft.incs.map((l,i)=>[l,i]).filter(([l])=>lineKind(l)==='budget'),IO=draft.incs.map((l,i)=>[l,i]).filter(([l])=>lineKind(l)!=='budget');
   const sumOf=A=>A.reduce((a,[l])=>a+(+l.budget||0),0);
   $('#it tbody').innerHTML=`<tr class="grp"><td colspan="8">🏛 교회에서 타 오는 돈 <b>${fmt(sumOf(IB))}</b>원</td></tr>`+(IB.length?IB.map(([l,i])=>irow(l,i)).join(''):`<tr><td colspan="8" class="note">'예산지원' 이름의 수입 항목이 없어요. 수입 항목을 추가하고 이름을 '예산지원'으로 적어 주세요.</td></tr>`)+
-    `<tr class="grp"><td colspan="8">🙌 우리가 모으는 돈 (예상) <b>${fmt(sumOf(IO))}</b>원 <span class="note">— 어느 지출 항목에 쓰는 돈인지 고르면 그만큼 그 항목은 교회에서 덜 타 옵니다</span></td></tr>`+IO.map(([l,i])=>irow(l,i)).join('')+
+    `<tr class="grp"><td colspan="8">🙌 수입예상 금액 <b>${fmt(sumOf(IO))}</b>원 <span class="note">— 어느 지출 항목에 쓰는 돈인지 고르면 그만큼 그 항목은 교회에서 덜 타 옵니다</span></td></tr>`+IO.map(([l,i])=>irow(l,i)).join('')+
     (incAct['']?`<tr><td><span class="note">미분류</span></td><td></td><td></td><td></td><td class="n pos">+${fmt(incAct[''])}</td><td></td><td class="note">수입·지출에서 수입 항목을 골라 주세요</td><td></td></tr>`:'')+
     `<tr class="sum"><td>수입 합계</td><td class="n">${fmt(draft.incs.reduce((a,l)=>a+(l.prev!=null&&l.prev!==''?+l.prev:(prevAct.inc[nz(l.name)]||0)),0))}</td><td class="n">${fmt(iTot)}</td><td></td><td class="n pos">+${fmt(actAll)}</td><td class="n">${fmt(Math.max(0,iTot-actAll))}</td><td></td><td></td></tr>`;
   {const SM=shareMap(draft,G),gap=SM.shareTot-SM.bud;
-   $('#bSplit').innerHTML=`<div class="split"><span>지출 예산 <b>${fmt(alloc)}</b></span><span>=</span><span class="sb">🏛 교회에서 타 옴 <b>${fmt(SM.bud)}</b></span><span>+</span><span class="so">🙌 우리가 모음 (예상) <b>${fmt(iTot-SM.bud)}</b></span></div>`+
+   $('#bSplit').innerHTML=`<div class="split"><span>지출 예산 <b>${fmt(alloc)}</b></span><span>=</span><span class="sb">🏛 교회에서 타 옴 <b>${fmt(SM.bud)}</b></span><span>+</span><span class="so">🙌 수입예상 금액 <b>${fmt(iTot-SM.bud)}</b></span></div>`+
     (draft.cats.length&&gap!==0?`<div class="warnbox" style="margin-top:8px">⚠ 항목별로 타 올 몫을 다 더하면 <b>${fmt(SM.shareTot)}</b>원인데, 예산지원은 <b>${fmt(SM.bud)}</b>원이에요 (${gap>0?fmt(gap)+'원 모자라요':fmt(-gap)+'원 남아요'}). 수입 예산과 지출 예산 합계가 같아야 맞아요.</div>`:'')}
   if(keepI){const el=$('#it').querySelector(`[data-ii="${keepI[0]}"][data-f="${keepI[1]}"]`);if(el&&el!==A)putCaret(el,AC)}
   $('#bEmpty').classList.toggle('hide',draft.cats.length>0);$('#bt').classList.toggle('hide',!draft.cats.length);
@@ -1184,7 +1190,7 @@ function renderHold(){const G=agg(),H=holdAgg(),z={carry:0,drawn:0,inc:0,out:0,h
   $('#hGap').innerHTML=budget.cats.length&&gap!==0?`⚠ 항목별 타 올 몫 합계 <b>${fmt(T.share-SM.un)}</b>원과 예산지원 한도 <b>${fmt(SM.bud)}</b>원이 ${fmt(Math.abs(gap))}원 달라요. <a href="#budget">예산 설정</a>에서 수입 · 지출 예산 합계를 맞춰 주세요.`:'';$('#hGap').classList.toggle('hide',!$('#hGap').innerHTML);
   const more=SM.bud-T.drawn;
   $('#hSum').innerHTML=[['🏛 교회에서 타 올 수 있는 한도 (예산지원)',won(SM.bud),''],['타 온 예산',won(T.drawn),''],[more<0?'한도를 넘었어요':'더 타 올 수 있는 돈',(more<0?'−':'')+won(Math.abs(more)),more<0?'neg':''],['통장 잔액',(T.hold<0?'−':'')+won(Math.abs(T.hold)),T.hold<0?'neg':'pos']].map(([a,b,c])=>`<div><span>${a}</span><b class="${c}">${b}</b></div>`).join('');
-  $('#hNote').innerHTML=`지출 예산 ${won(T.cur)} 중 <b>${won(SM.bud)}</b>만 교회에서 타 오고, 나머지 <b>${won(T.cur-SM.bud)}</b>은 수련회비 · 찬조 등으로 우리가 모아요.`;
+  $('#hNote').innerHTML=`지출 예산 ${won(T.cur)} 중 <b>${won(SM.bud)}</b>만 교회에서 타 오고, 나머지 <b>${won(T.cur-SM.bud)}</b>은 수입예상 금액(수련회비 · 찬조 등)으로 채워요.`;
   const L=entries.filter(isBudIn).sort((a,b)=>String(b.date).localeCompare(String(a.date))||(b.at||0)-(a.at||0));
   $('#hEmpty').classList.toggle('hide',L.length>0);$('#hl').classList.toggle('hide',!L.length);
   $('#hl tbody').innerHTML=L.map(e=>`<tr><td>${esc(String(e.date).slice(5).replace('-','/'))}</td><td>${e.cat?esc(label(e)):'공통'}</td><td>${esc([e.place,e.purpose].filter(Boolean).join(' · '))}</td><td class="n pos"><b>+${won(e.amount)}</b></td><td><button class="ghost del" data-hdl="${esc(e.id)}">삭제</button></td></tr>`).join('')+
@@ -1194,8 +1200,8 @@ function drawCheck(amt){const SM=shareMap(budget,agg()),k=$('#hCat').value,all=e
   let info=`예산지원 한도 ${won(SM.bud)} 중 ${won(tot)} 타 옴 · 더 타 올 수 있는 돈 ${won(Math.max(0,SM.bud-tot))}`;
   if(amt&&tot+amt>SM.bud)W.push(`예산지원 한도 ${won(SM.bud)}을 ${won(tot+amt-SM.bud)} 넘어요.`);
   if(k&&SM.M[k]){const [c,sb]=k.split(':'),got=all.filter(e=>e.cat===c&&(!sb||e.sub===sb)).reduce((a,e)=>a+(+e.amount||0),0),m=SM.M[k];
-    info=`<b>${esc(keyName(k))}</b> 타 올 몫 ${won(m.share)}${m.inc?` (예산 ${won(m.cur)} − 모을 돈 ${won(m.inc)})`:''} 중 ${won(got)} 타 옴 · 남은 몫 ${won(Math.max(0,m.share-got))}<br>`+info;
-    if(amt&&got+amt>m.share)W.push(`${keyName(k)}의 타 올 몫 ${won(m.share)}을 ${won(got+amt-m.share)} 넘어요.${m.inc?` 이 항목에는 따로 모으기로 한 돈(${esc(m.lines.join(' · '))}) ${won(m.inc)}이 있어요.`:''}`)}
+    info=`<b>${esc(keyName(k))}</b> 타 올 몫 ${won(m.share)}${m.inc?` (예산 ${won(m.cur)} − 수입예상 ${won(m.inc)})`:''} 중 ${won(got)} 타 옴 · 남은 몫 ${won(Math.max(0,m.share-got))}<br>`+info;
+    if(amt&&got+amt>m.share)W.push(`${keyName(k)}의 타 올 몫 ${won(m.share)}을 ${won(got+amt-m.share)} 넘어요.${m.inc?` 이 항목에는 수입예상 금액(${esc(m.lines.join(' · '))}) ${won(m.inc)}이 있어요.`:''}`)}
   return{info,W}}
 function hHint(){const r=drawCheck(num($('#hAmt').value));$('#hHint').innerHTML=r.info+(r.W.length?`<div class="warnbox" style="margin-top:6px">⚠ ${r.W.join('<br>⚠ ')}</div>`:'')}
 $('#hAmt').addEventListener('input',e=>{amtFmt(e.target);hHint()});$('#hCat').addEventListener('change',hHint);
