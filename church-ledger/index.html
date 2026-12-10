@@ -121,6 +121,7 @@ button.phb{color:var(--ink);font-weight:700}
 .warnbox b{display:block;font-size:18px;margin-bottom:2px}
 .recItem.done{border-color:var(--ok);background:light-dark(#eef6f1,#16241f)}.recdone{display:inline-block;margin-top:6px;padding:3px 10px;border-radius:999px;background:var(--ok);color:#fff;font-weight:800;font-size:13px}
 #pv{z-index:30}
+#v-settings.locked .wrap>*:not(h2):not(#setLock){display:none!important}#v-settings:not(.locked) #setLock{display:none}
 /* 예산 설정: 작년 결산 칸은 화면에서 숨김 (적어 둔 값은 그대로 보관) */
 #it tr>:nth-child(2),#bt tr>:nth-child(2){display:none}
 .nbadge{display:inline-block;min-width:20px;padding:0 6px;margin-left:2px;border-radius:999px;background:var(--red);color:#fff;font-size:12px;font-weight:800;line-height:20px;text-align:center}
@@ -378,8 +379,15 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
   <div id="rpDoc" class="rp"></div>
 </div></section>
 
-<section class="band hide" id="v-settings"><div class="wrap">
+<section class="band hide locked" id="v-settings"><div class="wrap">
   <h2>설정</h2>
+  <div id="setLock" class="card" style="max-width:420px">
+    <h2 style="font-size:19px;margin-bottom:6px">🔒 설정은 잠겨 있어요</h2>
+    <p class="note">재정부 <b>핀번호</b>를 넣어야 열립니다. 열고 10분이 지나거나 새로고침하면 다시 잠겨요.</p>
+    <form id="setLockF" class="row" style="gap:8px;margin-top:12px" autocomplete="off">
+      <input id="setPin" type="password" inputmode="numeric" pattern="[0-9]{4,12}" required autocomplete="off" placeholder="핀번호" aria-label="핀번호" style="flex:1 1 160px">
+      <button class="pri">열기</button></form>
+  </div>
   <p id="setNone" class="note">핀번호 바꾸기는 Firebase 로 연결된 장부에서만 나옵니다.</p>
   <div id="mem" class="card hide" style="max-width:520px">
     <h2 style="font-size:19px;margin-bottom:6px">핀번호 바꾸기</h2>
@@ -871,9 +879,18 @@ $('#addYear').onclick=async()=>{const y=Math.max(...years)+1;years.push(y);year=
 /* ---------- 화면 전환 ---------- */
 function route(){const h=location.hash.slice(1),V=['budget','monthly','entries','hold','claims','retreat','report','settings'],sv=h==='retreat-pay'?'pay':'calc',v=h==='retreat-pay'?'retreat':V.includes(h)?h:'budget';
   for(const k of V)$('#v-'+k).classList.toggle('hide',k!==v);
-  document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===v));renderEntries();if(v==='report')renderReport();if(v==='hold')renderHold();if(v==='claims')renderClaims();
+  document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===v));renderEntries();if(v==='report')renderReport();if(v==='hold')renderHold();if(v==='claims')renderClaims();if(v==='settings')setLockCheck();
   if(v==='retreat'){$('#rv-calc').classList.toggle('hide',sv!=='calc');$('#rv-pay').classList.toggle('hide',sv!=='pay');document.querySelectorAll('.subtabs a').forEach(a=>{a.classList.toggle('on',a.dataset.sv===sv);a.setAttribute('aria-selected',a.dataset.sv===sv)});rLoad()}}
 addEventListener('hashchange',route);
+
+/* ---------- 설정 잠금 (재정부 핀번호로 열기) ---------- */
+let setOpenAt=0;const SET_TTL=10*60*1000;
+function setLockCheck(){const open=!fb||Date.now()-setOpenAt<SET_TTL;$('#v-settings').classList.toggle('locked',!open);if(!open)setTimeout(()=>$('#setPin').focus(),50)}
+$('#setLockF').addEventListener('submit',async e=>{e.preventDefault();const pin=$('#setPin').value.trim(),b=$('#setLockF button');if(!fb)return;b.disabled=true;
+  try{await fb.signIn(pin);setOpenAt=Date.now();$('#setPin').value='';setLockCheck();toast('설정을 열었습니다.')}
+  catch(err){const c=err&&err.code||'';toast(c==='auth/too-many-requests'?'잘못 넣은 횟수가 많아 잠시 막혔습니다. 몇 분 뒤 다시 해 주세요.':c==='auth/network-request-failed'?'인터넷 연결을 확인해 주세요.':'핀번호가 맞지 않습니다.');$('#setPin').select()}
+  b.disabled=false});
+setInterval(()=>{if(!$('#v-settings').classList.contains('hide'))setLockCheck()},30000);
 
 /* ---------- 수련회비 계산 ---------- */
 const RK=()=>'cl-r-'+year,rIds=['rCost','rDon','rSub','rNights','rDays','rFull','rDay','rPm','rRatio','rRound'];
