@@ -121,6 +121,10 @@ button.phb{color:var(--ink);font-weight:700}
 .warnbox b{display:block;font-size:18px;margin-bottom:2px}
 .recItem.done{border-color:var(--ok);background:light-dark(#eef6f1,#16241f)}.recdone{display:inline-block;margin-top:6px;padding:3px 10px;border-radius:999px;background:var(--ok);color:#fff;font-weight:800;font-size:13px}
 #pv{z-index:30}
+#it tr.grp td{background:var(--bg);font-weight:700;padding-top:14px}#it tr.budrow td{background:light-dark(#fff8e1,#2e2614)}.budtag{display:inline-block;padding:3px 10px;border-radius:999px;background:var(--gold);color:#3a2800;font-weight:800;font-size:13px}
+.split{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:12px 14px;border:2px solid var(--rule);border-radius:12px;font-size:16px}.split .sb{color:light-dark(#7a4b00,#f5c27a)}.split .so{color:var(--ok)}
+.split b{font-size:18px}
+#ht td.so{color:var(--ok)}#ht td.sb{color:light-dark(#7a4b00,#f5c27a)}#ht tr.unrow td{background:var(--bg)}
 #ht tr.hcat{cursor:pointer}#ht tr.hcat:hover{background:var(--bg)}.hcaret{border:0;background:none;padding:0 8px 0 0;min-height:0;font-size:13px;color:var(--wine);cursor:pointer}
 #v-settings.locked .wrap>*:not(h2):not(#setLock){display:none!important}#v-settings:not(.locked) #setLock{display:none}
 /* 예산 설정: 작년 결산 칸은 화면에서 숨김 (적어 둔 값은 그대로 보관) */
@@ -196,8 +200,9 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
   <h2>예산 설정</h2>
   <p class="note">들어올 돈(수입 예산)을 예상하고, 그 안에서 쓸 돈(지출 예산)을 나눕니다. 두 합계가 같으면 예산이 맞습니다.</p>
   <div class="ptiles" id="bSum" style="margin:14px 0 8px"></div>
+  <div id="bSplit" style="margin:4px 0 10px"></div>
   <h3 class="bh">Ⅰ. 수입 예산 <span class="note">들어올 돈</span></h3>
-  <div class="scroll"><table class="stack" id="it"><thead><tr><th>항목</th><th class="n">작년 결산</th><th class="n">올해 예산</th><th class="n">들어온 돈</th><th class="n">더 받을 돈</th><th>비고</th><th></th></tr></thead><tbody></tbody></table></div>
+  <div class="scroll"><table class="stack" id="it"><thead><tr><th>항목</th><th class="n">작년 결산</th><th class="n">올해 예산</th><th>쓰는 곳 (지출 항목)</th><th class="n">들어온 돈</th><th class="n">더 받을 돈</th><th>비고</th><th></th></tr></thead><tbody></tbody></table></div>
   <div class="row" style="margin-top:8px"><button id="iAdd">+ 수입 항목 추가</button></div>
   <h3 class="bh">Ⅱ. 지출 예산 <span class="note">쓸 돈</span></h3>
   <div class="scroll"><table class="stack" id="bt"><thead><tr><th>항목(구분)</th><th class="n">예산</th><th class="n">집행액</th><th class="n">잔액</th><th class="n">집행률</th><th></th></tr></thead><tbody></tbody></table></div>
@@ -339,6 +344,8 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
   <h2>보유 예산</h2>
   <p class="note">예산 설정에 잡힌 돈 중에서 <b>실제로 타 와서 통장에 들어온 돈</b>을 적습니다. 적은 기록은 수입·지출(종류: 예산지원)과 회계 보고서에도 나옵니다.</p>
   <div class="ptiles" id="hSum"></div>
+  <p class="note" id="hNote" style="margin:8px 0 0;font-size:15px"></p>
+  <div id="hGap" class="warnbox hide" style="margin-top:10px"></div>
   <div class="grid2" style="margin-top:18px;align-items:start">
     <div class="fgrid">
       <form id="hf" class="card fgrid" autocomplete="off">
@@ -346,6 +353,7 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
         <div class="row" style="gap:12px"><div style="flex:1 1 150px"><label for="hDate">받은 날</label><input id="hDate" type="date" required></div>
           <div style="flex:1 1 150px"><label for="hAmt">받은 금액 (원)</label><input id="hAmt" class="amt" inputmode="numeric" required placeholder="0"></div></div>
         <div><label for="hCat">어느 항목 예산에서 타 왔나요</label><select id="hCat"></select></div>
+        <div id="hHint" class="note" style="margin-top:-4px"></div>
         <div class="row" style="gap:12px"><div style="flex:1 1 150px"><label for="hFrom">어디서 받았나요</label><input id="hFrom" placeholder="예: 교회 재정부"></div>
           <div style="flex:1 1 150px"><label for="hWhy">내용</label><input id="hWhy" placeholder="예: 12월 운영비 청구분"></div></div>
         <div class="row"><button class="pri" id="hSave">기록하기</button></div>
@@ -357,8 +365,8 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
     </div>
     </div>
     <div>
-      <div class="scroll"><table class="stack" id="ht"><thead><tr><th>항목</th><th class="n">현재 예산</th><th class="n">타 온 예산</th><th class="n">아직 안 타 옴</th><th class="n">쓴 돈</th><th class="n">통장 잔액</th></tr></thead><tbody></tbody></table></div>
-      <p class="note">통장 잔액 = 작년에서 넘어온 돈 + 타 온 예산 + 찬조 등 수입 − 쓴 돈. 지금 내 통장에 그 항목 몫으로 남아 있는 돈이에요.</p>
+      <div class="scroll"><table class="stack" id="ht"><thead><tr><th>항목</th><th class="n">현재 예산</th><th class="n">우리가 모을 돈<div class="why">예상 수입</div></th><th class="n">교회에서 타 올 몫</th><th class="n">타 온 예산</th><th class="n">더 타 올 수 있음</th><th class="n">쓴 돈</th><th class="n">통장 잔액</th></tr></thead><tbody></tbody></table></div>
+      <p class="note"><b>교회에서 타 올 몫</b> = 현재 예산 − 그 항목에 쓰려고 모으는 돈(수련회비 · 선교비지원 등). 어느 수입이 어느 항목에 쓰이는지는 <a href="#budget">예산 설정</a> 수입 예산의 "쓰는 곳"에서 정해요.<br>통장 잔액 = 작년에서 넘어온 돈 + 타 온 예산 + 찬조 등 수입 − 쓴 돈. 지금 내 통장에 그 항목 몫으로 남아 있는 돈이에요.</p>
       <h3 style="font-size:16px;margin:22px 0 6px">타 온 기록</h3>
       <div class="scroll"><table class="stack" id="hl"><thead><tr><th>날짜</th><th>항목</th><th>어디서 · 내용</th><th class="n">금액</th><th></th></tr></thead><tbody></tbody></table></div>
       <div id="hEmpty" class="empty hide">아직 타 온 기록이 없습니다.</div>
@@ -552,6 +560,21 @@ function feeLine(key,L){const c=L.filter(l=>lineKind(l)==='fee');if(!c.length)re
 function incOf(e,b){const L=incsOf(b||budget);if(e.inc&&L.some(l=>l.id===e.inc))return e.inc;const k=kindOf(e);
   if(k==='fee')return feeLine(e.cat?e.cat+(e.sub?':'+e.sub:''):'',L);const m=L.find(l=>lineKind(l)===k);return m?m.id:''}
 const incName=id=>{const l=incsOf(budget).find(x=>x.id===id);return l?l.name:'미분류'};
+/* 수입 예산 줄이 어느 지출 항목에 쓰는 돈인지(to). 안 정했으면 이름 · 매달 반복 기록으로 짐작합니다. '' = 항목 없음(전체). */
+function incTo(l,B){B=B||budget;const ok=k=>{const [c,sb]=String(k).split(':'),C=(B.cats||[]).find(x=>x.id===c);return !!C&&(!sb||(C.subs||[]).some(x=>x.id===sb))};
+  if(l.to!==undefined)return l.to&&ok(l.to)?l.to:'';if(lineKind(l)==='budget')return '';
+  const r=recs().find(x=>x.inc===l.id&&x.key&&ok(x.key));if(r)return r.key;
+  const n=nz(l.name).replace(/(회비|비|지원|후원|헌금)+$/,'');if(n.length<2)return '';let hit='';
+  for(const c of B.cats||[]){for(const x of c.subs||[]){const a=nz(x.name);if(a.length>=2&&(n.includes(a)||a.includes(n)))return c.id+':'+x.id}const a=nz(c.name);if(!hit&&a.length>=2&&(n===a))hit=c.id}return hit}
+/* 항목별 '교회에서 타 올 몫' = 항목 예산 − 그 항목에 쓰는 예상 수입. */
+function shareMap(B,G){const L=incsOf(B),M={},inc={};let un=0,bud=0;
+  const cur=k=>{const [c,sb]=k.split(':'),C=(B.cats||[]).find(x=>x.id===c);if(!C)return 0;const o=sb?(+((C.subs||[]).find(x=>x.id===sb)||{}).budget||0):(hasSubs(C)?C.subs.reduce((a,x)=>a+(+x.budget||0),0):(+C.budget||0));return o+(G.A[k]||0)};
+  const lines={};
+  for(const l of L){const b=+l.budget||0;if(lineKind(l)==='budget'){bud+=b;continue}const k=incTo(l,B);if(k){inc[k]=(inc[k]||0)+b;(lines[k]=lines[k]||[]).push(l.name)}else un+=b}
+  for(const C of B.cats||[]){if(hasSubs(C)){let ci=inc[C.id]||0;for(const x of C.subs){const k=C.id+':'+x.id,i=inc[k]||0;ci+=i;M[k]={cur:cur(k),inc:i,lines:lines[k]||[]};M[k].share=M[k].cur-i}
+      M[C.id]={cur:cur(C.id),inc:ci,lines:[...(lines[C.id]||[]),...C.subs.flatMap(x=>lines[C.id+':'+x.id]||[])]};M[C.id].share=M[C.id].cur-ci}
+    else{const i=inc[C.id]||0;M[C.id]={cur:cur(C.id),inc:i,lines:lines[C.id]||[],share:cur(C.id)-i}}}
+  const shareTot=(B.cats||[]).reduce((a,C)=>a+M[C.id].share,0)-un;return{M,un,bud,shareTot,unLines:L.filter(l=>lineKind(l)!=='budget'&&!incTo(l,B)).map(l=>l.name)}}
 const budLineId=()=>{const l=incsOf(budget).find(x=>lineKind(x)==='budget');return l?l.id:''};
 const label=e=>!e.cat?'일반 찬조(후원)':catName(e.cat)+(e.sub?' › '+subName(e.cat,e.sub):'');
 const keyOf=e=>!e.cat?'':e.sub?e.cat+':'+e.sub:e.cat;
@@ -602,15 +625,24 @@ function renderBudget(){
   $('#bSum').innerHTML=[['수입 예산 합계',won(iTot),''],['지출 예산 합계',won(alloc),''],[diff===0?'딱 맞아요':diff>0?'수입이 더 많아요':'지출이 더 많아요',(diff>0?'+':diff<0?'−':'')+won(Math.abs(diff)),diff<0?'neg':diff>0?'pos':''],['항목 수',draft.cats.length+'개'+(draft.cats.some(hasSubs)?' · 세부 '+draft.cats.reduce((a,c)=>a+(c.subs||[]).length,0)+'개':''),'']].map(([a,b,c])=>`<div><span>${a}</span><b class="${c}">${b}</b></div>`).join('');
   const pv=(v,auto,attrs)=>`<input ${attrs} data-f="prev" class="amt bprev" inputmode="numeric" value="${v!=null&&v!==''?fmt(v):''}" placeholder="${auto?fmt(auto):''}" aria-label="작년 결산">`;
   const keepI=A&&A.dataset.ii!=null?[A.dataset.ii,A.dataset.f]:null;
-  $('#it tbody').innerHTML=draft.incs.map((l,i)=>{const act=incAct[l.id]||0,b=+l.budget||0,left=b-act;
-    return `<tr><td><input data-ii="${i}" data-f="name" value="${esc(l.name)}" aria-label="수입 항목 이름" style="font-weight:700;min-width:130px"></td>
+  const toOpts=(l,i)=>{const k=incTo(l,draft),guess=l.to===undefined&&k;return `<select data-ii="${i}" data-f="to" aria-label="쓰는 곳" style="min-width:160px;${guess?'border-style:dashed':''}"><option value="">항목 없음 (전체에 씀)</option>${lineOpts(draft).replace(`value="${esc(k)}"`,`value="${esc(k)}" selected`)}${draft.cats.filter(hasSubs).map(c=>`<option value="${esc(c.id)}" ${k===c.id?'selected':''}>${esc(c.name)} (전체)</option>`).join('')}</select>${guess?'<div class="why">이름으로 짐작했어요 · 맞으면 그대로 두세요</div>':''}`};
+  const irow=(l,i)=>{const act=incAct[l.id]||0,b=+l.budget||0,left=b-act,isB=lineKind(l)==='budget';
+    return `<tr class="${isB?'budrow':''}"><td><input data-ii="${i}" data-f="name" value="${esc(l.name)}" aria-label="수입 항목 이름" style="font-weight:700;min-width:130px"></td>
     <td class="n">${pv(l.prev,prevAct.inc[nz(l.name)],`data-ii="${i}"`)}</td>
     <td class="n"><input data-ii="${i}" data-f="budget" class="amt" inputmode="numeric" style="text-align:right;min-width:120px" value="${b?fmt(b):''}" aria-label="올해 예산"></td>
+    <td>${isB?'<span class="budtag">교회에서 타 올 수 있는 한도</span>':toOpts(l,i)}</td>
     <td class="n pos">${act?'+'+fmt(act):'0'}</td><td class="n">${left<0?`<span class="pos">+${fmt(-left)} 초과</span>`:fmt(left)}</td>
     <td><input data-ii="${i}" data-f="note" class="bnote" value="${esc(l.note||'')}" aria-label="비고"></td>
-    <td><button class="ghost del" data-irm="${i}">삭제</button></td></tr>`}).join('')+
-    (incAct['']?`<tr><td><span class="note">미분류</span></td><td></td><td></td><td class="n pos">+${fmt(incAct[''])}</td><td></td><td class="note">수입·지출에서 수입 항목을 골라 주세요</td><td></td></tr>`:'')+
-    `<tr class="sum"><td>수입 합계</td><td class="n">${fmt(draft.incs.reduce((a,l)=>a+(l.prev!=null&&l.prev!==''?+l.prev:(prevAct.inc[nz(l.name)]||0)),0))}</td><td class="n">${fmt(iTot)}</td><td class="n pos">+${fmt(actAll)}</td><td class="n">${fmt(Math.max(0,iTot-actAll))}</td><td></td><td></td></tr>`;
+    <td><button class="ghost del" data-irm="${i}">삭제</button></td></tr>`};
+  const IB=draft.incs.map((l,i)=>[l,i]).filter(([l])=>lineKind(l)==='budget'),IO=draft.incs.map((l,i)=>[l,i]).filter(([l])=>lineKind(l)!=='budget');
+  const sumOf=A=>A.reduce((a,[l])=>a+(+l.budget||0),0);
+  $('#it tbody').innerHTML=`<tr class="grp"><td colspan="8">🏛 교회에서 타 오는 돈 <b>${fmt(sumOf(IB))}</b>원</td></tr>`+(IB.length?IB.map(([l,i])=>irow(l,i)).join(''):`<tr><td colspan="8" class="note">'예산지원' 이름의 수입 항목이 없어요. 수입 항목을 추가하고 이름을 '예산지원'으로 적어 주세요.</td></tr>`)+
+    `<tr class="grp"><td colspan="8">🙌 우리가 모으는 돈 (예상) <b>${fmt(sumOf(IO))}</b>원 <span class="note">— 어느 지출 항목에 쓰는 돈인지 고르면 그만큼 그 항목은 교회에서 덜 타 옵니다</span></td></tr>`+IO.map(([l,i])=>irow(l,i)).join('')+
+    (incAct['']?`<tr><td><span class="note">미분류</span></td><td></td><td></td><td></td><td class="n pos">+${fmt(incAct[''])}</td><td></td><td class="note">수입·지출에서 수입 항목을 골라 주세요</td><td></td></tr>`:'')+
+    `<tr class="sum"><td>수입 합계</td><td class="n">${fmt(draft.incs.reduce((a,l)=>a+(l.prev!=null&&l.prev!==''?+l.prev:(prevAct.inc[nz(l.name)]||0)),0))}</td><td class="n">${fmt(iTot)}</td><td></td><td class="n pos">+${fmt(actAll)}</td><td class="n">${fmt(Math.max(0,iTot-actAll))}</td><td></td><td></td></tr>`;
+  {const SM=shareMap(draft,G),gap=SM.shareTot-SM.bud;
+   $('#bSplit').innerHTML=`<div class="split"><span>지출 예산 <b>${fmt(alloc)}</b></span><span>=</span><span class="sb">🏛 교회에서 타 옴 <b>${fmt(SM.bud)}</b></span><span>+</span><span class="so">🙌 우리가 모음 (예상) <b>${fmt(iTot-SM.bud)}</b></span></div>`+
+    (draft.cats.length&&gap!==0?`<div class="warnbox" style="margin-top:8px">⚠ 항목별로 타 올 몫을 다 더하면 <b>${fmt(SM.shareTot)}</b>원인데, 예산지원은 <b>${fmt(SM.bud)}</b>원이에요 (${gap>0?fmt(gap)+'원 모자라요':fmt(-gap)+'원 남아요'}). 수입 예산과 지출 예산 합계가 같아야 맞아요.</div>`:'')}
   if(keepI){const el=$('#it').querySelector(`[data-ii="${keepI[0]}"][data-f="${keepI[1]}"]`);if(el&&el!==A)putCaret(el,AC)}
   $('#bEmpty').classList.toggle('hide',draft.cats.length>0);$('#bt').classList.toggle('hide',!draft.cats.length);
   $('#bt thead').innerHTML=`<tr><th>항목(구분)</th><th class="n">작년 결산</th><th class="n">처음 예산</th><th class="n">전용</th><th class="n">현재 예산</th><th class="n">지출</th><th class="n">남은 예산<div class="why">더 쓸 수 있는 돈</div></th><th class="n">집행률</th><th>비고</th><th></th></tr>`;  const a=document.activeElement,keep=a&&a.dataset.i!=null?[a.dataset.i,a.dataset.j??'',a.dataset.f]:null;
@@ -766,8 +798,8 @@ $('#bPreset').onclick=()=>{if(draft.cats.length&&!confirm('지금 적어 둔 지
 $('#bCopy').onclick=async()=>{let p;if(db){const s=await db.doc('ledger/'+(year-1)).get();p=s.exists?s.data():null}else p=LS.get('cl-b-'+(year-1),null);
   if(!p||!p.cats?.length)return toast((year-1)+'년 예산이 없습니다.');if(draft.cats.length&&!confirm(`지금 적어 둔 ${year}년 예산을 ${year-1}년 예산으로 바꿀까요?`))return;draft=JSON.parse(JSON.stringify(p));if(!draft.incs||!draft.incs.length)draft.incs=JSON.parse(JSON.stringify(DEF_INCS));renderBudget();toast((year-1)+'년 예산을 불러왔습니다. 저장을 눌러 주세요.')};
 $('#it').addEventListener('input',e=>{const t=e.target,i=t.dataset.ii;if(i==null)return;const o=draft.incs[i];
-  if(t.dataset.f==='budget'){o.budget=num(t.value);renderBudget()}else if(t.dataset.f==='prev'){const v=t.value.replace(/[^\d]/g,'');if(v===''){delete o.prev}else o.prev=+v;renderBudget()}else{o[t.dataset.f]=t.value;markDirty()}});
-$('#it').addEventListener('change',e=>{if(e.target.dataset.f==='name')renderBudget()});
+  if(t.dataset.f==='budget'){o.budget=num(t.value);renderBudget()}else if(t.dataset.f==='prev'){const v=t.value.replace(/[^\d]/g,'');if(v===''){delete o.prev}else o.prev=+v;renderBudget()}else if(t.dataset.f==='to'){o.to=t.value;renderBudget()}else{o[t.dataset.f]=t.value;markDirty()}});
+$('#it').addEventListener('change',e=>{if(e.target.dataset.f==='name'||e.target.dataset.f==='to'){if(e.target.dataset.f==='to')draft.incs[e.target.dataset.ii].to=e.target.value;renderBudget()}});
 $('#it').addEventListener('click',e=>{const b=e.target.closest('button[data-irm]');if(!b)return;const i=+b.dataset.irm,l=draft.incs[i];
   if(entries.some(x=>isIn(x)&&incOf(x,draft)===l.id))return toast('이 수입 항목으로 들어온 기록이 있어 지울 수 없습니다. 이름만 바꿔 주세요.');
   if(!confirm(`"${l.name||'(이름 없음)'}" 수입 항목을 삭제할까요?\n예산 ${won(+l.budget||0)}\n\n삭제 후 '저장'을 눌러야 실제로 지워집니다.`))return;
@@ -1137,24 +1169,40 @@ function renderHold(){const G=agg(),H=holdAgg(),z={carry:0,drawn:0,inc:0,out:0,h
   $('#rpCarryL').textContent=`작년에서 넘어온 돈 · 합계 ${won(carryList().reduce((a,r)=>a+(+r.amount||0),0))}`;
   const hc=$('#hCat').value;$('#hCat').innerHTML='<option value="">항목 구분 없이 (공통)</option>'+lineOpts();if(hc&&[...$('#hCat').options].some(o=>o.value===hc))$('#hCat').value=hc;
   if(!$('#hDate').value)$('#hDate').value=today().startsWith(String(year))?today():year+'-01-01';
-  const keys=[...budget.cats.map(c=>c.id),...['','~'].filter(k=>H[k])];let T={cur:0,drawn:0,out:0,hold:0};
-  $('#ht tbody').innerHTML=keys.map(k=>{const x=H[k]||z,cur=k&&k!=='~'?savedLine(G,k).cur:0,left=cur-x.drawn;T.cur+=cur;T.drawn+=x.drawn;T.out+=x.out;T.hold+=x.hold;
+  const SM=shareMap(budget,G),keys=[...budget.cats.map(c=>c.id),...['','~'].filter(k=>H[k])];let T={cur:0,inc:0,share:0,drawn:0,out:0,hold:0};
+  const tip=a=>a&&a.length?` title="${esc(a.join(', '))}"`:'';
+  const cells=(m,y,bold)=>{const more=m?m.share-y.drawn:0;return `<td class="n">${m?fmt(m.cur):''}</td><td class="n so"${tip(m&&m.lines)}>${m&&m.inc?fmt(m.inc):m?'0':''}</td><td class="n sb">${m?(bold?'<b>':'')+sgnz(m.share)+(bold?'</b>':''):''}</td><td class="n">${y.drawn?fmt(y.drawn):'0'}</td><td class="n ${more<0?'neg':''}">${m?(more<0?`<b>${sgnz(more)} 초과</b>`:fmt(more)):''}</td><td class="n">${fmt(y.out)}</td><td class="n ${y.hold<0?'neg':bold?'pos':''}">${bold?'<b>':''}${sgnz(y.hold)}${bold?'</b>':''}</td>`};
+  $('#ht tbody').innerHTML=keys.map(k=>{const x=H[k]||z,m=k&&k!=='~'?SM.M[k]:null;if(m){T.cur+=m.cur;T.inc+=m.inc;T.share+=m.share}T.drawn+=x.drawn;T.out+=x.out;T.hold+=x.hold;
     const c=k&&k!=='~'?catOf(k):null,sub=c&&hasSubs(c),open=hOpen.has(k);
-    let h=`<tr class="${sub?'hcat':''}" ${sub?`data-hk="${esc(k)}"`:''}><td>${sub?`<button type="button" class="hcaret" data-hk="${esc(k)}" aria-expanded="${open}" aria-label="${esc(poolName(k))} 세부 항목 ${open?'접기':'펼치기'}">${open?'▼':'▶'}</button>`:''}<b>${esc(poolName(k))}</b>${sub?` <span class="note">세부 ${c.subs.length}</span>`:''}</td><td class="n">${k&&k!=='~'?fmt(cur):''}</td><td class="n">${x.drawn?fmt(x.drawn):'0'}</td><td class="n ${left<0?'neg':''}">${k&&k!=='~'?sgnz(left):''}</td><td class="n">${fmt(x.out)}</td><td class="n ${x.hold<0?'neg':'pos'}"><b>${sgnz(x.hold)}</b></td></tr>`;
+    let h=`<tr class="${sub?'hcat':''}" ${sub?`data-hk="${esc(k)}"`:''}><td>${sub?`<button type="button" class="hcaret" data-hk="${esc(k)}" aria-expanded="${open}" aria-label="${esc(poolName(k))} 세부 항목 ${open?'접기':'펼치기'}">${open?'▼':'▶'}</button>`:''}<b>${esc(poolName(k))}</b>${sub?` <span class="note">세부 ${c.subs.length}</span>`:''}</td>${cells(m,x,true)}</tr>`;
     if(sub&&open){const S=holdSub(k),rows=[...c.subs.map(sb=>({nm:sb.name,sk:k+':'+sb.id,y:S[sb.id]})),...(S['']?[{nm:'세부 없이 적은 것',sk:'',y:S['']}]:[])];
-      h+=rows.map(r=>{const y=r.y||z,sc=r.sk?savedLine(G,r.sk).cur:0,sl=sc-y.drawn;return `<tr class="srow"><td><div class="subn"><span aria-hidden="true">└</span>${esc(r.nm)}</div></td><td class="n">${r.sk?fmt(sc):''}</td><td class="n">${y.drawn?fmt(y.drawn):'0'}</td><td class="n ${sl<0?'neg':''}">${r.sk?sgnz(sl):''}</td><td class="n">${fmt(y.out)}</td><td class="n ${y.hold<0?'neg':''}">${sgnz(y.hold)}</td></tr>`}).join('')}
+      h+=rows.map(r=>`<tr class="srow"><td><div class="subn"><span aria-hidden="true">└</span>${esc(r.nm)}</div></td>${cells(r.sk?SM.M[r.sk]:null,r.y||z,false)}</tr>`).join('')}
     return h}).join('')+
-    `<tr class="sum"><td>합계</td><td class="n">${fmt(T.cur)}</td><td class="n">${fmt(T.drawn)}</td><td class="n">${sgnz(T.cur-T.drawn)}</td><td class="n">${fmt(T.out)}</td><td class="n"><b>${sgnz(T.hold)}</b></td></tr>`;
-  $('#hSum').innerHTML=[['현재 예산',won(T.cur),''],['타 온 예산',won(T.drawn),''],['아직 안 타 옴',won(Math.max(0,T.cur-T.drawn)),''],['통장 잔액',(T.hold<0?'−':'')+won(Math.abs(T.hold)),T.hold<0?'neg':'pos']].map(([a,b,c])=>`<div><span>${a}</span><b class="${c}">${b}</b></div>`).join('');
+    (SM.un?`<tr class="unrow"><td><b>항목 없는 수입으로 채울 돈</b><div class="why">${esc(SM.unLines.join(' · '))} — 쓰는 곳을 정하지 않은 예상 수입</div></td><td></td><td class="n so">${fmt(SM.un)}</td><td class="n sb"><b>−${fmt(SM.un)}</b></td><td></td><td></td><td></td><td></td></tr>`:'')+
+    `<tr class="sum"><td>합계</td><td class="n">${fmt(T.cur)}</td><td class="n">${fmt(T.inc+SM.un)}</td><td class="n"><b>${sgnz(T.share-SM.un)}</b></td><td class="n">${fmt(T.drawn)}</td><td class="n">${sgnz(SM.bud-T.drawn)}</td><td class="n">${fmt(T.out)}</td><td class="n"><b>${sgnz(T.hold)}</b></td></tr>`;
+  const gap=(T.share-SM.un)-SM.bud;
+  $('#hGap').innerHTML=budget.cats.length&&gap!==0?`⚠ 항목별 타 올 몫 합계 <b>${fmt(T.share-SM.un)}</b>원과 예산지원 한도 <b>${fmt(SM.bud)}</b>원이 ${fmt(Math.abs(gap))}원 달라요. <a href="#budget">예산 설정</a>에서 수입 · 지출 예산 합계를 맞춰 주세요.`:'';$('#hGap').classList.toggle('hide',!$('#hGap').innerHTML);
+  const more=SM.bud-T.drawn;
+  $('#hSum').innerHTML=[['🏛 교회에서 타 올 수 있는 한도 (예산지원)',won(SM.bud),''],['타 온 예산',won(T.drawn),''],[more<0?'한도를 넘었어요':'더 타 올 수 있는 돈',(more<0?'−':'')+won(Math.abs(more)),more<0?'neg':''],['통장 잔액',(T.hold<0?'−':'')+won(Math.abs(T.hold)),T.hold<0?'neg':'pos']].map(([a,b,c])=>`<div><span>${a}</span><b class="${c}">${b}</b></div>`).join('');
+  $('#hNote').innerHTML=`지출 예산 ${won(T.cur)} 중 <b>${won(SM.bud)}</b>만 교회에서 타 오고, 나머지 <b>${won(T.cur-SM.bud)}</b>은 수련회비 · 찬조 등으로 우리가 모아요.`;
   const L=entries.filter(isBudIn).sort((a,b)=>String(b.date).localeCompare(String(a.date))||(b.at||0)-(a.at||0));
   $('#hEmpty').classList.toggle('hide',L.length>0);$('#hl').classList.toggle('hide',!L.length);
   $('#hl tbody').innerHTML=L.map(e=>`<tr><td>${esc(String(e.date).slice(5).replace('-','/'))}</td><td>${e.cat?esc(label(e)):'공통'}</td><td>${esc([e.place,e.purpose].filter(Boolean).join(' · '))}</td><td class="n pos"><b>+${won(e.amount)}</b></td><td><button class="ghost del" data-hdl="${esc(e.id)}">삭제</button></td></tr>`).join('')+
     (L.length?`<tr class="sum"><td>합계</td><td></td><td></td><td class="n pos">+${won(L.reduce((a,e)=>a+(+e.amount||0),0))}</td><td></td></tr>`:'');
-  $('#hSave').disabled=!canWrite}
-$('#hAmt').addEventListener('input',e=>{const v=amtFmt(e.target)});
+  $('#hSave').disabled=!canWrite;hHint()}
+function drawCheck(amt){const SM=shareMap(budget,agg()),k=$('#hCat').value,all=entries.filter(isBudIn),tot=all.reduce((a,e)=>a+(+e.amount||0),0),W=[];
+  let info=`예산지원 한도 ${won(SM.bud)} 중 ${won(tot)} 타 옴 · 더 타 올 수 있는 돈 ${won(Math.max(0,SM.bud-tot))}`;
+  if(amt&&tot+amt>SM.bud)W.push(`예산지원 한도 ${won(SM.bud)}을 ${won(tot+amt-SM.bud)} 넘어요.`);
+  if(k&&SM.M[k]){const [c,sb]=k.split(':'),got=all.filter(e=>e.cat===c&&(!sb||e.sub===sb)).reduce((a,e)=>a+(+e.amount||0),0),m=SM.M[k];
+    info=`<b>${esc(keyName(k))}</b> 타 올 몫 ${won(m.share)}${m.inc?` (예산 ${won(m.cur)} − 모을 돈 ${won(m.inc)})`:''} 중 ${won(got)} 타 옴 · 남은 몫 ${won(Math.max(0,m.share-got))}<br>`+info;
+    if(amt&&got+amt>m.share)W.push(`${keyName(k)}의 타 올 몫 ${won(m.share)}을 ${won(got+amt-m.share)} 넘어요.${m.inc?` 이 항목에는 따로 모으기로 한 돈(${esc(m.lines.join(' · '))}) ${won(m.inc)}이 있어요.`:''}`)}
+  return{info,W}}
+function hHint(){const r=drawCheck(num($('#hAmt').value));$('#hHint').innerHTML=r.info+(r.W.length?`<div class="warnbox" style="margin-top:6px">⚠ ${r.W.join('<br>⚠ ')}</div>`:'')}
+$('#hAmt').addEventListener('input',e=>{amtFmt(e.target);hHint()});$('#hCat').addEventListener('change',hHint);
 $('#ht').addEventListener('click',e=>{const t=e.target.closest('[data-hk]');if(!t)return;const k=t.dataset.hk;hOpen.has(k)?hOpen.delete(k):hOpen.add(k);try{localStorage.setItem('cl-hopen',JSON.stringify([...hOpen]))}catch{}renderHold()});
 $('#hf').addEventListener('submit',async ev=>{ev.preventDefault();const amt=num($('#hAmt').value),date=$('#hDate').value;
   if(!(amt>0))return toast('받은 금액을 적어 주세요.');if(!String(date).startsWith(String(year)))return toast(year+'년 날짜로 적어 주세요.');
+  {const r=drawCheck(amt);if(r.W.length&&!confirm('⚠ 타 올 수 있는 돈을 넘어요.\n\n'+r.W.join('\n')+'\n\n그래도 기록할까요?'))return}
   const [c,sb]=$('#hCat').value.split(':');
   const en={id:uid(),type:'in',kind:'budget',inc:budLineId(),date,cat:c||'',sub:sb||'',amount:amt,place:$('#hFrom').value.trim(),purpose:$('#hWhy').value.trim(),pay:'계좌이체',who:'',memo:'',detail:'',prepaid:false,payer:'',reimbursed:false,reimbursedAt:'',photos:[],at:Date.now()};
   try{await store.saveEntry(year,en);toast(`${won(amt)} 타 온 걸 기록했어요.`);$('#hAmt').value='';$('#hWhy').value='';$('#hAmt').focus()}catch(err){saveErr(err)}});
