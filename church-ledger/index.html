@@ -121,6 +121,8 @@ button.phb{color:var(--ink);font-weight:700}
 .warnbox b{display:block;font-size:18px;margin-bottom:2px}
 .recItem.done{border-color:var(--ok);background:light-dark(#eef6f1,#16241f)}.recdone{display:inline-block;margin-top:6px;padding:3px 10px;border-radius:999px;background:var(--ok);color:#fff;font-weight:800;font-size:13px}
 #pv{z-index:30}
+/* 예산 설정: 작년 결산 칸은 화면에서 숨김 (적어 둔 값은 그대로 보관) */
+#it tr>:nth-child(2),#bt tr>:nth-child(2){display:none}
 .nbadge{display:inline-block;min-width:20px;padding:0 6px;margin-left:2px;border-radius:999px;background:var(--red);color:#fff;font-size:12px;font-weight:800;line-height:20px;text-align:center}
 .clinfo{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;background:var(--paper);border:1px solid var(--rule);border-radius:10px;padding:12px 14px;font-size:15px}.clinfo span{color:var(--mute)}
 .clst{display:inline-block;padding:2px 10px;border-radius:999px;font-size:13px;font-weight:800;white-space:nowrap}.clst.wait{background:light-dark(#fdebd0,#3d2a10);color:light-dark(#8a4b00,#f5c27a)}.clst.done{background:var(--ok);color:#fff}.clst.rej{background:light-dark(#fde2e1,#3d1716);color:var(--red)}
@@ -708,18 +710,21 @@ $('#bt').addEventListener('click',e=>{const t=e.target.closest('button');if(!t)r
     const el=$('#bt').querySelector(`input[data-i="${t.dataset.addsub}"][data-j="${c.subs.length-1}"][data-f=name]`);el?.focus();el?.select();return}
   const i=t.dataset.rm;if(i==null)return;const c=draft.cats[i],j=t.dataset.rmj;
   if(j!=null){const x=c.subs[j];const k=c.id+':'+x.id;if(entries.some(e=>e.cat===c.id&&e.sub===x.id)||transfers.some(t=>t.from===k||t.to===k))return toast('기록이 있는 세부 항목은 지울 수 없습니다. 이름만 바꿔 주세요.');
-    c.subs.splice(j,1);if(!c.subs.length){delete c.subs;c.budget=0}renderBudget();return}
+    if(!confirm(`"${c.name} › ${x.name||'(이름 없음)'}" 세부 항목을 삭제할까요?\n예산 ${won(+x.budget||0)}\n\n삭제 후 '저장'을 눌러야 실제로 지워집니다.`))return;
+    c.subs.splice(j,1);if(!c.subs.length){delete c.subs;c.budget=0}renderBudget();toast('삭제했습니다. 저장을 눌러야 반영됩니다.');return}
   if(entries.some(x=>x.cat===c.id)||transfers.some(t=>keysOf(t.from)[0]===c.id||keysOf(t.to)[0]===c.id))return toast('기록이 있는 항목은 지울 수 없습니다. 이름만 바꿔 주세요.');
-  draft.cats.splice(i,1);renderBudget()});
+  if(!confirm(`"${c.name||'(이름 없음)'}" 항목을 삭제할까요?${hasSubs(c)?`\n세부 항목 ${c.subs.length}개도 같이 삭제됩니다.`:''}\n예산 ${won(hasSubs(c)?c.subs.reduce((a,x)=>a+(+x.budget||0),0):(+c.budget||0))}\n\n삭제 후 '저장'을 눌러야 실제로 지워집니다.`))return;
+  draft.cats.splice(i,1);renderBudget();toast('삭제했습니다. 저장을 눌러야 반영됩니다.')});
 $('#bAdd').onclick=()=>{draft.cats.push({id:uid(),name:'새 항목',budget:0});renderBudget();const ins=$('#bt').querySelectorAll('tr.crow input[data-f=name]');ins[ins.length-1]?.select()};
-$('#bPreset').onclick=()=>{draft.cats=PRESET.map(n=>({id:uid(),name:n,budget:0}));renderBudget()};
+$('#bPreset').onclick=()=>{if(draft.cats.length&&!confirm('지금 적어 둔 지출 예산 항목을 모두 지우고 기본 항목으로 바꿀까요?'))return;draft.cats=PRESET.map(n=>({id:uid(),name:n,budget:0}));renderBudget()};
 $('#bCopy').onclick=async()=>{let p;if(db){const s=await db.doc('ledger/'+(year-1)).get();p=s.exists?s.data():null}else p=LS.get('cl-b-'+(year-1),null);
-  if(!p||!p.cats?.length)return toast((year-1)+'년 예산이 없습니다.');draft=JSON.parse(JSON.stringify(p));if(!draft.incs||!draft.incs.length)draft.incs=JSON.parse(JSON.stringify(DEF_INCS));renderBudget();toast((year-1)+'년 예산을 불러왔습니다. 저장을 눌러 주세요.')};
+  if(!p||!p.cats?.length)return toast((year-1)+'년 예산이 없습니다.');if(draft.cats.length&&!confirm(`지금 적어 둔 ${year}년 예산을 ${year-1}년 예산으로 바꿀까요?`))return;draft=JSON.parse(JSON.stringify(p));if(!draft.incs||!draft.incs.length)draft.incs=JSON.parse(JSON.stringify(DEF_INCS));renderBudget();toast((year-1)+'년 예산을 불러왔습니다. 저장을 눌러 주세요.')};
 $('#it').addEventListener('input',e=>{const t=e.target,i=t.dataset.ii;if(i==null)return;const o=draft.incs[i];
   if(t.dataset.f==='budget'){o.budget=num(t.value);renderBudget()}else if(t.dataset.f==='prev'){const v=t.value.replace(/[^\d]/g,'');if(v===''){delete o.prev}else o.prev=+v;renderBudget()}else{o[t.dataset.f]=t.value;markDirty()}});
 $('#it').addEventListener('change',e=>{if(e.target.dataset.f==='name')renderBudget()});
 $('#it').addEventListener('click',e=>{const b=e.target.closest('button[data-irm]');if(!b)return;const i=+b.dataset.irm,l=draft.incs[i];
   if(entries.some(x=>isIn(x)&&incOf(x,draft)===l.id))return toast('이 수입 항목으로 들어온 기록이 있어 지울 수 없습니다. 이름만 바꿔 주세요.');
+  if(!confirm(`"${l.name||'(이름 없음)'}" 수입 항목을 삭제할까요?\n예산 ${won(+l.budget||0)}\n\n삭제 후 '저장'을 눌러야 실제로 지워집니다.`))return;
   draft.incs.splice(i,1);if(!draft.incs.length)draft.incs=JSON.parse(JSON.stringify(DEF_INCS));renderBudget()});
 $('#iAdd').onclick=()=>{draft.incs.push({id:uid(),name:'새 수입 항목',budget:0});renderBudget();const ins=$('#it').querySelectorAll('input[data-f=name]');ins[ins.length-1]?.select()};
 $('#bSave').onclick=async()=>{const b=$('#bSave');b.disabled=true;
