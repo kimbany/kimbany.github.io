@@ -202,7 +202,7 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
   <div id="bEmpty" class="empty hide">아직 항목이 없습니다.<div class="row" style="justify-content:center;margin-top:12px"><button id="bPreset">기본 항목 넣기</button><button id="bCopy">작년 예산 복사</button></div></div>
   <div class="row" style="margin-top:14px;justify-content:space-between">
     <div class="row"><button id="bAdd">+ 항목 추가</button><button id="tOpen">⇄ 예산 옮기기</button></div>
-    <div class="row"><span id="bDirty" class="note"></span><button id="bSave" class="pri">예산 저장</button></div>
+    <div class="row"><span id="bDirty" class="note"></span><button type="button" id="bUndo" class="ghost" disabled title="되돌리기 (Ctrl+Z)">↶ 되돌리기</button><button type="button" id="bRedo" class="ghost" disabled title="다시 하기 (Ctrl+Y)">↷ 다시</button><button id="bSave" class="pri">예산 저장</button></div>
   </div>
   <form id="tf" class="card fgrid hide" style="margin-top:18px;max-width:600px" autocomplete="off">
     <h2 style="font-size:19px;margin:0">예산 옮기기 (전용)</h2>
@@ -476,12 +476,24 @@ const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const won=n=>(Math.round(+n||0)).toLocaleString('ko-KR')+'원';
 const num=s=>+(String(s??'').replace(/[^\d-]/g,''))||0;
+/* ---------- 숫자 칸: 쉼표를 넣어도 커서가 제자리에 ---------- */
+const digBefore=el=>el.value.slice(0,el.selectionStart).replace(/\D/g,'').length;
+function caretAtDig(el,d){let p=0;if(d>0){let c=0;for(;p<el.value.length;p++)if(/\d/.test(el.value[p])&&++c===d){p++;break}}try{el.setSelectionRange(p,p)}catch{}}
+function amtFmt(el){const d=el.selectionStart==null?null:digBefore(el),v=num(el.value),nv=v?fmt(v):'';
+  if(el.value!==nv){el.value=nv;if(d!=null&&document.activeElement===el)caretAtDig(el,d)}return v}
+const caretOf=el=>{try{return el&&el.selectionStart!=null?(el.classList.contains('amt')?{d:digBefore(el)}:{p:el.selectionStart}):null}catch{return null}};
+function putCaret(el,c){el.focus();if(!c){const v=el.value.length;try{el.setSelectionRange(v,v)}catch{}return}if(c.d!=null)caretAtDig(el,c.d);else try{el.setSelectionRange(c.p,c.p)}catch{}}
+// 쉼표 바로 뒤에서 지우기를 누르면 쉼표 대신 그 앞 숫자를 지움
+document.addEventListener('beforeinput',e=>{const el=e.target;if(!(el instanceof HTMLInputElement)||!el.value.includes(',')||el.selectionStart!==el.selectionEnd)return;
+  const p=el.selectionStart;if(e.inputType==='deleteContentBackward'&&el.value[p-1]===',')el.setSelectionRange(p-1,p-1);else if(e.inputType==='deleteContentForward'&&el.value[p]===',')el.setSelectionRange(p+1,p+1)},true);
+
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const toast=t=>{const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>e.classList.remove('on'),2200)};
 const PRESET=['예배비','교육비','선교비','구제비','봉사비','관리비','인건비','행정비','예비비'];
 
 let db=null,mode='wait',year=new Date().getFullYear(),years=[year];
+const SAVED_Y=(()=>{try{return +JSON.parse(localStorage.getItem('cl-year'))||0}catch{return 0}})(); // 새로고침해도 보던 연도 그대로
 let budget={total:0,cats:[]},draft=null,entries=[],transfers=[],rosters={},editId=null,unsub=[],canWrite=true;
 
 /* ---------- 저장소: 공유 DB, 없으면 이 브라우저 ---------- */
@@ -502,7 +514,7 @@ const store={
   async saveYears(l){if(db)return db.doc('meta/years').set({list:l});LS.set('cl-years',l)}
 };
 function listen(y){
-  loadPrev(y);
+  if(y)LS.set('cl-year',y);loadPrev(y);
   unsub.forEach(f=>f());unsub=[];entries=[];transfers=[];rosters={};
   if(!db){budget=LS.get('cl-b-'+y,{total:0,cats:[]});entries=LS.get('cl-e-'+y,[]);transfers=LS.get('cl-t-'+y,[]);rosters=LS.get('cl-ro-'+y,{});if(!draft||(!draft.cats.length&&!draft.total))resetDraft();render();return}
   const t=setTimeout(()=>warn('장부 데이터에 아직 연결되지 않았습니다. 잠시 후 다시 확인해 주세요.'),10000);
@@ -573,7 +585,7 @@ function renderHead(){
   $('#hMeter').style.width=Math.min(p,100)+'%';
 }
 function renderBudget(){
-  const G=agg(),alloc=allocOf(draft),A=document.activeElement;
+  bTrack();const G=agg(),alloc=allocOf(draft),A=document.activeElement,AC=caretOf(A);
   const incAct={};for(const e of entries)if(isIn(e)){const k=incOf(e,draft);incAct[k]=(incAct[k]||0)+(+e.amount||0)}
   const iTot=draft.incs.reduce((a,l)=>a+(+l.budget||0),0),diff=iTot-alloc,actAll=Object.values(incAct).reduce((a,v)=>a+v,0);
   $('#bSum').innerHTML=[['수입 예산 합계',won(iTot),''],['지출 예산 합계',won(alloc),''],[diff===0?'딱 맞아요':diff>0?'수입이 더 많아요':'지출이 더 많아요',(diff>0?'+':diff<0?'−':'')+won(Math.abs(diff)),diff<0?'neg':diff>0?'pos':''],['항목 수',draft.cats.length+'개'+(draft.cats.some(hasSubs)?' · 세부 '+draft.cats.reduce((a,c)=>a+(c.subs||[]).length,0)+'개':''),'']].map(([a,b,c])=>`<div><span>${a}</span><b class="${c}">${b}</b></div>`).join('');
@@ -588,7 +600,7 @@ function renderBudget(){
     <td><button class="ghost del" data-irm="${i}">삭제</button></td></tr>`}).join('')+
     (incAct['']?`<tr><td><span class="note">미분류</span></td><td></td><td></td><td class="n pos">+${fmt(incAct[''])}</td><td></td><td class="note">수입·지출에서 수입 항목을 골라 주세요</td><td></td></tr>`:'')+
     `<tr class="sum"><td>수입 합계</td><td class="n">${fmt(draft.incs.reduce((a,l)=>a+(l.prev!=null&&l.prev!==''?+l.prev:(prevAct.inc[nz(l.name)]||0)),0))}</td><td class="n">${fmt(iTot)}</td><td class="n pos">+${fmt(actAll)}</td><td class="n">${fmt(Math.max(0,iTot-actAll))}</td><td></td><td></td></tr>`;
-  if(keepI){const el=$('#it').querySelector(`[data-ii="${keepI[0]}"][data-f="${keepI[1]}"]`);if(el&&el!==A){el.focus();const v=el.value.length;el.setSelectionRange(v,v)}}
+  if(keepI){const el=$('#it').querySelector(`[data-ii="${keepI[0]}"][data-f="${keepI[1]}"]`);if(el&&el!==A)putCaret(el,AC)}
   $('#bEmpty').classList.toggle('hide',draft.cats.length>0);$('#bt').classList.toggle('hide',!draft.cats.length);
   $('#bt thead').innerHTML=`<tr><th>항목(구분)</th><th class="n">작년 결산</th><th class="n">처음 예산</th><th class="n">전용</th><th class="n">현재 예산</th><th class="n">지출</th><th class="n">남은 예산<div class="why">더 쓸 수 있는 돈</div></th><th class="n">집행률</th><th>비고</th><th></th></tr>`;  const a=document.activeElement,keep=a&&a.dataset.i!=null?[a.dataset.i,a.dataset.j??'',a.dataset.f]:null;
   const amtIn=(i,j,v,ro)=>ro?`<span class="sumv">${fmt(v)}</span>`:`<input data-i="${i}" ${j!==''?`data-j="${j}"`:''} data-f="budget" class="amt" inputmode="numeric" style="text-align:right;min-width:120px" value="${v?fmt(v):''}" aria-label="예산">`;
@@ -611,7 +623,7 @@ function renderBudget(){
     const ek=c.id+':';if(hasSubs(c)&&(G.O[ek]||G.I[ek]))h+=`<tr class="srow"><td><div class="subn note"><span aria-hidden="true">└</span>기타</div></td><td></td><td></td>${mid(lineOf(G,ek,0),ek)}<td></td><td></td></tr>`;
     return h}).join('')+
     (draft.cats.length?`<tr class="sum"><td>지출 합계</td><td class="n">${fmt(draft.cats.reduce((a,c)=>a+(hasSubs(c)?c.subs.reduce((b,x)=>b+pvv(x,c,x),0):pvv(c,c)),0))}</td><td class="n">${fmt(alloc)}</td><td></td><td class="n">${fmt(alloc)}</td><td class="n">${fmt(G.outAll)}</td><td class="n">${sgnz(alloc-G.outAll)}</td><td class="n">${pctHTML(G.outAll,alloc)}</td><td></td><td></td></tr>`:'');
-  if(keep){const el=tb.querySelector(`[data-i="${keep[0]}"]${keep[1]!==''?`[data-j="${keep[1]}"]`:':not([data-j])'}[data-f="${keep[2]}"]`);if(el){el.focus();const v=el.value.length;el.setSelectionRange(v,v)}}
+  if(keep){const el=tb.querySelector(`[data-i="${keep[0]}"]${keep[1]!==''?`[data-j="${keep[1]}"]`:':not([data-j])'}[data-f="${keep[2]}"]`);if(el)putCaret(el,AC)}
   $('#bDirty').textContent=dirty()?'저장하지 않은 변경이 있습니다':'';$('#bSave').disabled=!dirty()||!canWrite;
 }
 function renderMonthly(){
@@ -699,10 +711,33 @@ function tInfo(){const G=agg(),f=$('#tFrom').value,to=$('#tTo').value,amt=num($(
   w.textContent=f&&to&&f===to?'보낼 곳과 받을 곳이 같습니다.':amt&&f&&amt>fr?`보낼 곳에 남은 돈(${won(fr)})보다 많습니다. 그래도 옮기려면 한 번 더 누르세요.`:'';w.classList.toggle('hide',!w.textContent)}
 
 /* ---------- 예산 편집 ---------- */
+// 되돌리기(Ctrl+Z) · 다시 하기(Ctrl+Y / Ctrl+Shift+Z): 예산 칸은 고칠 때마다 다시 그려져서 브라우저 기본 되돌리기가 안 되므로 직접 기록합니다.
+let bU=[],bR=[],bObj=null,bLast='',bAt=0,bFld='';
+function bTrack(){if(!draft)return;const j=JSON.stringify(draft);
+  if(draft!==bObj){bObj=draft;bLast=j;bU=[];bR=[];bBtns();return}
+  if(j===bLast)return;const a=document.activeElement,f=a&&a.dataset?[a.dataset.i,a.dataset.j,a.dataset.ii,a.dataset.f].join('/'):'',now=Date.now();
+  if(!(f&&f===bFld&&now-bAt<1200&&bU.length))bU.push(bLast);if(bU.length>200)bU.shift();bR=[];bLast=j;bAt=now;bFld=f;bBtns()}
+function bBtns(){const u=$('#bUndo'),r=$('#bRedo');if(u)u.disabled=!bU.length;if(r)r.disabled=!bR.length}
+function bStep(back){const F=back?bU:bR,T=back?bR:bU;if(!F.length)return toast(back?'더 되돌릴 것이 없습니다.':'다시 할 것이 없습니다.');
+  T.push(JSON.stringify(draft));const j=F.pop();draft=JSON.parse(j);bObj=draft;bLast=j;bFld='';renderBudget();bBtns()}
+$('#bUndo').onclick=()=>bStep(true);$('#bRedo').onclick=()=>bStep(false);
+addEventListener('keydown',e=>{if(!(e.ctrlKey||e.metaKey)||e.altKey)return;const k=e.key.toLowerCase();if(k!=='z'&&k!=='y')return;
+  if($('#v-budget').classList.contains('hide'))return;const a=document.activeElement;if(a&&a!==document.body&&!$('#v-budget').contains(a))return;
+  e.preventDefault();bStep(k==='z'&&!e.shiftKey)});
+// 다른 숫자 칸(쉼표가 자동으로 들어가는 칸)도 Ctrl+Z가 되도록 칸마다 기록
+const fU=new WeakMap(),fR=new WeakMap();
+document.addEventListener('beforeinput',e=>{const el=e.target;if(!(el instanceof HTMLInputElement)||el.inputMode!=='numeric'||el.closest('#v-budget'))return;
+  if(e.inputType==='historyUndo'||e.inputType==='historyRedo')return;const u=fU.get(el)||[],now=Date.now();
+  if(!(u.length&&now-(el._fAt||0)<1000))u.push(el.value);el._fAt=now;fU.set(el,u.slice(-100));fR.set(el,[])},true);
+document.addEventListener('keydown',e=>{const el=e.target;if(!(e.ctrlKey||e.metaKey)||!(el instanceof HTMLInputElement)||el.inputMode!=='numeric'||el.closest('#v-budget'))return;
+  const k=e.key.toLowerCase(),back=k==='z'&&!e.shiftKey,fwd=k==='y'||(k==='z'&&e.shiftKey);if(!back&&!fwd)return;
+  const F=(back?fU:fR).get(el)||[];if(!F.length)return;e.preventDefault();const T=(back?fR:fU).get(el)||[];T.push(el.value);(back?fR:fU).set(el,T);
+  el.value=F.pop();el._fAt=0;const v=el.value.length;try{el.setSelectionRange(v,v)}catch{}el.dispatchEvent(new Event('input',{bubbles:true}))},true);
+
 $('#bt').addEventListener('input',e=>{const t=e.target,i=t.dataset.i,j=t.dataset.j;if(i==null)return;
   const o=j!=null?draft.cats[i].subs[j]:draft.cats[i];
   if(t.dataset.f==='budget'){o.budget=num(t.value);renderBudget()}else if(t.dataset.f==='prev'){const v=t.value.replace(/[^\d]/g,'');if(v===''){delete o.prev}else o.prev=+v;renderBudget()}else{o[t.dataset.f]=t.value;markDirty()}});
-function markDirty(){$('#bDirty').textContent=dirty()?'저장하지 않은 변경이 있습니다':'';$('#bSave').disabled=!dirty()||!canWrite}
+function markDirty(){bTrack();$('#bDirty').textContent=dirty()?'저장하지 않은 변경이 있습니다':'';$('#bSave').disabled=!dirty()||!canWrite}
 $('#bt').addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
   if(t.dataset.tk!=null){trFilter=t.dataset.tk;renderTransfers();$('#tl').scrollIntoView({behavior:'smooth',block:'start'});return}
   if(t.dataset.addsub!=null){const c=draft.cats[t.dataset.addsub];c.subs=c.subs||[];
@@ -739,7 +774,7 @@ $('#tOpen').onclick=()=>{if(dirty())return toast('예산을 먼저 저장해 주
   $('#tf').classList.remove('hide');tInfo();$('#tf').scrollIntoView({behavior:'smooth',block:'nearest'});$('#tFrom').focus()};
 $('#tClose').onclick=()=>$('#tf').classList.add('hide');
 ['#tFrom','#tTo'].forEach(x=>$(x).addEventListener('change',()=>{$('#tSave').dataset.sure='';$('#tSave').textContent='옮기기';tInfo()}));
-$('#tAmt').addEventListener('input',e=>{const v=num(e.target.value);e.target.value=v?fmt(v):'';$('#tSave').dataset.sure='';$('#tSave').textContent='옮기기';tInfo()});
+$('#tAmt').addEventListener('input',e=>{const v=amtFmt(e.target);$('#tSave').dataset.sure='';$('#tSave').textContent='옮기기';tInfo()});
 $('#tf').addEventListener('submit',async ev=>{ev.preventDefault();
   const t={id:uid(),date:$('#tDate').value,from:$('#tFrom').value,to:$('#tTo').value,amount:num($('#tAmt').value),reason:$('#tWhy').value.trim(),at:Date.now()};
   if(!t.from||!t.to)return toast('보낼 곳과 받을 곳을 골라 주세요.');if(t.from===t.to)return toast('보낼 곳과 받을 곳이 같습니다.');
@@ -756,7 +791,7 @@ $('#tl').addEventListener('click',async e=>{const b=e.target.closest('button');i
 function saveErr(e){if(e&&e.code==='invalid_argument'){canWrite=false;warn('이 장부를 볼 수만 있는 권한입니다. 기록하려면 소유자에게 편집 권한을 요청하세요.')}else toast('저장하지 못했습니다. 다시 시도해 주세요.');render()}
 
 /* ---------- 지출 입력 ---------- */
-document.querySelectorAll('#eAmt').forEach(i=>i.addEventListener('input',()=>{const v=num(i.value);i.value=v?v.toLocaleString('ko-KR'):''}));
+document.querySelectorAll('#eAmt').forEach(i=>i.addEventListener('input',()=>amtFmt(i)));
 /* ---------- 사진 ---------- */
 let ph=[],phRemoved=[];const PH_MAX=5;
 async function shrink(file){const url=URL.createObjectURL(file);
@@ -868,7 +903,7 @@ function rCalc(){const k=$('#rKey').value,G=agg(),L=k?savedLine(G,k):null;
     `<tr><td>걷어야 할 돈</td><td></td><td></td><td class="n">${won(need)}</td></tr>`+
     `<tr><td><b>${diff>=0?'남는 돈':'모자란 돈'}</b></td><td></td><td></td><td class="n ${diff<0?'neg':'pos'}"><b>${diff>=0?'+':'−'}${won(Math.abs(diff))}</b></td></tr>`;
   LS.set(RK(),rState());renderPay()}
-$('#rf').addEventListener('input',e=>{const t=e.target;if(t.classList.contains('amt')){const v=num(t.value);t.value=v?fmt(v):''}
+$('#rf').addEventListener('input',e=>{const t=e.target;if(t.classList.contains('amt')){const v=amtFmt(t)}
   if(t.id==='rNights'){$('#rDays').value=Math.max(1,(+t.value||0)+1)}rCalc()});
 $('#rf').addEventListener('change',()=>rCalc());
 $('#rKey').addEventListener('change',()=>{rFromLedger();rCalc();pReset()});
@@ -1028,7 +1063,7 @@ $('#recNew').onclick=()=>openRec(null);
 $('#recX').onclick=()=>$('#recM').classList.add('hide');
 $('#recPayAdd').onclick=()=>{$('#recPays').insertAdjacentHTML('beforeend',recPayRow({}));recCalc()};
 $('#recPays').addEventListener('click',e=>{if(e.target.classList.contains('rpD')){e.target.closest('.rp2').remove();recCalc()}});
-$('#recF').addEventListener('input',e=>{if(e.target.classList.contains('amt')){const v=num(e.target.value);e.target.value=v?fmt(v):''}recCalc()});
+$('#recF').addEventListener('input',e=>{if(e.target.classList.contains('amt')){const v=amtFmt(e.target)}recCalc()});
 $('#recF').addEventListener('submit',e=>{e.preventDefault();const pays=[...document.querySelectorAll('#recPays .rp2')].map(r=>({name:r.querySelector('.rpN').value.trim(),amount:num(r.querySelector('.rpA').value)})).filter(x=>x.name||x.amount);
   if(!$('#recCat').value)return toast('지출 항목을 골라 주세요.');if(!pays.length)return toast('받는 곳을 하나 이상 적어 주세요.');
   const r={id:recEdit||uid(),name:$('#recName').value.trim()||'반복 기록',key:$('#recCat').value,pays,inc:$('#recInc').value,incAmt:num($('#recIncAmt').value),incFrom:$('#recIncFrom').value.trim(),pay:$('#recPay').value};
@@ -1079,7 +1114,7 @@ function renderHold(){const G=agg(),H=holdAgg(),z={carry:0,drawn:0,inc:0,out:0,h
   $('#hl tbody').innerHTML=L.map(e=>`<tr><td>${esc(String(e.date).slice(5).replace('-','/'))}</td><td>${e.cat?esc(label(e)):'공통'}</td><td>${esc([e.place,e.purpose].filter(Boolean).join(' · '))}</td><td class="n pos"><b>+${won(e.amount)}</b></td><td><button class="ghost del" data-hdl="${esc(e.id)}">삭제</button></td></tr>`).join('')+
     (L.length?`<tr class="sum"><td>합계</td><td></td><td></td><td class="n pos">+${won(L.reduce((a,e)=>a+(+e.amount||0),0))}</td><td></td></tr>`:'');
   $('#hSave').disabled=!canWrite}
-$('#hAmt').addEventListener('input',e=>{const v=num(e.target.value);e.target.value=v?fmt(v):''});
+$('#hAmt').addEventListener('input',e=>{const v=amtFmt(e.target)});
 $('#hf').addEventListener('submit',async ev=>{ev.preventDefault();const amt=num($('#hAmt').value),date=$('#hDate').value;
   if(!(amt>0))return toast('받은 금액을 적어 주세요.');if(!String(date).startsWith(String(year)))return toast(year+'년 날짜로 적어 주세요.');
   const [c,sb]=$('#hCat').value.split(':');
@@ -1145,7 +1180,7 @@ $('#rpOrg').addEventListener('input',e=>{rpCfg.org=e.target.value;rpSave();rende
 $('#rpDay').addEventListener('input',e=>{rpCfg.day=e.target.value;rpSave();renderReport()});
 $('#rpCarryAdd').onclick=()=>{setCarry([...carryList(),{cat:'',amount:0}]);renderCarryRows();render();const l=[...document.querySelectorAll('#rpCarryRows .rcAmt')].pop();if(l)l.focus()};
 $('#rpCarryRows').addEventListener('input',e=>{const i=+e.target.dataset.ci;if(isNaN(i))return;const L=carryList().map(r=>({...r}));if(!L[i])return;
-  if(e.target.classList.contains('rcAmt')){const v=num(e.target.value);e.target.value=v?fmt(v):'';L[i].amount=v}else L[i].cat=e.target.value;setCarry(L);render()});
+  if(e.target.classList.contains('rcAmt')){const v=amtFmt(e.target);L[i].amount=v}else L[i].cat=e.target.value;setCarry(L);render()});
 $('#rpCarryRows').addEventListener('click',e=>{const d=e.target.dataset.cdel;if(d==null)return;setCarry(carryList().filter((_,i)=>i!==+d));renderCarryRows();render()});
 $('#rpPrint').onclick=()=>{const t=document.title;document.title=$('#rpDoc h3').textContent.trim();window.print();setTimeout(()=>document.title=t,800)};
 $('#eKind').addEventListener('change',applyType);
@@ -1177,7 +1212,7 @@ function renderPay(){if(!$('#pt'))return;const ppl=roster(),key=$('#rKey').value
     (rows.length?`<tr class="sum"><td>합계</td><td></td><td class="n">${won(tDue)}</td><td class="n pos">+${won(tPaid)}</td><td></td><td></td><td></td></tr>`:'');
   const ok=!!key&&canWrite;$('#pAdd').disabled=!ok}
 $('#pType').addEventListener('change',()=>{const f=feeFor($('#pType').value);if(f||$('#pType').value==='etc'){$('#pDue').value=f?fmt(f):'';pTouched=false}});
-$('#pDue').addEventListener('input',e=>{const v=num(e.target.value);e.target.value=v?fmt(v):'';pTouched=true});
+$('#pDue').addEventListener('input',e=>{const v=amtFmt(e.target);pTouched=true});
 $('#pUnpaid').addEventListener('change',renderPay);
 $('#pInc').addEventListener('change',()=>{if(roster().length)saveRoster(roster()).catch(saveErr)});
 $('#pCancel').onclick=pReset;
@@ -1200,7 +1235,7 @@ $('#pt').addEventListener('click',async e=>{const b=e.target.closest('button');i
 const closeRcv=()=>{$('#rcvM').classList.add('hide');pRcv=null};
 $('#rcvX').onclick=closeRcv;$('#rcvM').addEventListener('click',e=>{if(e.target.id==='rcvM')closeRcv()});
 addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#rcvM').classList.contains('hide'))closeRcv()});
-$('#rcvAmt').addEventListener('input',e=>{const v=num(e.target.value);e.target.value=v?fmt(v):''});
+$('#rcvAmt').addEventListener('input',e=>{const v=amtFmt(e.target)});
 $('#rcv').addEventListener('submit',async ev=>{ev.preventDefault();const p=pRcv;if(!p)return;const amt=num($('#rcvAmt').value),date=$('#rcvDate').value;
   if(!(amt>0))return toast('받은 금액을 적어 주세요.');if(!String(date).startsWith(String(year)))return toast(year+'년 날짜로 적어 주세요.');
   const [c,sb]=$('#rKey').value.split(':');
@@ -1269,7 +1304,7 @@ function showGate(msg,showLogin){$('#gate').classList.remove('hide');$('#gateMsg
 function hideGate(){$('#gate').classList.add('hide');document.querySelector('nav').classList.remove('hide');document.querySelector('main').classList.remove('hide')}
 
 async function startLedger(){
-  const ys=await store.years();years=[...new Set([...years,...ys])];fillYears();
+  const ys=await store.years();years=[...new Set([...years,...ys])];if(SAVED_Y&&years.includes(SAVED_Y)&&SAVED_Y!==year){year=SAVED_Y;draft=null}fillYears();
   if(!ys.includes(year)&&canWrite){try{await store.saveYears(years)}catch{}}
   listen(year);rpWatch();watchClaims();
 }

@@ -301,7 +301,9 @@ function fillItems(sel){const v=sel??$('#cItem').value,L=items&&items.items||[];
 function resetForm(){edit=null;ph=[];renderPh();$('#cf').reset();const last=LS.get('cl-claimer',{});
   $('#cName').value=last.name||'';$('#cContact').value=telFmt(tel);$('#cBank').value=last.bank||'';$('#cAcct').value=last.account||'';$('#cHolder').value=last.holder||'';
   $('#cDate').value=today();$('#cfT').textContent='청구서 작성';$('#rejInfo').classList.add('hide');$('#cSave').textContent='청구서 내기';$('#cCancel').classList.add('hide');$('#cDel').classList.add('hide');$('#pinBox').classList.remove('hide');$('#cPin').required=$('#cPin2').required=true;fillItems('')}
-$('#cAmt').addEventListener('input',e=>{const v=num(e.target.value);e.target.value=v?fmt(v):''});
+$('#cAmt').addEventListener('input',e=>{const el=e.target,d=el.value.slice(0,el.selectionStart).replace(/\D/g,'').length,v=num(el.value),nv=v?fmt(v):'';
+  if(el.value!==nv){el.value=nv;let p=0;if(d>0){let k=0;for(;p<nv.length;p++)if(/\d/.test(nv[p])&&++k===d){p++;break}}try{el.setSelectionRange(p,p)}catch{}}});
+$('#cAmt').addEventListener('beforeinput',e=>{const el=e.target,p=el.selectionStart;if(p!==el.selectionEnd)return;if(e.inputType==='deleteContentBackward'&&el.value[p-1]===',')el.setSelectionRange(p-1,p-1);else if(e.inputType==='deleteContentForward'&&el.value[p]===',')el.setSelectionRange(p+1,p+1)});
 $('#cCancel').onclick=()=>{resetForm();location.hash='list'};
 $('#cDel').onclick=async()=>{if(!edit)return;const d=edit;
   if(!confirm(`이 청구서를 삭제할까요?\n${d.item&&d.item.label||''} · ${fmt(d.amount)}원\n삭제하면 되돌릴 수 없어요.`))return;
