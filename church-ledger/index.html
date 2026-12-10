@@ -121,6 +121,8 @@ button.phb{color:var(--ink);font-weight:700}
 .warnbox b{display:block;font-size:18px;margin-bottom:2px}
 .recItem.done{border-color:var(--ok);background:light-dark(#eef6f1,#16241f)}.recdone{display:inline-block;margin-top:6px;padding:3px 10px;border-radius:999px;background:var(--ok);color:#fff;font-weight:800;font-size:13px}
 #pv{z-index:30}
+#ht tr.hcat{cursor:pointer}#ht tr.hcat:hover{background:var(--bg)}.hcaret{border:0;background:none;padding:0 8px 0 0;min-height:0;font-size:13px;color:var(--wine);cursor:pointer}
+#v-settings.locked .wrap>*:not(h2):not(#setLock){display:none!important}#v-settings:not(.locked) #setLock{display:none}
 /* 예산 설정: 작년 결산 칸은 화면에서 숨김 (적어 둔 값은 그대로 보관) */
 #it tr>:nth-child(2),#bt tr>:nth-child(2){display:none}
 .nbadge{display:inline-block;min-width:20px;padding:0 6px;margin-left:2px;border-radius:999px;background:var(--red);color:#fff;font-size:12px;font-weight:800;line-height:20px;text-align:center}
@@ -378,8 +380,15 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
   <div id="rpDoc" class="rp"></div>
 </div></section>
 
-<section class="band hide" id="v-settings"><div class="wrap">
+<section class="band hide locked" id="v-settings"><div class="wrap">
   <h2>설정</h2>
+  <div id="setLock" class="card" style="max-width:420px">
+    <h2 style="font-size:19px;margin-bottom:6px">🔒 설정은 잠겨 있어요</h2>
+    <p class="note">재정부 <b>핀번호</b>를 넣어야 열립니다. 열고 10분이 지나거나 새로고침하면 다시 잠겨요.</p>
+    <form id="setLockF" class="row" style="gap:8px;margin-top:12px" autocomplete="off">
+      <input id="setPin" type="password" inputmode="numeric" pattern="[0-9]{4,12}" required autocomplete="off" placeholder="핀번호" aria-label="핀번호" style="flex:1 1 160px">
+      <button class="pri">열기</button></form>
+  </div>
   <p id="setNone" class="note">핀번호 바꾸기는 Firebase 로 연결된 장부에서만 나옵니다.</p>
   <div id="mem" class="card hide" style="max-width:520px">
     <h2 style="font-size:19px;margin-bottom:6px">핀번호 바꾸기</h2>
@@ -871,9 +880,18 @@ $('#addYear').onclick=async()=>{const y=Math.max(...years)+1;years.push(y);year=
 /* ---------- 화면 전환 ---------- */
 function route(){const h=location.hash.slice(1),V=['budget','monthly','entries','hold','claims','retreat','report','settings'],sv=h==='retreat-pay'?'pay':'calc',v=h==='retreat-pay'?'retreat':V.includes(h)?h:'budget';
   for(const k of V)$('#v-'+k).classList.toggle('hide',k!==v);
-  document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===v));renderEntries();if(v==='report')renderReport();if(v==='hold')renderHold();if(v==='claims')renderClaims();
+  document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===v));renderEntries();if(v==='report')renderReport();if(v==='hold')renderHold();if(v==='claims')renderClaims();if(v==='settings')setLockCheck();
   if(v==='retreat'){$('#rv-calc').classList.toggle('hide',sv!=='calc');$('#rv-pay').classList.toggle('hide',sv!=='pay');document.querySelectorAll('.subtabs a').forEach(a=>{a.classList.toggle('on',a.dataset.sv===sv);a.setAttribute('aria-selected',a.dataset.sv===sv)});rLoad()}}
 addEventListener('hashchange',route);
+
+/* ---------- 설정 잠금 (재정부 핀번호로 열기) ---------- */
+let setOpenAt=0;const SET_TTL=10*60*1000;
+function setLockCheck(){const open=!fb||Date.now()-setOpenAt<SET_TTL;$('#v-settings').classList.toggle('locked',!open);if(!open)setTimeout(()=>$('#setPin').focus(),50)}
+$('#setLockF').addEventListener('submit',async e=>{e.preventDefault();const pin=$('#setPin').value.trim(),b=$('#setLockF button');if(!fb)return;b.disabled=true;
+  try{await fb.signIn(pin);setOpenAt=Date.now();$('#setPin').value='';setLockCheck();toast('설정을 열었습니다.')}
+  catch(err){const c=err&&err.code||'';toast(c==='auth/too-many-requests'?'잘못 넣은 횟수가 많아 잠시 막혔습니다. 몇 분 뒤 다시 해 주세요.':c==='auth/network-request-failed'?'인터넷 연결을 확인해 주세요.':'핀번호가 맞지 않습니다.');$('#setPin').select()}
+  b.disabled=false});
+setInterval(()=>{if(!$('#v-settings').classList.contains('hide'))setLockCheck()},30000);
 
 /* ---------- 수련회비 계산 ---------- */
 const RK=()=>'cl-r-'+year,rIds=['rCost','rDon','rSub','rNights','rDays','rFull','rDay','rPm','rRatio','rRound'];
@@ -1107,6 +1125,12 @@ function holdAgg(){const H={},h=k=>H[k]=H[k]||{carry:0,drawn:0,inc:0,out:0,hold:
   for(const r of carryList())h(r.cat||'').carry+=+r.amount||0;
   for(const e of entries){const v=+e.amount||0,x=h(poolOf(e));if(isBudIn(e))x.drawn+=v;else if(isIn(e))x.inc+=v;else x.out+=v}
   for(const k in H){const x=H[k];x.hold=x.carry+x.drawn+x.inc-x.out}return H}
+// 세부 항목별 (보유 예산 표에서 펼쳐 볼 때). 작년에서 넘어온 돈은 세부까지 나눠 적은 경우에만 들어갑니다.
+function holdSub(ck){const H={},h=k=>H[k]=H[k]||{carry:0,drawn:0,inc:0,out:0,hold:0};
+  for(const r of carryList()){const [c,sb]=String(r.cat||'').split(':');if(c===ck&&sb)h(sb).carry+=+r.amount||0}
+  for(const e of entries){if(e.cat!==ck)continue;const v=+e.amount||0,x=h(e.sub&&(catOf(ck).subs||[]).some(z=>z.id===e.sub)?e.sub:'');if(isBudIn(e))x.drawn+=v;else if(isIn(e))x.inc+=v;else x.out+=v}
+  for(const k in H){const x=H[k];x.hold=x.carry+x.drawn+x.inc-x.out}return H}
+const hOpen=new Set(JSON.parse(localStorage.getItem('cl-hopen')||'[]'));
 const hasHold=()=>carryList().length>0||entries.some(isBudIn);
 function renderHold(){const G=agg(),H=holdAgg(),z={carry:0,drawn:0,inc:0,out:0,hold:0};
   if(!$('#rpCarryRows').contains(document.activeElement))renderCarryRows();
@@ -1115,7 +1139,11 @@ function renderHold(){const G=agg(),H=holdAgg(),z={carry:0,drawn:0,inc:0,out:0,h
   if(!$('#hDate').value)$('#hDate').value=today().startsWith(String(year))?today():year+'-01-01';
   const keys=[...budget.cats.map(c=>c.id),...['','~'].filter(k=>H[k])];let T={cur:0,drawn:0,out:0,hold:0};
   $('#ht tbody').innerHTML=keys.map(k=>{const x=H[k]||z,cur=k&&k!=='~'?savedLine(G,k).cur:0,left=cur-x.drawn;T.cur+=cur;T.drawn+=x.drawn;T.out+=x.out;T.hold+=x.hold;
-    return `<tr><td><b>${esc(poolName(k))}</b></td><td class="n">${k&&k!=='~'?fmt(cur):''}</td><td class="n">${x.drawn?fmt(x.drawn):'0'}</td><td class="n ${left<0?'neg':''}">${k&&k!=='~'?sgnz(left):''}</td><td class="n">${fmt(x.out)}</td><td class="n ${x.hold<0?'neg':'pos'}"><b>${sgnz(x.hold)}</b></td></tr>`}).join('')+
+    const c=k&&k!=='~'?catOf(k):null,sub=c&&hasSubs(c),open=hOpen.has(k);
+    let h=`<tr class="${sub?'hcat':''}" ${sub?`data-hk="${esc(k)}"`:''}><td>${sub?`<button type="button" class="hcaret" data-hk="${esc(k)}" aria-expanded="${open}" aria-label="${esc(poolName(k))} 세부 항목 ${open?'접기':'펼치기'}">${open?'▼':'▶'}</button>`:''}<b>${esc(poolName(k))}</b>${sub?` <span class="note">세부 ${c.subs.length}</span>`:''}</td><td class="n">${k&&k!=='~'?fmt(cur):''}</td><td class="n">${x.drawn?fmt(x.drawn):'0'}</td><td class="n ${left<0?'neg':''}">${k&&k!=='~'?sgnz(left):''}</td><td class="n">${fmt(x.out)}</td><td class="n ${x.hold<0?'neg':'pos'}"><b>${sgnz(x.hold)}</b></td></tr>`;
+    if(sub&&open){const S=holdSub(k),rows=[...c.subs.map(sb=>({nm:sb.name,sk:k+':'+sb.id,y:S[sb.id]})),...(S['']?[{nm:'세부 없이 적은 것',sk:'',y:S['']}]:[])];
+      h+=rows.map(r=>{const y=r.y||z,sc=r.sk?savedLine(G,r.sk).cur:0,sl=sc-y.drawn;return `<tr class="srow"><td><div class="subn"><span aria-hidden="true">└</span>${esc(r.nm)}</div></td><td class="n">${r.sk?fmt(sc):''}</td><td class="n">${y.drawn?fmt(y.drawn):'0'}</td><td class="n ${sl<0?'neg':''}">${r.sk?sgnz(sl):''}</td><td class="n">${fmt(y.out)}</td><td class="n ${y.hold<0?'neg':''}">${sgnz(y.hold)}</td></tr>`}).join('')}
+    return h}).join('')+
     `<tr class="sum"><td>합계</td><td class="n">${fmt(T.cur)}</td><td class="n">${fmt(T.drawn)}</td><td class="n">${sgnz(T.cur-T.drawn)}</td><td class="n">${fmt(T.out)}</td><td class="n"><b>${sgnz(T.hold)}</b></td></tr>`;
   $('#hSum').innerHTML=[['현재 예산',won(T.cur),''],['타 온 예산',won(T.drawn),''],['아직 안 타 옴',won(Math.max(0,T.cur-T.drawn)),''],['통장 잔액',(T.hold<0?'−':'')+won(Math.abs(T.hold)),T.hold<0?'neg':'pos']].map(([a,b,c])=>`<div><span>${a}</span><b class="${c}">${b}</b></div>`).join('');
   const L=entries.filter(isBudIn).sort((a,b)=>String(b.date).localeCompare(String(a.date))||(b.at||0)-(a.at||0));
@@ -1124,6 +1152,7 @@ function renderHold(){const G=agg(),H=holdAgg(),z={carry:0,drawn:0,inc:0,out:0,h
     (L.length?`<tr class="sum"><td>합계</td><td></td><td></td><td class="n pos">+${won(L.reduce((a,e)=>a+(+e.amount||0),0))}</td><td></td></tr>`:'');
   $('#hSave').disabled=!canWrite}
 $('#hAmt').addEventListener('input',e=>{const v=amtFmt(e.target)});
+$('#ht').addEventListener('click',e=>{const t=e.target.closest('[data-hk]');if(!t)return;const k=t.dataset.hk;hOpen.has(k)?hOpen.delete(k):hOpen.add(k);try{localStorage.setItem('cl-hopen',JSON.stringify([...hOpen]))}catch{}renderHold()});
 $('#hf').addEventListener('submit',async ev=>{ev.preventDefault();const amt=num($('#hAmt').value),date=$('#hDate').value;
   if(!(amt>0))return toast('받은 금액을 적어 주세요.');if(!String(date).startsWith(String(year)))return toast(year+'년 날짜로 적어 주세요.');
   const [c,sb]=$('#hCat').value.split(':');
