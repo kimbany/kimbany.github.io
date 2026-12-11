@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>교회 회계 장부</title>
+<script>try{var t=JSON.parse(localStorage.getItem('cl-theme'));if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
 /* VOICE: 차분하고 정직한 교회 재정부 장부. 꾸밈보다 정확함.
@@ -132,7 +133,7 @@ button.phb{color:var(--ink);font-weight:700}
 .split b{font-size:18px}
 #ht td.so{color:var(--ok)}#ht td.sb{color:light-dark(#7a4b00,#f5c27a)}#ht tr.unrow td{background:var(--bg)}
 #ht tr.hcat{cursor:pointer}#ht tr.hcat:hover{background:var(--bg)}.hcaret{border:0;background:none;padding:0 8px 0 0;min-height:0;font-size:13px;color:var(--wine);cursor:pointer}
-#v-settings.locked .wrap>*:not(h2):not(#setLock){display:none!important}#v-settings:not(.locked) #setLock{display:none}
+#v-settings.locked .wrap>*:not(h2):not(#setLock):not(#themeBox){display:none!important}#v-settings:not(.locked) #setLock{display:none}
 /* 예산 설정: 작년 결산 칸은 화면에서 숨김 (적어 둔 값은 그대로 보관) */
 #it tr>:nth-child(2),#bt tr>:nth-child(2){display:none}
 .nbadge{display:inline-block;min-width:20px;padding:0 6px;margin-left:2px;border-radius:999px;background:var(--red);color:#fff;font-size:12px;font-weight:800;line-height:20px;text-align:center}
@@ -396,6 +397,14 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
 
 <section class="band hide locked" id="v-settings"><div class="wrap">
   <h2>설정</h2>
+  <div id="themeBox" class="card" style="max-width:520px;margin-bottom:16px">
+    <h2 style="font-size:19px;margin-bottom:6px">화면 모드</h2>
+    <p class="note">이 기기(브라우저)에만 적용돼요.</p>
+    <div class="seg" role="radiogroup" aria-label="화면 모드" style="margin-top:10px;grid-template-columns:repeat(3,1fr)">
+      <label><input type="radio" name="theme" value="auto"><span>🖥 자동 (기기 설정 따라)</span></label>
+      <label><input type="radio" name="theme" value="light"><span>☀️ 라이트</span></label>
+      <label><input type="radio" name="theme" value="dark"><span>🌙 다크</span></label></div>
+  </div>
   <div id="setLock" class="card" style="max-width:420px">
     <h2 style="font-size:19px;margin-bottom:6px">🔒 설정은 잠겨 있어요</h2>
     <p class="note">재정부 <b>핀번호</b>를 넣어야 열립니다. 열고 10분이 지나거나 새로고침하면 다시 잠겨요.</p>
@@ -921,6 +930,12 @@ function route(){const h=location.hash.slice(1),V=['budget','monthly','entries',
   document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===v));renderEntries();if(v==='report')renderReport();if(v==='hold')renderHold();if(v==='claims')renderClaims();if(v==='settings')setLockCheck();
   if(v==='retreat'){$('#rv-calc').classList.toggle('hide',sv!=='calc');$('#rv-pay').classList.toggle('hide',sv!=='pay');document.querySelectorAll('.subtabs a').forEach(a=>{a.classList.toggle('on',a.dataset.sv===sv);a.setAttribute('aria-selected',a.dataset.sv===sv)});rLoad()}}
 addEventListener('hashchange',route);
+
+/* ---------- 화면 모드 (자동 / 라이트 / 다크) ---------- */
+function applyTheme(t){if(t==='light'||t==='dark')document.documentElement.dataset.theme=t;else delete document.documentElement.dataset.theme;
+  document.querySelectorAll('input[name=theme]').forEach(r=>r.checked=r.value===(t==='light'||t==='dark'?t:'auto'))}
+applyTheme(LS.get('cl-theme','auto'));
+document.querySelectorAll('input[name=theme]').forEach(r=>r.addEventListener('change',()=>{LS.set('cl-theme',r.value);applyTheme(r.value);toast(r.value==='auto'?'기기 설정에 따라 바뀌어요.':r.value==='dark'?'다크 모드로 바꿨어요.':'라이트 모드로 바꿨어요.')}));
 
 /* ---------- 설정 잠금 (재정부 핀번호로 열기) ---------- */
 let setOpenAt=0;const SET_TTL=10*60*1000;
