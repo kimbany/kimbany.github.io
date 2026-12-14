@@ -18,7 +18,7 @@ runConfig:
 env:
   - variable: APP_MODE
     value: live          # 데모(연습용) 숫자 없이 실제 데이터만. 연습용을 보려면 demo
-    availability: [RUNTIME]
+    availability: [BUILD, RUNTIME]  # 로그인 화면은 빌드 때 만들어져서 BUILD 에도 필요
   - variable: TZ
     value: Asia/Seoul
     availability: [BUILD, RUNTIME]
