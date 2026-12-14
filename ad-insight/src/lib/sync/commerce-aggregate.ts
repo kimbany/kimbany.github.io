@@ -22,3 +22,19 @@ export function aggregateOrders(orders: SafeOrder[]) {
   }
   return [...byDay.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, v]) => ({ date, ...v, net: v.gross.minus(v.refund) }));
 }
+
+/** 상품주문 → 상품(이름)별 합계. 날짜별 합계와 같은 규칙(취소 · 반품 금액은 환불). */
+export function aggregateByProduct(orders: { productName: string | null; status: string | null; quantity: number; totalPayment: string | null }[]) {
+  const byName = new Map<string, { gross: ReturnType<typeof D>; refund: ReturnType<typeof D>; payments: number; quantity: number }>();
+  for (const o of orders) {
+    if (o.totalPayment === null) continue;
+    const name = o.productName?.trim() || "(이름 없음)";
+    const cur = byName.get(name) ?? { gross: D(0), refund: D(0), payments: 0, quantity: 0 };
+    cur.gross = cur.gross.plus(D(o.totalPayment));
+    if (o.status && REFUND.test(o.status)) cur.refund = cur.refund.plus(D(o.totalPayment));
+    cur.payments += 1;
+    cur.quantity += o.quantity;
+    byName.set(name, cur);
+  }
+  return new Map([...byName].map(([k, v]) => [k, { ...v, net: v.gross.minus(v.refund) }]));
+}

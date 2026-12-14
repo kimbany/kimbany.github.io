@@ -1,17 +1,126 @@
 import { DataTable } from "@/components/table/data-table";
 import { Badge, Card, CardHeader, EasyNote, Empty, PageHeader } from "@/components/ui/primitives";
-import { D } from "@/lib/calc/decimal";
+import { type Calc, D, changeRate, div, pct } from "@/lib/calc/decimal";
 import { activeSources } from "@/lib/data/mode";
 import { daysBetween } from "@/lib/data/period";
 import { prisma } from "@/lib/db/client";
 import { rangeLabel } from "@/lib/format";
 import { classifyProduct } from "@/lib/products/grouping";
 import { getScope } from "@/lib/scope";
+import { aggregateByProduct } from "@/lib/sync/commerce-aggregate";
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 
+const num = (c: Calc, dp = 0) => (c.ok ? c.value.toDecimalPlaces(dp).toNumber() : null);
+
+/** 커머스 API 로 받은 상품주문으로 상품별 표를 만든다 (선택한 기간 vs 비교 기간) */
+async function fromOrders(brandIds: string[], brands: { id: string; name: string }[], range: { start: string; end: string }, compare: { start: string; end: string } | null) {
+  const load = (r: { start: string; end: string }) =>
+    prisma.commerceProductOrder.findMany({ where: { brandId: { in: brandIds }, orderDay: { gte: new Date(r.start), lte: new Date(r.end) } } });
+  const [cur, prev, ads] = await Promise.all([
+    load(range),
+    compare ? load(compare) : Promise.resolve([]),
+    prisma.adDailyStat.findMany({
+      where: { brandId: { in: brandIds }, level: "campaign", breakdown: "", statDate: { gte: new Date(range.start), lte: new Date(range.end) }, source: { in: activeSources() } },
+    }),
+  ]);
+  if (!cur.length) return null;
+  const rowsOf = (list: typeof cur, brandId: string) =>
+    aggregateByProduct(list.filter((o) => o.brandId === brandId).map((o) => ({ ...o, totalPayment: o.totalPayment === null ? null : o.totalPayment.toString() })));
+
+  // 캠페인별 광고비 · 전환매출 합계 (선택한 기간)
+  const camp = new Map<string, { brandId: string; name: string; platform: string; spend: ReturnType<typeof D>; rev: ReturnType<typeof D> }>();
+  for (const a of ads) {
+    const k = `${a.brandId}|${a.platform}|${a.entityName}`;
+    const c = camp.get(k) ?? { brandId: a.brandId, name: a.entityName, platform: a.platform, spend: D(0), rev: D(0) };
+    c.spend = c.spend.plus(D(a.spend));
+    c.rev = c.rev.plus(D(a.conversionRevenue));
+    camp.set(k, c);
+  }
+
+  const days = daysBetween(range);
+  const pdays = compare ? daysBetween(compare) : 0;
+  return brandIds.flatMap((brandId) => {
+    const now = rowsOf(cur, brandId);
+    const before = rowsOf(prev, brandId);
+    return [...now].map(([name, v]) => {
+      const b = before.get(name);
+      const group = classifyProduct(name);
+      const key = group?.replace("레드", "");
+      const c = key ? [...camp.values()].find((x) => x.brandId === brandId && x.name.includes(key)) : undefined;
+      const postAvg = div(v.net, days);
+      const preAvg = b && pdays ? div(b.net, pdays) : null;
+      return {
+        brand: brands.find((x) => x.id === brandId)?.name ?? brandId,
+        name,
+        group: group ?? "미분류",
+        net: v.net.toNumber(),
+        payments: v.payments,
+        quantity: v.quantity,
+        refund: v.refund.toNumber(),
+        refundRate: num(pct(v.refund, v.gross), 1),
+        postAvg: num(postAvg),
+        preAvg: preAvg ? num(preAvg) : null,
+        growth: preAvg && preAvg.ok && postAvg.ok ? num(changeRate(postAvg.value, preAvg.value), 1) : null,
+        campaign: c ? `${c.platform === "NAVER_SA" ? "검색" : "GFA"} · ${c.name}` : "-",
+        adSpend: c ? c.spend.toNumber() : null,
+        roas: c ? num(pct(c.rev, c.spend)) : null,
+      };
+    });
+  }).sort((a, b) => b.net - a.net);
+}
+
 export default async function ProductsPage() {
-  const { brandIds, brands } = await getScope();
+  const { brandIds, brands, filters } = await getScope();
+  const live = await fromOrders(brandIds, brands, filters.range, filters.compareRange);
+  if (live) {
+    const costCount = await prisma.productCostHistory.count({ where: { option: { product: { brandId: { in: brandIds } } } } });
+    return (
+      <div className="space-y-4">
+        <PageHeader
+          title="상품별 성과"
+          desc={`${rangeLabel(filters.range.start, filters.range.end)}${filters.compareRange ? ` vs ${rangeLabel(filters.compareRange.start, filters.compareRange.end)}` : ""} · 스마트스토어 주문 기준`}
+        />
+        <EasyNote>
+          스마트스토어 주문을 상품마다 모았어요. <b>순매출</b>은 결제금액에서 취소 · 반품을 뺀 돈이에요. 기간 길이가 달라도 공정하게 보려고 비교는 <b>하루 평균</b>으로 맞췄어요.
+          상품 이름이 들어간 광고 캠페인이 있으면 그 광고비와 ROAS를 옆에 붙였지만, 이름으로 짐작한 것이라 정확한 연결은 아니에요.
+          {costCount ? "" : " 상품별 진짜 이익은 상품 원가 관리에서 원가를 등록하면 볼 수 있어요."}
+        </EasyNote>
+        <Card>
+          <CardHeader title="상품 목록" right={<Badge tone="info">주문 실측 · 최근 7일은 취소가 더 생길 수 있어요</Badge>} />
+          <DataTable
+            tableId="products-live"
+            fileName="상품별성과"
+            columns={[
+              { key: "brand", label: "브랜드" },
+              { key: "name", label: "상품" },
+              { key: "group", label: "상품군" },
+              { key: "net", label: "순매출", kind: "won" },
+              { key: "payments", label: "결제건수", kind: "num" },
+              { key: "quantity", label: "판매수량", kind: "num" },
+              { key: "refund", label: "취소 · 반품 금액", kind: "won" },
+              { key: "refundRate", label: "취소율", kind: "pct" },
+              { key: "preAvg", label: "비교 기간 일평균", kind: "won" },
+              { key: "postAvg", label: "이번 기간 일평균", kind: "won" },
+              { key: "growth", label: "증감률", kind: "pct" },
+              { key: "campaign", label: "이름이 비슷한 캠페인" },
+              { key: "adSpend", label: "캠페인 광고비", kind: "won" },
+              { key: "roas", label: "캠페인 ROAS", kind: "roas" },
+            ]}
+            rows={live}
+          />
+        </Card>
+        <Card>
+          <CardHeader title="아직 못 보는 것" />
+          <ul className="list-disc space-y-1 p-4 pl-8 text-[13px] text-muted">
+            <li>재고 · 품절 여부 — 지금은 주문만 가져와요</li>
+            <li>광고와 상품의 정확한 연결 — 지금은 캠페인 이름으로 짐작해요</li>
+            <li>상품별 이익 — 원가를 등록해야 계산돼요</li>
+          </ul>
+        </Card>
+      </div>
+    );
+  }
   const rows = await prisma.periodStat.findMany({ where: { brandId: { in: brandIds }, scope: "PRODUCT_SALES", basis: "TOTAL", source: { in: activeSources() } }, orderBy: { periodStart: "asc" } });
   const campaigns = await prisma.periodStat.findMany({ where: { brandId: { in: brandIds }, scope: "SA_CAMPAIGN", source: { in: activeSources() } } });
   const costCount = await prisma.productCostHistory.count({ where: { option: { product: { brandId: { in: brandIds } } } } });
