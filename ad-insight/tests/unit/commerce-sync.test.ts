@@ -59,6 +59,15 @@ describe("스마트스토어 주문 수집", () => {
     expect(day?.netSales?.toString()).toBe("10000");
   });
 
+  it("한 번만: 저장된 주문으로 날짜별 합계를 다시 내며 주문수를 채운다", async () => {
+    const day = await prisma.storeDailyStat.findFirst({ where: { brandId: "gyultamin", source: "API" } });
+    await prisma.storeDailyStat.update({ where: { id: day!.id }, data: { orderCount: null } });
+    expect(await runner.recomputeStoreDaysOnce()).toBeGreaterThan(0);
+    const after = await prisma.storeDailyStat.findUnique({ where: { id: day!.id } });
+    expect(after?.orderCount).toBeGreaterThan(0);
+    expect(await runner.recomputeStoreDaysOnce()).toBeNull();
+  });
+
   it("이름 · 연락처는 저장하지 않고 구매자는 가명", async () => {
     const o = await prisma.commerceProductOrder.findUnique({ where: { id: "A" } });
     expect(JSON.stringify(o)).not.toContain("홍길동");

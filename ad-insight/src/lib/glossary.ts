@@ -25,7 +25,7 @@ export const GLOSSARY: Record<string, Term> = {
   cvr: { name: "구매전환율", formula: "구매수 ÷ 방문(클릭)수 × 100", easy: "들어온 손님 100명 중 몇 명이 샀는지예요. 상품 · 가격 · 상세페이지 매력을 보여 줘요.", higherIsBetter: true },
   cpa: { name: "CPA (구매 1건당 광고비)", formula: "광고비 ÷ 구매전환수", easy: "광고로 주문 1건을 받는 데 든 광고비예요.", higherIsBetter: false },
   paymentCount: { name: "상품결제건수", formula: "상품주문번호 기준 결제 건수", easy: "한 주문에 상품 2개면 2건으로 세요. '주문건수'(주문번호 기준)와 달라요.", higherIsBetter: true },
-  orderCount: { name: "주문건수", formula: "주문번호 기준 건수", easy: "손님이 결제 버튼을 누른 횟수예요.", higherIsBetter: true },
+  orderCount: { name: "주문건수", formula: "한 번에 결제한 묶음 = 1건 (같은 주문자 · 같은 주문 시각)", easy: "손님이 결제 버튼을 누른 횟수예요.", higherIsBetter: true },
   visits: { name: "방문수", formula: "스마트스토어 방문 분석 기준", easy: "가게(스토어)에 들어온 횟수예요.", higherIsBetter: true },
   revenuePerPayment: { name: "건당 매출", formula: "총매출 ÷ 상품결제건수", easy: "결제 1건에 평균 얼마짜리가 팔렸는지예요. 싼 옵션이 많이 팔리면 내려가요.", higherIsBetter: true },
   adRevenue: { name: "광고 전환매출", formula: "각 광고 플랫폼이 집계한 구매 전환매출", easy: "네이버 광고가 '내 덕분에 팔렸다'고 세는 매출이에요. 검색광고와 GFA가 같은 주문을 각자 셀 수 있어서 더하면 부풀려질 수 있어요.", higherIsBetter: true },

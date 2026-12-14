@@ -34,7 +34,7 @@
 | 호출 | 용도 |
 | --- | --- |
 | GET /v1/pay-order/seller/product-orders/last-changed-statuses | 변경된 상품주문 (lastChangedFrom/To, limitCount ≤ 300, more.moreFrom/moreSequence 로 이어받기) |
-| POST /v1/pay-order/seller/product-orders/query | 상품주문 상세 (한 번에 ≤ 300건) |
+| POST /v1/pay-order/seller/product-orders/query | 상품주문 상세 (한 번에 ≤ 300건). 주문수는 주문번호 칸을 쓰지 않고(문서 확인 전), 이미 쓰는 `order.orderDate` + 주문자 가명이 같은 상품주문을 한 주문으로 센다 |
 | POST /v1/products/search | 상품 목록 (size ≤ 500) |
 
 - 개인정보: 주문 상세에서 `toSafeOrder` 로 상품 · 금액 · 상태 · 날짜만 남기고, 구매자 번호는 HMAC 가명으로 바꿈. 이름 · 전화 · 주소는 저장하지 않음

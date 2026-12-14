@@ -119,28 +119,7 @@ async function runCommerceOrders(job: { id: string; brandId: string; targetId: s
   }
   for (const day of [...days].sort()) {
     const rows = await prisma.commerceProductOrder.findMany({ where: { brandId: job.brandId, orderDay: new Date(day) } });
-    const [d] = aggregateOrders(
-      rows.map((r) => ({
-        productOrderId: r.id,
-        orderDate: r.orderDate.toISOString(),
-        status: r.status,
-        productName: r.productName,
-        optionName: r.optionName,
-        quantity: r.quantity,
-        totalPaymentAmount: r.totalPayment === null ? null : r.totalPayment.toString(),
-        sellerDiscount: r.sellerDiscount === null ? null : r.sellerDiscount.toString(),
-        customerKey: r.customerKey,
-      })),
-    );
-    if (!d) continue;
-    // 최근 7일은 취소 · 반품이 더 생길 수 있어 '잠정'
-    const freshness = day >= addDays(today, -7) ? ("PROVISIONAL" as const) : ("FRESH" as const);
-    const data = { grossSales: d.gross.toString(), refundAmount: d.refund.toString(), netSales: d.net.toString(), paymentCount: d.payments, quantity: d.quantity, sellerDiscount: d.sellerDiscount.toString(), freshness, collectedAt: new Date() };
-    await prisma.storeDailyStat.upsert({
-      where: { brandId_statDate_source: { brandId: job.brandId, statDate: new Date(d.date), source: "API" } },
-      update: data,
-      create: { brandId: job.brandId, statDate: new Date(d.date), source: "API", ...data },
-    });
+    await writeStoreDay(job.brandId, day, rows, today);
   }
   await log(job.id, "info", `${start}~${end} 주문 ${orders.length}건 저장, ${days.size}일 합계 다시 계산`);
 }
@@ -199,4 +178,57 @@ async function scheduleBackfill(c: { id: string; brandId: string }, kind: string
     n++;
   }
   return n;
+}
+
+type StoredOrder = Awaited<ReturnType<typeof prisma.commerceProductOrder.findMany>>[number];
+
+/** 저장된 상품주문(하루치)으로 그날 스토어 합계(API)를 다시 쓴다 */
+async function writeStoreDay(brandId: string, day: string, rows: StoredOrder[], today: string) {
+  const [d] = aggregateOrders(
+    rows.map((r) => ({
+      productOrderId: r.id,
+      orderDate: r.orderDate.toISOString(),
+      status: r.status,
+      productName: r.productName,
+      optionName: r.optionName,
+      quantity: r.quantity,
+      totalPaymentAmount: r.totalPayment === null ? null : r.totalPayment.toString(),
+      sellerDiscount: r.sellerDiscount === null ? null : r.sellerDiscount.toString(),
+      customerKey: r.customerKey,
+    })),
+  );
+  if (!d) return;
+  // 최근 7일은 취소 · 반품이 더 생길 수 있어 '잠정'
+  const freshness = day >= addDays(today, -7) ? ("PROVISIONAL" as const) : ("FRESH" as const);
+  const data = {
+    grossSales: d.gross.toString(), refundAmount: d.refund.toString(), netSales: d.net.toString(), paymentCount: d.payments, orderCount: d.orders,
+    quantity: d.quantity, sellerDiscount: d.sellerDiscount.toString(), freshness, collectedAt: new Date(),
+  };
+  await prisma.storeDailyStat.upsert({
+    where: { brandId_statDate_source: { brandId, statDate: new Date(d.date), source: "API" } },
+    update: data,
+    create: { brandId, statDate: new Date(d.date), source: "API", ...data },
+  });
+}
+
+/**
+ * 한 번만: 이미 저장된 모든 주문으로 날짜별 합계를 다시 낸다 (주문수 칸이 새로 생겨서).
+ * 주문 문서를 한 번 전부 읽는다 (COSTS.md). 끝나면 감사 기록을 남겨 다시 하지 않는다.
+ */
+export async function recomputeStoreDaysOnce(): Promise<number | null> {
+  const ACTION = "STORE_DAYS_RECOMPUTED_V1";
+  if (await prisma.auditLog.findFirst({ where: { action: ACTION } })) return null;
+  const all = await prisma.commerceProductOrder.findMany({});
+  const groups = new Map<string, StoredOrder[]>();
+  for (const r of all) {
+    const k = `${r.brandId}|${iso(r.orderDay)}`;
+    groups.set(k, [...(groups.get(k) ?? []), r]);
+  }
+  const today = seoulToday();
+  for (const [k, rows] of groups) {
+    const [brandId, day] = k.split("|");
+    await writeStoreDay(brandId, day, rows, today);
+  }
+  await prisma.auditLog.create({ data: { action: ACTION, detail: { days: groups.size, orders: all.length } } });
+  return groups.size;
 }

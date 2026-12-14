@@ -59,7 +59,7 @@ export default async function DashboardPage() {
       : `${list}의 숫자가 없어 기간 합계를 못 내요. 그 날짜가 들어간 통계 파일을 올려 주세요`;
   };
   const visitWhy = gapWhy("visits", "방문수는 API 로 오지 않아요. 스마트스토어 통계 파일을 데이터 관리에서 올려 주세요");
-  const orderWhy = gapWhy("orderCount", "주문건수는 스마트스토어 통계 파일을 올리면 나와요 (API 는 결제건수로 대신 보여 줘요)");
+  const orderWhy = gapWhy("orderCount", "주문건수는 스마트스토어 주문을 가져오면 매시 자동으로 채워져요. 막 연결했다면 다음 수집을 기다려 주세요");
 
   const kpis = [
     mv(cur.store.grossSales, prev?.store.grossSales, "총매출", "grossSales", "won", { href: "/sales" }),
