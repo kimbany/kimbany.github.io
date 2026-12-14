@@ -1,9 +1,11 @@
 "use server";
 import bcrypt from "bcryptjs";
+import { timingSafeEqual } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { prisma } from "@/lib/db/client";
+import { bootstrap } from "@/lib/db/bootstrap";
 import { ensureBootstrapped } from "@/lib/db/ensure";
 import { SESSION_COOKIE, SESSION_MAX_AGE, signSession } from "@/lib/auth/session-token";
 
@@ -22,8 +24,18 @@ export async function login(_: unknown, form: FormData): Promise<{ error?: strin
 
   // 처음 실행이면 기본 데이터 · 관리자 계정을 자동으로 만든다 (이미 있으면 그대로)
   await ensureBootstrapped();
-  const user = await prisma.user.findUnique({ where: { email: parsed.data.email.trim().toLowerCase() }, include: { memberships: true } });
-  const ok = user ? await bcrypt.compare(parsed.data.password, user.passwordHash) : false;
+  const email = parsed.data.email.trim().toLowerCase();
+  let user = await prisma.user.findUnique({ where: { email }, include: { memberships: true } });
+  let ok = user ? await bcrypt.compare(parsed.data.password, user.passwordHash) : false;
+  // 관리자 복구: 서버 비밀값(ADMIN_EMAIL · ADMIN_PASSWORD)과 정확히 같으면 관리자 계정을 다시 맞춘다.
+  // 비밀값을 바꾸고 다시 배포하면 비밀번호를 잊었을 때 되찾을 수 있다. (비밀값은 서버에만 있음)
+  if (!ok && isEnvAdmin(email, parsed.data.password)) {
+    await bootstrap(prisma, { demo: false, adminEmail: process.env.ADMIN_EMAIL, adminPassword: process.env.ADMIN_PASSWORD });
+    const u = await prisma.user.findUnique({ where: { email } });
+    if (u) await prisma.user.update({ where: { id: u.id }, data: { passwordHash: await bcrypt.hash(parsed.data.password, 12) } });
+    user = await prisma.user.findUnique({ where: { email }, include: { memberships: true } });
+    ok = !!user;
+  }
   if (!user || !ok || user.memberships.length === 0) {
     attempts.set(key, { n: (a?.n ?? 0) + 1, until: Date.now() + 10 * 60 * 1000 });
     return { error: "이메일 또는 비밀번호가 맞지 않아요." };
@@ -42,6 +54,15 @@ export async function login(_: unknown, form: FormData): Promise<{ error?: strin
   await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
   await prisma.auditLog.create({ data: { userId: user.id, action: "LOGIN" } });
   redirect("/dashboard");
+}
+
+function isEnvAdmin(email: string, password: string): boolean {
+  const e = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+  const p = process.env.ADMIN_PASSWORD;
+  if (!e || !p || e !== email) return false;
+  const a = Buffer.from(password);
+  const b = Buffer.from(p);
+  return a.length === b.length && timingSafeEqual(a, b);
 }
 
 export async function logout() {
