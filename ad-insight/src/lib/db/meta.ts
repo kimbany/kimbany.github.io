@@ -4010,6 +4010,18 @@ export const MODELS: Record<string, ModelMeta> = {
         "optional": true,
         "kind": "scalar"
       },
+      "checked": {
+        "type": "String",
+        "list": false,
+        "optional": true,
+        "kind": "scalar"
+      },
+      "criterion": {
+        "type": "String",
+        "list": false,
+        "optional": true,
+        "kind": "scalar"
+      },
       "productName": {
         "type": "String",
         "list": false,

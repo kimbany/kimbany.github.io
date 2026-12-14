@@ -82,6 +82,10 @@ export interface ClaimResult {
   actual: string[];
   /** 쉬운 설명 — 광고를 몰라도 이해할 수 있게 */
   easy: string;
+  /** 무엇을 (어떤 데이터 · 기간) 확인했는지 */
+  checked: string;
+  /** 어떤 기준으로 판정했는지 */
+  criterion: string;
 }
 
 export interface CheckItem {
@@ -90,6 +94,8 @@ export interface CheckItem {
   verdict: Verdict;
   easy: string;
   evidence: string[];
+  /** 어떤 기준으로 판정했는지 */
+  criterion: string;
 }
 
 export interface WatchItem {
@@ -148,7 +154,7 @@ function productFacts(f: VerificationFacts, name: string) {
 
 // ───────────────────────── 주장별 검증 ─────────────────────────
 
-function checkClaim(c: Claim, f: VerificationFacts): ClaimResult {
+function checkClaimInner(c: Claim, f: VerificationFacts): Omit<ClaimResult, "checked" | "criterion"> {
   const base = { claimId: c.id, sentence: c.sentence };
   const cmp = f.comparison;
   const be = breakEven(f);
@@ -369,11 +375,53 @@ function checkClaim(c: Claim, f: VerificationFacts): ClaimResult {
   return { ...base, verdict: "UNVERIFIABLE", agencySays: c.sentence, actual: [], easy: VERDICT_INFO.UNVERIFIABLE.easy };
 }
 
+
+// ───────────────────────── 무엇을 · 어떤 기준으로 확인했는지 (판정 순서는 checkClaimInner 와 같다) ─────────────────────────
+
+function claimBasis(c: Claim, f: VerificationFacts): { checked: string; criterion: string } {
+  const cmp = f.comparison;
+  const periods = cmp ? `행사 전 ${rangeLabel(cmp.pre.start, cmp.pre.end)}(${cmp.pre.days}일) vs 행사 후 ${rangeLabel(cmp.post.start, cmp.post.end)}(${cmp.post.days}일), 하루 평균` : "";
+  const beText = f.marginRate !== null ? "등록한 원가로 계산한 손익분기 ROAS" : `원가 미등록이라 예시 이익률 ${percent(f.exampleMarginRate * 100, 0)}로 계산한 손익분기 ROAS`;
+  if (c.recommendation && cmp)
+    return {
+      checked: `${periods}의 순매출 · 광고비, 캠페인별 광고비 · ROAS${f.campaignPeriod ? ` (${rangeLabel(f.campaignPeriod.start, f.campaignPeriod.end)})` : ""}`,
+      criterion: "늘리자는 권장은 ① ROAS 100% 미만(광고비만큼도 못 판) 캠페인이 있는지 ② 매출 대비 광고비 비율 ③ 원가 등록 여부를 보고, 어떤 캠페인에 왜 늘리는지 설명이 없으면 '설명 부족'으로 봐요.",
+    };
+  if (c.products.length && !c.metric)
+    return {
+      checked: `상품별 하루 평균 판매금액 (행사 전 vs 후), 상품 이름이 들어간 검색광고 캠페인의 광고비 · ROAS`,
+      criterion: "하루 평균 판매가 20% 이상 늘면 '근거 충분', 그 상품 광고의 ROAS가 100% 미만이면 판매가 늘었어도 '과장 가능'으로 봐요. 데이터가 없으면 '검증 불가'.",
+    };
+  if (!cmp) return { checked: "행사 전 · 후 비교 기간 데이터", criterion: "비교할 기간 데이터가 없어서 판정하지 않았어요." };
+  if ((c.metric === "SALES" || c.metric === "NET_SALES") && c.isChangeRate && c.value)
+    return {
+      checked: `${periods}의 총매출 · 순매출 (스마트스토어). 원인 표현이 있으면 행사 전 평소 기간${f.baseline ? `(${rangeLabel(f.baseline.start, f.baseline.end)})` : ""}의 매출 흐름도 함께 봤어요.`,
+      criterion: "대행사가 말한 증가율과 실제 증가율의 차이가 1%p 또는 3% 이내면 같은 숫자로 봐요. 총매출로만 맞으면 '기준 다름', 둘 다 안 맞으면 '계산 오류'. '덕분에' 같은 표현이 있는데 행사 직전에 이미 매출이 20% 넘게 올라 있었으면 '과장 가능'.",
+    };
+  if (c.metric === "ROAS" && c.value)
+    return {
+      checked: `${periods}의 ${c.channel === "GFA" ? "GFA" : "검색광고"} 광고비 · 전환매출로 직접 계산한 ROAS, ${beText}`,
+      criterion: "말한 ROAS와 계산값 차이가 1%p 또는 3% 이내면 '일치', 아니면 '계산 오류'. 숫자가 맞아도 '최고' 같은 강조를 하면서 손익분기보다 낮으면 '과장 가능'(원가 미등록이면 '확인 필요').",
+    };
+  if (c.metric === "AD_REVENUE" && c.value && c.value.unit === "원")
+    return {
+      checked: `${periods}의 검색광고 + GFA 전환매출 합계, 실제 가게 총매출`,
+      criterion: "말한 금액이 두 광고 전환매출 합계와 3%(또는 1만 원) 이내로 같고, 그 합계가 실제 총매출보다 크면 같은 주문을 두 번 셌을 수 있어 '과장 가능'으로 봐요.",
+    };
+  if (c.metric === "AD_SPEND" && c.value && c.value.unit === "원")
+    return { checked: `${periods}의 광고비 (${c.channel === "SA" ? "검색광고" : c.channel === "GFA" ? "GFA" : "검색광고 + GFA"})`, criterion: "말한 광고비와 실제 광고비 차이가 3% 이내면 '일치', 아니면 '계산 오류'." };
+  if ((c.metric === "CPC" || c.metric === "CTR" || c.metric === "CVR") && c.value && c.channel !== "ALL")
+    return { checked: `행사 후 기간의 ${c.channel === "SA" ? "검색광고" : "GFA"} ${c.metric}`, criterion: "말한 값과 실제 값 차이가 5% 이내면 '일치', 아니면 '계산 오류'." };
+  if (c.causalWords.length || c.hypeWords.length)
+    return { checked: "문장에 쓰인 표현", criterion: "숫자 없이 '덕분에 · 대폭' 같은 해석만 있으면 맞다 틀리다 판정할 수 없어 '확인 필요'로 둬요." };
+  return { checked: "문장에서 확인할 숫자를 찾지 못했어요", criterion: "비교할 숫자가 없어 '검증 불가'로 둬요." };
+}
+
 // ───────────────────────── 공통 점검 항목 (기획서 §20) ─────────────────────────
 
 function buildChecks(text: string, claims: Claim[], f: VerificationFacts): CheckItem[] {
   const cmp = f.comparison;
-  const checks: CheckItem[] = [];
+  const checks: Omit<CheckItem, "criterion">[] = [];
   const trend = preTrend(f);
   const below = campaignsBelowRoas(f.campaigns, 100);
 
@@ -482,8 +530,21 @@ function buildChecks(text: string, claims: Claim[], f: VerificationFacts): Check
     evidence: [],
   });
 
-  return checks;
+  return checks.map((c) => ({ ...c, criterion: CHECK_CRITERIA[c.key] ?? "" }));
 }
+
+const CHECK_CRITERIA: Record<string, string> = {
+  period: "행사 전 · 후 날짜 수가 같으면 '일치'. 다르면 합계가 아닌 하루 평균으로 비교해야 해서 '기준 다름', 행사 직전이 평소보다 20% 넘게 높았으면 '확인 필요'.",
+  double_count: "검색광고 + GFA 전환매출 합계가 실제 총매출보다 크면 '확인 필요' (중복일 가능성, 확정은 아님).",
+  real_sales: "순매출 중 광고비 비율이 30%를 넘으면 '확인 필요' (원가가 큰 과일은 이익이 거의 안 남을 수 있음).",
+  event_effect: "행사 직전 3일 하루 평균이 그 전 평소보다 20% 넘게 높았으면 '과장 가능', 아니면 비교 대상이 더 필요해 '확인 필요'.",
+  discount_profit: "원가 없이 이익을 판정할 수 없어 항상 '확인 필요'. 건당 매출 · 할인 변화를 근거로 보여 줘요.",
+  low_efficiency: "ROAS 100% 미만(광고비만큼도 못 판) 캠페인이 하나라도 있으면 '설명 부족'.",
+  purchase_vs_all: "'전환'이라고만 쓰고 '구매'를 밝히지 않았으면 '확인 필요', '구매 전환 · 구매완료'라고 썼으면 '일치'.",
+  off_campaigns: "기간 중 꺼진 캠페인 데이터가 있으면 포함해 비교('일치'), 없으면 '검증 불가'.",
+  soldout: "재고 데이터가 있으면 확인('일치'), 없으면 '검증 불가'.",
+};
+
 
 // ───────────────────────── 보고서에 빠진 나쁜 소식 ─────────────────────────
 
@@ -637,7 +698,7 @@ function buildAsks(results: ClaimResult[], checks: CheckItem[], f: VerificationF
 export function verifyAgencyReport(text: string, facts: VerificationFacts): VerificationResult {
   const known = Array.from(new Set([...facts.products.map((p) => p.name), ...facts.campaigns.map((c) => c.name)]));
   const claims = extractClaims(text, known);
-  const results = claims.map((c) => checkClaim(c, facts));
+  const results = claims.map((c) => ({ ...checkClaimInner(c, facts), ...claimBasis(c, facts) }));
   const checks = buildChecks(text, claims, facts);
   const { list, watch } = omittedNegatives(text, facts);
   const asks = buildAsks(results, checks, facts);

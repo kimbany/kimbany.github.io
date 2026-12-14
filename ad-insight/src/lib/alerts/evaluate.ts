@@ -20,6 +20,8 @@ export interface AlertInput {
   dailySales: { date: string; value: number | null }[];
   dailyAdSpend: { date: string; value: number | null }[];
   campaigns: { name: string; spend: Num; roas: Num }[];
+  /** 캠페인 숫자의 기간 (예: '2026-11-14~2026-12-13'). 모르면 생략 */
+  campaignPeriod?: string;
   /** 광고비 차감 전 공헌이익률(소수). 원가 미등록이면 null */
   marginRate: number | null;
   failedSyncJobs: number;
@@ -43,6 +45,10 @@ export interface NewAlert {
   evidence: Record<string, string>;
   expectedImpact?: string;
   recommendation?: string;
+  /** 무엇을 (어떤 데이터 · 기간) 확인했는지 */
+  checked?: string;
+  /** 어떤 기준으로 알림을 냈는지 */
+  criterion?: string;
   dedupeKey: string;
 }
 
@@ -199,5 +205,29 @@ export function evaluateAlerts(input: AlertInput, rules: RuleState[]): { alerts:
     MAIN_PRODUCT_AD_OFF: false,
   };
   for (const [k, ok] of Object.entries(has)) if (on(k) && !ok) needsData.push({ kind: k, label: label(k), need: NEEDS[k] });
-  return { alerts, needsData };
+  return { alerts: alerts.map((a) => ({ ...a, ...basisFor(a.ruleKind, p(a.ruleKind), input) })), needsData };
+}
+
+/** 알림마다 '무엇을 · 어떤 기준으로' 확인했는지 (결론은 title · message) */
+function basisFor(kind: string, pr: Record<string, number>, input: AlertInput): { checked: string; criterion: string } {
+  const period = input.rangeKey.replace("~", " ~ ");
+  const campPeriod = input.campaignPeriod ? input.campaignPeriod.replace("~", " ~ ") : "가장 최근 캠페인 집계 기간";
+  switch (kind) {
+    case "AD_RATIO_OVER":
+      return { checked: `${period} 순매출(스마트스토어)과 총 광고비(검색광고 + GFA)`, criterion: `광고비 ÷ 순매출이 ${pr.maxPct}%를 넘으면 '주의', ${pr.maxPct * 1.5}%를 넘으면 '긴급'.` };
+    case "AD_REVENUE_OVER_SALES":
+      return { checked: `${period} 검색광고 + GFA 전환매출 단순 합계와 실제 총매출`, criterion: "광고 쪽 전환매출 합계가 실제 가게 총매출보다 크면 알림. 같은 주문을 두 광고가 각자 셌을 수 있다는 뜻이고, 중복이라고 확정하지는 않아요." };
+    case "ZERO_CONV_SPEND":
+      return { checked: `${campPeriod} 캠페인별 광고비 · ROAS`, criterion: `광고비가 ${won(pr.minSpend)} 이상인데 ROAS가 0%(광고로 확인된 판매 0건)이면 '긴급'.` };
+    case "ROAS_BELOW_BREAKEVEN":
+      return { checked: `${campPeriod} 캠페인별 ROAS, 등록한 원가로 계산한 손익분기 ROAS`, criterion: "ROAS가 0%보다 크지만 손익분기 ROAS보다 낮으면 알림 (팔수록 손해일 수 있음)." };
+    case "SALES_DROP":
+      return { checked: `${period} 일별 총매출 (마지막 날 vs 직전 ${pr.lookbackDays}일 평균)`, criterion: `마지막 날 매출이 직전 ${pr.lookbackDays}일 평균보다 ${pr.pct}% 이상 적으면 알림.` };
+    case "SPEND_SPIKE":
+      return { checked: `${period} 일별 광고비 (마지막 날 vs 직전 ${pr.lookbackDays}일 평균)`, criterion: `마지막 날 광고비가 직전 ${pr.lookbackDays}일 평균보다 ${pr.pct}% 이상 많으면 알림.` };
+    case "SYNC_FAILED":
+      return { checked: "최근 2일 동안의 자동 수집 작업 기록", criterion: "실패한 작업이 1개 이상이면 알림." };
+    default:
+      return { checked: period, criterion: "" };
+  }
 }

@@ -58,16 +58,34 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
                       <span className="text-[11px] text-muted">{a.occurredAt.toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })}</span>
                     </div>
                     <div className="font-medium">{a.title}</div>
-                    <p className="text-[13px] text-muted">{a.message}</p>
-                    {Object.keys(ev).length ? (
-                      <div className="flex flex-wrap gap-x-4 text-[12px]">
-                        {Object.entries(ev).map(([k, v]) => (
-                          <span key={k}>
-                            {k}: <b className="num">{v}</b>
-                          </span>
-                        ))}
-                      </div>
-                    ) : null}
+                    <dl className="grid gap-1 pt-1 text-[12px] sm:grid-cols-[88px_minmax(0,1fr)]">
+                      {a.checked ? (
+                        <>
+                          <dt className="font-semibold">확인한 것</dt>
+                          <dd className="text-muted">{a.checked}</dd>
+                        </>
+                      ) : null}
+                      {Object.keys(ev).length ? (
+                        <>
+                          <dt className="font-semibold">실제 숫자</dt>
+                          <dd className="flex flex-wrap gap-x-4">
+                            {Object.entries(ev).map(([k, v]) => (
+                              <span key={k}>
+                                {k}: <b className="num">{v}</b>
+                              </span>
+                            ))}
+                          </dd>
+                        </>
+                      ) : null}
+                      {a.criterion ? (
+                        <>
+                          <dt className="font-semibold">판정 기준</dt>
+                          <dd className="text-muted">{a.criterion}</dd>
+                        </>
+                      ) : null}
+                      <dt className="font-semibold">결론</dt>
+                      <dd>{a.message}</dd>
+                    </dl>
                     {a.expectedImpact ? <p className="text-[12px]">예상 영향: {a.expectedImpact}</p> : null}
                     {a.recommendation ? <p className="text-[12px]">할 일: {a.recommendation}</p> : null}
                   </div>

@@ -815,6 +815,10 @@ model Alert {
   evidence    Json          @default("{}")
   expectedImpact String?
   recommendation String?
+  /// 무엇을 (어떤 데이터 · 기간) 확인했는지
+  checked     String?
+  /// 어떤 기준으로 알림을 냈는지
+  criterion   String?
   productName String?
   /// 같은 알림 반복 방지 키 (ruleKind + 대상 + 기간)
   dedupeKey   String

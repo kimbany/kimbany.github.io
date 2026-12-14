@@ -30,6 +30,7 @@ export async function runAlerts(brandIds: string[], range: DateRange) {
         dailySales: s.series.map((x) => ({ date: x.date, value: x.grossSales })),
         dailyAdSpend: s.series.map((x) => ({ date: x.date, value: x.adSpend })),
         campaigns: facts?.campaigns ?? [],
+        campaignPeriod: facts?.campaignPeriod ? `${facts.campaignPeriod.start}~${facts.campaignPeriod.end}` : undefined,
         marginRate: facts?.marginRate ?? null,
         failedSyncJobs,
         hasInventory: false,

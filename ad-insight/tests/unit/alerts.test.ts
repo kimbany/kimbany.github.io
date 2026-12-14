@@ -53,3 +53,20 @@ describe("알림 규칙", () => {
     expect(evaluateAlerts({ ...base, dailySales: days }, []).alerts.find((x) => x.ruleKind === "SALES_DROP")!.dedupeKey).toBe(a.dedupeKey);
   });
 });
+
+describe("알림: 무엇을 · 어떤 기준으로 확인했는지", () => {
+  it("모든 알림에 확인한 것과 판정 기준이 붙는다", () => {
+    const base2 = {
+      brandName: "귤타민", rangeKey: "2026-11-01~2026-11-30", grossSales: "6436800", netSales: "5840030", adSpend: "5562607", adRevenueSimpleSum: "9000000",
+      dailySales: [], dailyAdSpend: [], campaigns: [{ name: "A", spend: 50000, roas: 0 }], marginRate: null, failedSyncJobs: 1,
+      hasInventory: false, hasHourlyBudget: false, hasRefundData: false, hasDiscountSchedule: false,
+    } satisfies AlertInput;
+    const r = evaluateAlerts(base2, []);
+    expect(r.alerts.length).toBeGreaterThanOrEqual(4);
+    for (const a of r.alerts) {
+      expect(a.checked).toBeTruthy();
+      expect(a.criterion).toBeTruthy();
+    }
+    expect(r.alerts.find((a) => a.ruleKind === "AD_RATIO_OVER")!.criterion).toContain("30%");
+  });
+});

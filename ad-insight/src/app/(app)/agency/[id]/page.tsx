@@ -98,7 +98,7 @@ export default async function AgencyResultPage({ params }: { params: Promise<{ i
 
       {/* 3. 대행사 말 하나하나 */}
       <Card>
-        <CardHeader title="대행사가 한 말, 하나씩 확인" desc="왼쪽은 대행사 말, 오른쪽은 실제 데이터" />
+        <CardHeader title="대행사가 한 말, 하나씩 확인" desc="왼쪽은 대행사 말, 오른쪽은 무엇을 · 어떤 기준으로 확인했고 그래서 결론이 무엇인지" />
         <div className="divide-y divide-line">
           {r.claims.map((c) => (
             <div key={c.claimId} className="grid gap-3 px-4 py-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]" data-testid="claim">
@@ -107,17 +107,34 @@ export default async function AgencyResultPage({ params }: { params: Promise<{ i
                 <blockquote className="mt-2 border-l-2 border-line pl-3 text-[13px] text-muted">&ldquo;{c.sentence}&rdquo;</blockquote>
                 <p className="mt-1.5 text-[12px] text-muted">→ {c.agencySays}</p>
               </div>
-              <div>
-                {c.actual.length ? (
-                  <ul className="space-y-1 text-[13px]">
-                    {c.actual.map((a) => (
-                      <li key={a} className="num">
-                        · {a}
-                      </li>
-                    ))}
-                  </ul>
+              <div className="space-y-2 text-[13px]">
+                {c.checked ? (
+                  <p>
+                    <span className="mr-1 font-semibold">확인한 것</span>
+                    <span className="text-muted">{c.checked}</span>
+                  </p>
                 ) : null}
-                <EasyNote className="mt-2">{c.easy}</EasyNote>
+                {c.criterion ? (
+                  <p>
+                    <span className="mr-1 font-semibold">판정 기준</span>
+                    <span className="text-muted">{c.criterion}</span>
+                  </p>
+                ) : null}
+                {c.actual.length ? (
+                  <div>
+                    <p className="font-semibold">실제 숫자</p>
+                    <ul className="space-y-1">
+                      {c.actual.map((a) => (
+                        <li key={a} className="num">
+                          · {a}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+                <EasyNote>
+                  <b>결론: {VERDICT_INFO[c.verdict].label}</b> — {c.easy}
+                </EasyNote>
                 {aiByClaim.get(c.claimId) ? <p className="mt-1.5 text-[12px] text-muted">AI 보충: {aiByClaim.get(c.claimId)}</p> : null}
               </div>
             </div>
@@ -146,12 +163,20 @@ export default async function AgencyResultPage({ params }: { params: Promise<{ i
                   <p className="text-[13px] font-semibold">{c.label}</p>
                   <VerdictBadge v={c.verdict} />
                 </div>
-                <p className="mt-1 text-[12px] leading-relaxed">{c.easy}</p>
+                {c.evidence.length ? <p className="mt-1 text-[12px] font-semibold">확인한 숫자</p> : null}
                 {c.evidence.map((e) => (
                   <p key={e} className="num text-[12px] text-muted">
                     · {e}
                   </p>
                 ))}
+                {c.criterion ? (
+                  <p className="mt-1 text-[12px]">
+                    <span className="font-semibold">판정 기준</span> <span className="text-muted">{c.criterion}</span>
+                  </p>
+                ) : null}
+                <p className="mt-1 text-[12px] leading-relaxed">
+                  <span className="font-semibold">결론</span> {c.easy}
+                </p>
               </li>
             ))}
           </ul>

@@ -7,6 +7,7 @@ import { demoVerificationFacts } from "@/lib/demo/facts";
 
 const f = demoVerificationFacts();
 const ctx = {
+  period: { start: "2026-12-01", end: "2026-12-13" },
   summary: { grossSales: "1", netSales: "1", adSpend: "1", adRevenueSimpleSum: "1", adCostRatioPct: "49.7", mer: "2.01" },
   dataSource: "데모",
   brandsDetail: [
@@ -33,5 +34,16 @@ describe("규칙 기반 채팅", () => {
   });
   it("원가 미등록 → 필요한 데이터 안내", () => {
     expect(ruleAnswer("어제 광고 왜 이렇게 안 좋았어?", ctx).neededData.length).toBeGreaterThan(0);
+  });
+});
+
+describe("규칙 답변: 무엇을 · 어떤 기준으로 확인했는지", () => {
+  it("답마다 확인한 것 · 기준 · 결론이 있다", () => {
+    for (const q of ["광고비 낭비 줄이려면?", "광고비 2배 늘리면?", "왜 안 좋아?"]) {
+      const a = ruleAnswer(q, ctx);
+      expect(a.checked.length).toBeGreaterThan(0);
+      expect(a.criteria.length).toBeGreaterThan(0);
+      expect(a.conclusion).not.toBe("");
+    }
   });
 });

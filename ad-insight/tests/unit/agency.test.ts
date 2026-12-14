@@ -73,3 +73,14 @@ describe("이벤트 진단", () => {
     expect(d.outcomes).toContain("할인 효과 미흡");
   });
 });
+
+describe("대행사 검증: 무엇을 · 어떤 기준으로 확인했는지", () => {
+  const r = verifyAgencyReport(SAMPLE_AGENCY_TEXT, demoVerificationFacts());
+  it("문장마다, 점검 항목마다 확인한 것 · 기준이 있다", () => {
+    for (const c of r.claims) {
+      expect(c.checked).not.toBe("");
+      expect(c.criterion).not.toBe("");
+    }
+    for (const c of r.checks) expect(c.criterion).not.toBe("");
+  });
+});

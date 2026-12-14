@@ -5,6 +5,7 @@ import type { ChatAnswer } from "./chat-schema";
 import { percent, won } from "@/lib/format";
 
 type Ctx = {
+  period: { start: string; end: string };
   summary: { grossSales: string | null; netSales: string | null; adSpend: string | null; adRevenueSimpleSum: string | null; adCostRatioPct: string | null; mer: string | null };
   brandsDetail: ({
     brand: string;
@@ -24,9 +25,15 @@ export function ruleAnswer(question: string, ctx: Ctx): ChatAnswer {
   const q = question.replace(/\s+/g, "");
   const b = ctx.brandsDetail.filter((x): x is NonNullable<typeof x> => x !== null);
   const neededData = b.some((x) => !x.costRegistered) ? ["상품 원가 (상품 원가 관리 화면)", "주문 · 옵션 상세 (스마트스토어 커머스 API 연결)"] : [];
-  const base: ChatAnswer = { answer: "", facts: [], estimates: [], hypotheses: [], neededData, links: [] };
+  const period = `${ctx.period.start} ~ ${ctx.period.end}`;
+  const base: ChatAnswer = { answer: "", checked: [], criteria: [], conclusion: "", facts: [], estimates: [], hypotheses: [], neededData, links: [] };
   if (!b.length) {
-    return { ...base, answer: "분석할 데이터가 아직 없어요. 데이터 관리에서 보고서를 올리거나 설정에서 네이버 API 를 연결해 주세요.", links: [{ label: "설정 · API 연결", href: "/settings" }] };
+    return {
+      ...base,
+      answer: "분석할 데이터가 아직 없어요. 데이터 관리에서 보고서를 올리거나 설정에서 네이버 API 를 연결해 주세요.",
+      checked: [`${period} 선택한 브랜드의 매출 · 광고 데이터`],
+      conclusion: "확인할 데이터가 없어 판단하지 않았어요.",
+      links: [{ label: "설정 · API 연결", href: "/settings" }] };
   }
 
   if (has(q, "낭비", "줄이려면", "감액", "줄여", "아깝")) {
@@ -36,6 +43,9 @@ export function ruleAnswer(question: string, ctx: Ctx): ChatAnswer {
       answer: lines.length
         ? `광고비보다 덜 판 캠페인부터 줄이는 게 순서예요. ${b.map((x) => `${x.brand}: ${x.lowCampaigns.join(", ")} (합계 ${won(x.lowCampaignSpend)})`).join(" / ")}. 특히 ROAS 0%는 돈만 쓰고 광고로는 하나도 안 팔린 거예요. 끄기 전에 대행사에 '왜 켜 두는지'를 먼저 물어보세요.`
         : "광고비보다 덜 판 캠페인은 없어요.",
+      checked: [`캠페인별 광고비 · ROAS (대행사 검증과 같은 최근 캠페인 집계 기간)`],
+      criteria: ["ROAS 100% 미만 = 쓴 광고비보다 광고로 팔린 금액이 적은 캠페인", "ROAS 0% = 광고로 확인된 판매가 0건"],
+      conclusion: lines.length ? `ROAS 100% 미만 캠페인 ${lines.length}개가 먼저 줄일 후보예요. 다만 끄기 전에 목적을 확인해야 해요.` : "광고비보다 덜 판 캠페인은 없어요.",
       facts: lines,
       hypotheses: ["ROAS 가 낮아도 브랜드 검색 · 신규 고객 확보 같은 다른 목적일 수 있어요. 대행사에 목적을 확인하세요."],
       links: [{ label: "검색광고 캠페인 표", href: "/sa" }, { label: "대행사 질문 만들기", href: "/agency" }],
@@ -45,6 +55,9 @@ export function ruleAnswer(question: string, ctx: Ctx): ChatAnswer {
     return {
       ...base,
       answer: `지금은 순매출의 ${percent(ctx.summary.adCostRatioPct)}를 광고비로 쓰고 있어요. 광고비를 늘리면 클릭당 비용이 오르는 경우가 많아서 매출이 같은 비율로 늘지 않아요. 원가를 넣으면 '손익분기 ROAS'가 나오고, 그보다 ROAS가 높은 캠페인만 늘리는 게 안전해요. 시뮬레이션 화면에서 보수적 · 기본 · 낙관적으로 미리 계산해 보세요.`,
+      checked: [`${period} 순매출(스마트스토어)과 총 광고비(검색광고 + GFA)`, `상품 원가 등록 여부`],
+      criteria: ["MER(순매출 ÷ 광고비)과 매출 대비 광고비 비율로 지금 효율을 봐요", "원가가 있으면 손익분기 ROAS보다 높은 캠페인만 늘리는 게 안전하다고 봐요"],
+      conclusion: `지금 매출 대비 광고비가 ${percent(ctx.summary.adCostRatioPct)}라, 원가를 확인하기 전에는 늘리는 걸 권하기 어려워요.`,
       facts: [`광고비 ${won(ctx.summary.adSpend)}, 순매출 ${won(ctx.summary.netSales)}, MER ${ctx.summary.mer ?? "-"}배`],
       estimates: ["광고비를 늘리면 같은 효율이 유지되지 않을 가능성이 커요."],
       links: [{ label: "광고비 시뮬레이션", href: "/simulation" }, { label: "수익성 분석", href: "/profitability" }],
@@ -55,6 +68,9 @@ export function ruleAnswer(question: string, ctx: Ctx): ChatAnswer {
     return {
       ...base,
       answer: d.slice(0, 3).map((x) => x.a).join(" "),
+      checked: ["행사 전 · 후 하루 평균 매출 · 광고비 · 할인 (이벤트 분석에 등록된 행사 기간)"],
+      criteria: ["기간 길이가 달라 합계가 아닌 하루 평균으로 비교해요", "행사 직전에 이미 매출이 오르고 있었으면 늘어난 매출을 전부 행사 효과로 보지 않아요"],
+      conclusion: d[0]?.a ?? "비교할 행사 데이터가 없어 판단하지 않았어요.",
       facts: d.filter((x) => x.confidence === "확인된 사실").map((x) => x.a),
       estimates: d.filter((x) => x.confidence === "추정").map((x) => x.a),
       hypotheses: d.filter((x) => x.confidence === "가설").map((x) => x.a),
@@ -65,6 +81,9 @@ export function ruleAnswer(question: string, ctx: Ctx): ChatAnswer {
     return {
       ...base,
       answer: `매출이 늘어도 이익이 줄 수 있는 이유는 세 가지예요: ① 할인에 더 쓴 돈 ② 늘어난 광고비 ③ 싼 옵션 위주로 팔려 한 건당 금액이 줄어든 것. ${b.flatMap((x) => x.mustWatch).find((w) => w.title.includes("한 건당"))?.easy ?? ""} 정확한 이익은 원가를 등록해야 계산할 수 있어요.`,
+      checked: [`${period} 매출 · 할인 · 광고비 · 건당 매출`, "상품 원가 등록 여부"],
+      criteria: ["이익 = 순매출 − 원가 − 광고비 − 할인. 원가가 없으면 이익 금액은 계산하지 않아요"],
+      conclusion: b.some((x) => !x.costRegistered) ? "원가가 없어 이익이 줄었는지 확정할 수 없어요. 할인 · 광고비 · 건당 매출 변화가 후보예요." : "할인 · 광고비 · 건당 매출 변화를 수익성 화면에서 확인하세요.",
       facts: b.flatMap((x) => x.mustWatch.flatMap((w) => w.evidence)).slice(0, 5),
       links: [{ label: "수익성 분석", href: "/profitability" }, { label: "원가 등록", href: "/costs" }],
     };
@@ -73,6 +92,9 @@ export function ruleAnswer(question: string, ctx: Ctx): ChatAnswer {
     return {
       ...base,
       answer: "대행사 보고서나 설명 글을 '광고대행사 검증' 화면에 붙여넣으면, 문장마다 실제 데이터와 맞는지 · 과장된 곳 · 빠진 나쁜 소식 · 물어볼 질문을 정리해 드려요.",
+      checked: ["대행사 보고서 없이, 사이트가 계산한 '꼭 봐야 할 것' 목록"],
+      criteria: ["대행사 말이 맞는지는 보고서 문장을 실제 데이터와 하나씩 비교해야 판단할 수 있어요"],
+      conclusion: "보고서를 붙여넣어야 맞는지 판단할 수 있어요.",
       facts: b.flatMap((x) => x.mustWatch.map((w) => `${x.brand}: ${w.title}`)),
       links: [{ label: "광고대행사 검증", href: "/agency" }],
     };
@@ -81,6 +103,8 @@ export function ruleAnswer(question: string, ctx: Ctx): ChatAnswer {
     return {
       ...base,
       answer: `${b.map((x) => x.brand).join(", ")}의 데이터가 있어요. ${ctx.dataSource}. 브랜드별 매출 · 광고비 · MER 비교는 대시보드 아래 '브랜드별 비교' 표에서 볼 수 있어요. 데이터가 없는 브랜드는 비교하지 않아요.`,
+      checked: [`${period} 브랜드별 데이터 유무`],
+      conclusion: "데이터가 있는 브랜드끼리만 비교해요.",
       links: [{ label: "통합 대시보드", href: "/dashboard" }],
     };
   }
@@ -92,6 +116,9 @@ export function ruleAnswer(question: string, ctx: Ctx): ChatAnswer {
       .slice(0, 3)
       .map((w) => `'${w.title}'`)
       .join(", ")}이에요. ${watch[0]?.easy ?? ""}`,
+    checked: [`${period} 매출 · 광고비`, "캠페인별 광고비 · ROAS", "광고 전환매출 합계 vs 실제 매출"],
+    criteria: ["ROAS 100% 미만 캠페인, 광고 매출이 실제 매출보다 큰지, 매출 대비 광고비 비율 같은 규칙으로 '꼭 볼 것'을 골라요"],
+    conclusion: watch.length ? `가장 먼저 '${watch[0].title}'을(를) 확인하세요.` : "지금 규칙에 걸린 문제는 없어요.",
     facts: watch.slice(0, 4).flatMap((w) => w.evidence.slice(0, 1)),
     hypotheses: ["노출 → 클릭 → 방문 → 구매 단계 중 어디서 빠지는지는 검색광고 API 와 스마트스토어 방문 데이터를 연결하면 더 정확히 볼 수 있어요."],
     links: [{ label: "통합 대시보드", href: "/dashboard" }, { label: "검색광고 캠페인", href: "/sa" }],

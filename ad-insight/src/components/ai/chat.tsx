@@ -80,7 +80,10 @@ export function AiChat({ initial, initialId }: { initial: Msg[]; initialId?: str
               <p>{m.content}</p>
               {m.data ? (
                 <>
-                  <Section title="확인된 사실" items={m.data.facts} tone="good" />
+                  <Section title="확인한 것" items={m.data.checked ?? []} tone="neutral" />
+                  <Section title="판단 기준" items={m.data.criteria ?? []} tone="neutral" />
+                  <Section title="확인된 사실 (실제 숫자)" items={m.data.facts} tone="good" />
+                  {m.data.conclusion ? <Section title="결론" items={[m.data.conclusion]} tone="info" /> : null}
                   <Section title="추정" items={m.data.estimates} tone="info" />
                   <Section title="가설 · 확인 필요" items={m.data.hypotheses} tone="warn" />
                   <Section title="더 필요한 데이터" items={m.data.neededData} tone="neutral" />
