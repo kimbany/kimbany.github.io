@@ -1,0 +1,123 @@
+"use client";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { Upload } from "lucide-react";
+import { Button, Input, Label, Select, Textarea } from "@/components/ui/primitives";
+
+interface Props {
+  brands: { id: string; name: string }[];
+  defaultBrand?: string;
+  periodDefaults: Record<string, Record<string, string>>;
+  sampleText?: string;
+}
+
+export function AgencyForm({ brands, defaultBrand, periodDefaults, sampleText }: Props) {
+  const router = useRouter();
+  const [brandId, setBrandId] = useState(defaultBrand ?? brands[0]?.id ?? "");
+  const d = periodDefaults[brandId] ?? {};
+  const [text, setText] = useState("");
+  const [title, setTitle] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [drag, setDrag] = useState(false);
+  const [period, setPeriod] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const val = (k: string) => period[k] ?? d[k] ?? "";
+
+  async function submit() {
+    setBusy(true);
+    setError(null);
+    const fd = new FormData();
+    fd.set("brandId", brandId);
+    fd.set("title", title);
+    fd.set("text", text);
+    for (const k of ["preStart", "preEnd", "postStart", "postEnd"]) fd.set(k, val(k));
+    if (file) fd.set("file", file);
+    try {
+      const res = await fetch("/api/agency/verify", { method: "POST", body: fd });
+      const j = await res.json();
+      if (!res.ok) throw new Error(j.error ?? "검증에 실패했어요.");
+      router.push(`/agency/${j.id}`);
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="space-y-3">
+      <div className="grid gap-3 sm:grid-cols-[180px_1fr]">
+        <div>
+          <Label htmlFor="brand">브랜드</Label>
+          <Select id="brand" value={brandId} onChange={(e) => setBrandId(e.target.value)} className="w-full">
+            {brands.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name}
+              </option>
+            ))}
+          </Select>
+        </div>
+        <div>
+          <Label htmlFor="title">제목 (선택)</Label>
+          <Input id="title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="예: 12월 2주차 리포트" />
+        </div>
+      </div>
+      <div>
+        <div className="mb-1 flex items-center justify-between">
+          <Label htmlFor="agency-text" className="mb-0">
+            대행사 설명 붙여넣기
+          </Label>
+          {sampleText ? (
+            <button className="text-[12px] text-primary" onClick={() => { setText(sampleText); setTitle("[샘플] 12월 2주차 대행사 리포트"); }} type="button">
+              샘플 문구 불러오기
+            </button>
+          ) : null}
+        </div>
+        <Textarea id="agency-text" rows={9} value={text} onChange={(e) => setText(e.target.value)} placeholder="대행사가 보낸 카톡 · 메일 · 보고서 내용을 그대로 붙여넣어 주세요." />
+      </div>
+      <label
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDrag(true);
+        }}
+        onDragLeave={() => setDrag(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDrag(false);
+          if (e.dataTransfer.files[0]) setFile(e.dataTransfer.files[0]);
+        }}
+        className={`flex cursor-pointer items-center gap-2 rounded-md border border-dashed px-3 py-3 text-[13px] ${drag ? "border-primary bg-blue-50" : "border-line"}`}
+      >
+        <Upload className="h-4 w-4 text-muted" />
+        {file ? (
+          <span>
+            {file.name} <button type="button" className="ml-2 text-[12px] text-bad" onClick={(e) => { e.preventDefault(); setFile(null); }}>빼기</button>
+          </span>
+        ) : (
+          <span className="text-muted">보고서 파일을 끌어다 놓거나 눌러서 선택 (엑셀 · HTML · CSV · TXT, 10MB 이하)</span>
+        )}
+        <input type="file" className="hidden" accept=".xlsx,.xls,.csv,.html,.htm,.txt,.pdf,.png,.jpg,.jpeg" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+      </label>
+      <details className="rounded-md border border-line px-3 py-2 text-[13px]">
+        <summary className="cursor-pointer text-muted">비교 기간 (기본: 등록된 이벤트 기준)</summary>
+        <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {[
+            ["preStart", "비교(전) 시작"],
+            ["preEnd", "비교(전) 끝"],
+            ["postStart", "보고(후) 시작"],
+            ["postEnd", "보고(후) 끝"],
+          ].map(([k, l]) => (
+            <div key={k}>
+              <Label htmlFor={k}>{l}</Label>
+              <Input id={k} type="date" value={val(k)} onChange={(e) => setPeriod({ ...period, [k]: e.target.value })} />
+            </div>
+          ))}
+        </div>
+      </details>
+      {error ? <p className="text-[13px] text-bad">{error}</p> : null}
+      <Button variant="primary" onClick={submit} disabled={busy || (!text.trim() && !file)}>
+        {busy ? "검증하는 중…" : "검증하기"}
+      </Button>
+    </div>
+  );
+}

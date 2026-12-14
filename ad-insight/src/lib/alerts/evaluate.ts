@@ -1,0 +1,203 @@
+/**
+ * 알림 규칙 평가 (순수 함수). 가진 데이터로 판단할 수 있는 규칙만 알림을 만들고,
+ * 데이터가 없어 판단할 수 없는 규칙은 needsData 로 돌려준다 (가짜로 '정상'이라고 하지 않는다).
+ */
+import { D, type Num } from "@/lib/calc/decimal";
+import { breakEvenRoas } from "@/lib/calc/metrics";
+import { won } from "@/lib/format";
+import { DEFAULT_ALERT_RULES } from "./defaults";
+
+export type Severity = "URGENT" | "WARNING" | "INFO" | "OPPORTUNITY";
+
+export interface AlertInput {
+  brandName: string;
+  rangeKey: string;
+  grossSales: Num | null;
+  netSales: Num | null;
+  adSpend: Num | null;
+  adRevenueSimpleSum: Num | null;
+  /** 일별 매출 (날짜 오름차순, 비어 있는 날은 null) */
+  dailySales: { date: string; value: number | null }[];
+  dailyAdSpend: { date: string; value: number | null }[];
+  campaigns: { name: string; spend: Num; roas: Num }[];
+  /** 광고비 차감 전 공헌이익률(소수). 원가 미등록이면 null */
+  marginRate: number | null;
+  failedSyncJobs: number;
+  hasInventory: boolean;
+  hasHourlyBudget: boolean;
+  hasRefundData: boolean;
+  hasDiscountSchedule: boolean;
+}
+
+export interface RuleState {
+  kind: string;
+  enabled: boolean;
+  params: Record<string, number>;
+}
+
+export interface NewAlert {
+  ruleKind: string;
+  severity: Severity;
+  title: string;
+  message: string;
+  evidence: Record<string, string>;
+  expectedImpact?: string;
+  recommendation?: string;
+  dedupeKey: string;
+}
+
+const NEEDS: Record<string, string> = {
+  CVR_DROP: "일별 방문 · 결제 데이터 (스마트스토어 통계 업로드 또는 커머스 API)",
+  CPC_SPIKE: "일별 검색광고 클릭 데이터 (검색광고 API 연결)",
+  CTR_DROP: "일별 검색광고 노출 · 클릭 데이터 (검색광고 API 연결)",
+  SOLDOUT_AD_SPEND: "상품 재고 · 판매 상태 (커머스 API 상품 조회)",
+  MAIN_PRODUCT_AD_OFF: "광고 소재별 상품 연결 정보 (검색광고 API)",
+  LOW_STOCK: "상품 재고 (커머스 API 상품 조회)",
+  BUDGET_EARLY_EXHAUST: "시간대별 광고비 (검색광고 API 시간대 통계)",
+  DISCOUNT_AFTER_EVENT: "상품 할인 일정 (커머스 API 상품 조회)",
+  REFUND_SPIKE: "상품별 취소 · 환불 (커머스 API 주문 조회)",
+};
+
+function avg(xs: (number | null)[]) {
+  const v = xs.filter((x): x is number => x !== null);
+  return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+}
+
+export function evaluateAlerts(input: AlertInput, rules: RuleState[]): { alerts: NewAlert[]; needsData: { kind: string; label: string; need: string }[] } {
+  const alerts: NewAlert[] = [];
+  const needsData: { kind: string; label: string; need: string }[] = [];
+  const label = (k: string) => DEFAULT_ALERT_RULES.find((r) => r.kind === k)?.label ?? k;
+  const on = (k: string) => rules.find((r) => r.kind === k)?.enabled ?? true;
+  const p = (k: string) => ({ ...(DEFAULT_ALERT_RULES.find((r) => r.kind === k)?.params ?? {}), ...(rules.find((r) => r.kind === k)?.params ?? {}) });
+  const key = (k: string, target = "") => `${k}|${target}|${input.rangeKey}`;
+
+  // 매출 대비 광고비 과다
+  if (on("AD_RATIO_OVER") && input.adSpend !== null && input.netSales !== null && D(input.netSales).gt(0)) {
+    const ratio = D(input.adSpend).div(D(input.netSales)).times(100);
+    const max = p("AD_RATIO_OVER").maxPct;
+    if (ratio.gt(max)) {
+      alerts.push({
+        ruleKind: "AD_RATIO_OVER",
+        severity: ratio.gt(max * 1.5) ? "URGENT" : "WARNING",
+        title: `${input.brandName}: 번 돈의 ${ratio.toFixed(1)}%를 광고비로 썼어요`,
+        message: `순매출 ${won(input.netSales)} 중 광고비가 ${won(input.adSpend)}이에요. 기준(${max}%)보다 높아요. 원가까지 빼면 남는 게 거의 없을 수 있어요.`,
+        evidence: { 광고비: won(input.adSpend), 순매출: won(input.netSales), 비율: `${ratio.toFixed(1)}%` },
+        recommendation: "광고비보다 덜 판 캠페인부터 대행사에 이유를 물어보세요.",
+        dedupeKey: key("AD_RATIO_OVER"),
+      });
+    }
+  }
+  // 광고 매출 > 실제 매출
+  if (on("AD_REVENUE_OVER_SALES") && input.adRevenueSimpleSum !== null && input.grossSales !== null && D(input.adRevenueSimpleSum).gt(D(input.grossSales))) {
+    const over = D(input.adRevenueSimpleSum).minus(D(input.grossSales));
+    alerts.push({
+      ruleKind: "AD_REVENUE_OVER_SALES",
+      severity: "WARNING",
+      title: `${input.brandName}: 광고가 말하는 매출이 실제 매출보다 ${won(over)} 많아요`,
+      message: "검색광고와 GFA가 같은 주문을 각자 자기 덕분이라고 셌을 수 있어요. 광고 성과를 실제보다 좋게 보게 만들 수 있어요.",
+      evidence: { "광고 전환매출 단순 합": won(input.adRevenueSimpleSum), "실제 총매출": won(input.grossSales) },
+      recommendation: "대행사에 '중복 제외한 광고 매출'을 요청하세요.",
+      dedupeKey: key("AD_REVENUE_OVER_SALES"),
+    });
+  }
+  // 돈만 쓰고 판매 0건
+  if (on("ZERO_CONV_SPEND")) {
+    const min = p("ZERO_CONV_SPEND").minSpend;
+    for (const c of input.campaigns) {
+      if (D(c.roas).eq(0) && D(c.spend).gte(min)) {
+        alerts.push({
+          ruleKind: "ZERO_CONV_SPEND",
+          severity: "URGENT",
+          title: `${c.name}: 광고비 ${won(c.spend)}을 썼는데 광고로 팔린 게 0건이에요`,
+          message: "이 캠페인은 돈만 나가고 광고로 확인된 판매가 없어요.",
+          evidence: { 광고비: won(c.spend), ROAS: "0%" },
+          expectedImpact: `그대로 두면 같은 기간마다 약 ${won(c.spend)}이 더 나가요`,
+          recommendation: "대행사에 이 캠페인을 왜 켜 두는지 · 목적이 뭔지 물어보세요.",
+          dedupeKey: key("ZERO_CONV_SPEND", c.name),
+        });
+      }
+    }
+  }
+  // 손익분기 미달
+  if (on("ROAS_BELOW_BREAKEVEN")) {
+    if (input.marginRate === null || input.marginRate <= 0) {
+      needsData.push({ kind: "ROAS_BELOW_BREAKEVEN", label: label("ROAS_BELOW_BREAKEVEN"), need: "상품 원가 (상품 원가 관리에서 등록)" });
+    } else {
+      const be = breakEvenRoas(input.marginRate, 0);
+      if (be.ok) {
+        for (const c of input.campaigns) {
+          if (D(c.roas).gt(0) && D(c.roas).lt(be.value)) {
+            alerts.push({
+              ruleKind: "ROAS_BELOW_BREAKEVEN",
+              severity: "WARNING",
+              title: `${c.name}: 팔긴 팔았는데 원가 · 광고비 빼면 손해예요`,
+              message: `이 캠페인 ROAS ${D(c.roas).toFixed(0)}%는 손익분기 ROAS ${be.value.toFixed(0)}%보다 낮아요.`,
+              evidence: { ROAS: `${D(c.roas).toFixed(0)}%`, 손익분기: `${be.value.toFixed(0)}%`, 광고비: won(c.spend) },
+              dedupeKey: key("ROAS_BELOW_BREAKEVEN", c.name),
+            });
+          }
+        }
+      }
+    }
+  }
+  // 매출 급감 / 광고비 급증: 마지막 날 vs 그 전 lookback 평균
+  const spike = (kind: "SALES_DROP" | "SPEND_SPIKE", series: { date: string; value: number | null }[]) => {
+    if (!on(kind)) return;
+    const pr = p(kind);
+    const last = series.at(-1);
+    const prev = avg(series.slice(-1 - pr.lookbackDays, -1).map((x) => x.value));
+    if (!last || last.value === null || prev === null || prev <= 0 || series.length < 3) {
+      needsData.push({ kind, label: label(kind), need: kind === "SALES_DROP" ? "기간 안의 일별 매출" : "기간 안의 일별 광고비 (검색광고 API 연결 또는 일별 보고서 업로드)" });
+      return;
+    }
+    const change = ((last.value - prev) / prev) * 100;
+    if (kind === "SALES_DROP" && change <= -pr.pct) {
+      alerts.push({
+        ruleKind: kind,
+        severity: "WARNING",
+        title: `${input.brandName}: ${last.date} 매출이 평소보다 ${Math.abs(change).toFixed(0)}% 줄었어요`,
+        message: `직전 ${pr.lookbackDays}일 평균 ${won(prev)} → ${won(last.value)}`,
+        evidence: { "직전 평균": won(prev), 해당일: won(last.value) },
+        dedupeKey: key(kind, last.date),
+      });
+    }
+    if (kind === "SPEND_SPIKE" && change >= pr.pct) {
+      alerts.push({
+        ruleKind: kind,
+        severity: "WARNING",
+        title: `${input.brandName}: ${last.date} 광고비가 평소보다 ${change.toFixed(0)}% 늘었어요`,
+        message: `직전 ${pr.lookbackDays}일 평균 ${won(prev)} → ${won(last.value)}. 매출도 같이 늘었는지 확인하세요.`,
+        evidence: { "직전 평균": won(prev), 해당일: won(last.value) },
+        dedupeKey: key(kind, last.date),
+      });
+    }
+  };
+  spike("SALES_DROP", input.dailySales);
+  spike("SPEND_SPIKE", input.dailyAdSpend);
+
+  if (on("SYNC_FAILED") && input.failedSyncJobs > 0) {
+    alerts.push({
+      ruleKind: "SYNC_FAILED",
+      severity: "WARNING",
+      title: `데이터 수집이 ${input.failedSyncJobs}번 실패했어요`,
+      message: "네이버에서 데이터를 못 가져왔어요. 화면의 숫자가 최신이 아닐 수 있어요.",
+      evidence: { "실패 작업": String(input.failedSyncJobs) },
+      recommendation: "데이터 관리 화면에서 오류 내용을 확인하세요.",
+      dedupeKey: key("SYNC_FAILED"),
+    });
+  }
+
+  const has: Record<string, boolean> = {
+    SOLDOUT_AD_SPEND: input.hasInventory,
+    LOW_STOCK: input.hasInventory,
+    BUDGET_EARLY_EXHAUST: input.hasHourlyBudget,
+    REFUND_SPIKE: input.hasRefundData,
+    DISCOUNT_AFTER_EVENT: input.hasDiscountSchedule,
+    CVR_DROP: false,
+    CPC_SPIKE: false,
+    CTR_DROP: false,
+    MAIN_PRODUCT_AD_OFF: false,
+  };
+  for (const [k, ok] of Object.entries(has)) if (on(k) && !ok) needsData.push({ kind: k, label: label(k), need: NEEDS[k] });
+  return { alerts, needsData };
+}

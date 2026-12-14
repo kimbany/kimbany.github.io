@@ -1,0 +1,976 @@
+// AD INSIGHT 데이터베이스 스키마 — 설명은 docs/DATABASE.md
+// 원칙
+//  - 금액은 Decimal(16,2), 비율은 Decimal(12,4) (부동소수점 금지)
+//  - 주요 데이터에는 brandId · source(데이터 출처) · statDate(집계 기준일) · collectedAt(수집 시각)
+//  - 원본(raw) 과 가공(stat) 분리: DataImport.rawRows / SyncLog.payload 는 원본, *DailyStat 은 가공
+//  - 같은 데이터를 여러 번 넣어도 합산되지 않도록 자연키(@@unique) + upsert
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ───────────────────────── 공통 enum ─────────────────────────
+
+enum Role {
+  SUPER_ADMIN // 최고 관리자
+  ADMIN // 관리자
+  ANALYST // 분석 담당자
+  VIEWER // 조회 전용
+}
+
+enum DataSourceKind {
+  API // 공식 API 자동 수집
+  UPLOAD // CSV/XLSX 업로드
+  MANUAL // 직접 입력
+  DEMO // 데모 데이터 (실제 운영 데이터와 구분)
+}
+
+enum AdPlatform {
+  NAVER_SA // 네이버 검색광고
+  NAVER_GFA // 네이버 성과형 디스플레이
+}
+
+enum DataFreshness {
+  FRESH // 최신
+  SYNCING // 동기화 중
+  PROVISIONAL // 잠정 (전환 지연 · 환불 반영 전)
+  DELAYED // 지연
+  ERROR // 오류
+  DISCONNECTED // 미연결
+}
+
+enum CredentialKind {
+  NAVER_SEARCHAD
+  NAVER_COMMERCE
+  NAVER_GFA
+}
+
+enum JobStatus {
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  FAILED
+  CANCELLED
+}
+
+enum AlertSeverity {
+  URGENT // 긴급
+  WARNING // 주의
+  INFO // 참고
+  OPPORTUNITY // 긍정적인 기회
+}
+
+enum VerificationVerdict {
+  MATCH // 데이터 일치
+  CALC_ERROR // 계산 오류
+  BASIS_DIFF // 집계 기준 차이
+  INSUFFICIENT_EXPLANATION // 설명 부족
+  NEEDS_CHECK // 추가 확인 필요
+  WELL_SUPPORTED // 근거 충분
+  UNVERIFIABLE // 검증 불가
+  EXAGGERATED // 과장 가능성 (관측 사실 대비 해석이 앞서감)
+}
+
+// ───────────────────────── 조직 · 사용자 ─────────────────────────
+
+model User {
+  id           String               @id @default(cuid())
+  email        String               @unique
+  name         String
+  passwordHash String
+  createdAt    DateTime             @default(now())
+  lastLoginAt  DateTime?
+  memberships  OrganizationMember[]
+  conversations AiConversation[]
+  auditLogs    AuditLog[]
+}
+
+model Organization {
+  id        String               @id @default(cuid())
+  name      String
+  createdAt DateTime             @default(now())
+  members   OrganizationMember[]
+  brands    Brand[]
+  settings  Json                 @default("{}")
+}
+
+model OrganizationMember {
+  id             String       @id @default(cuid())
+  organizationId String
+  userId         String
+  role           Role         @default(VIEWER)
+  /// 접근 가능한 브랜드 id 목록. 비어 있으면 조직의 모든 브랜드.
+  brandIds       String[]     @default([])
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, userId])
+}
+
+model Brand {
+  id                 String         @id
+  organizationId     String
+  name               String
+  nameEn             String?
+  color              String         @default("#2563EB")
+  positioning        String?
+  targetRoas         Decimal?       @db.Decimal(12, 4)
+  targetMarginRate   Decimal?       @db.Decimal(12, 4)
+  targetDailySales   Decimal?       @db.Decimal(16, 2)
+  /// 광고비 부가세 포함 여부 (true 면 광고비에 VAT 포함된 금액으로 본다)
+  adSpendIncludesVat Boolean        @default(false)
+  /// 광고비에 비례하는 대행 수수료율 (소수, 예 0.15)
+  agencyFeeRate      Decimal?       @db.Decimal(12, 4)
+  taxFree            Boolean        @default(true)
+  sortOrder          Int            @default(0)
+  createdAt          DateTime       @default(now())
+  organization       Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  stores             Store[]
+  adAccounts         AdAccount[]
+  credentials        ApiCredential[]
+  products           Product[]
+  productGroups      ProductGroup[]
+  promotions         Promotion[]
+  goals              Goal[]
+  budgets            Budget[]
+  alertRules         AlertRule[]
+  alerts             Alert[]
+  agencyReports      AgencyReport[]
+  generatedReports   GeneratedReport[]
+  competitors        Competitor[]
+  storeDailyStats    StoreDailyStat[]
+  periodStats        PeriodStat[]
+  trafficStats       TrafficChannelDailyStat[]
+  dataImports        DataImport[]
+}
+
+model Store {
+  id          String   @id @default(cuid())
+  brandId     String
+  name        String
+  platform    String   @default("SMARTSTORE")
+  /// 커머스 API 채널(스토어) 식별자 — 비밀 아님
+  channelNo   String?
+  credentialId String?
+  freshness   DataFreshness @default(DISCONNECTED)
+  lastSyncedAt DateTime?
+  brand       Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  orders      Order[]
+}
+
+model AdAccount {
+  id           String        @id @default(cuid())
+  brandId      String
+  platform     AdPlatform
+  name         String
+  /// SA: Customer ID / GFA: 광고계정 번호 — 비밀 아님
+  externalId   String
+  credentialId String?
+  freshness    DataFreshness @default(DISCONNECTED)
+  lastSyncedAt DateTime?
+  brand        Brand         @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  campaigns    Campaign[]
+
+  @@unique([platform, externalId])
+}
+
+/// 외부 API 인증정보. secret 은 AES-256-GCM 으로 암호화해 저장한다. 브라우저로 절대 보내지 않는다.
+model ApiCredential {
+  id            String         @id @default(cuid())
+  brandId       String
+  kind          CredentialKind
+  label         String
+  /// 비밀이 아닌 식별자 (Customer ID, Client ID 등) — 화면 표시용
+  publicId      String
+  /// 암호화된 JSON { apiLicense, secretKey } / { clientSecret } (iv:tag:ciphertext, base64)
+  encryptedSecret String
+  lastTestedAt  DateTime?
+  lastTestOk    Boolean?
+  lastTestMessage String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  brand         Brand          @relation(fields: [brandId], references: [id], onDelete: Cascade)
+}
+
+// ───────────────────────── 광고 구조 ─────────────────────────
+
+model Campaign {
+  id           String     @id @default(cuid())
+  adAccountId  String
+  externalId   String
+  name         String
+  /// SA campaignTp (WEB_SITE, SHOPPING …) / GFA 캠페인 목적
+  type         String?
+  /// GFA: ADV · BOOST_UP 구분
+  subType      String?
+  status       String     @default("ON")
+  dailyBudget  Decimal?   @db.Decimal(16, 2)
+  /// 공유예산 id — 같은 값을 쓰는 캠페인끼리 예산을 중복 합산하지 않는다
+  sharedBudgetId String?
+  source       DataSourceKind
+  collectedAt  DateTime   @default(now())
+  adAccount    AdAccount  @relation(fields: [adAccountId], references: [id], onDelete: Cascade)
+  adGroups     AdGroup[]
+  snapshots    CampaignSnapshot[]
+  changes      CampaignChange[]
+
+  @@unique([adAccountId, externalId])
+}
+
+model AdGroup {
+  id          String       @id @default(cuid())
+  campaignId  String
+  externalId  String
+  name        String
+  status      String       @default("ON")
+  bidAmount   Decimal?     @db.Decimal(16, 2)
+  campaign    Campaign     @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  creatives   AdCreative[]
+  keywords    Keyword[]
+
+  @@unique([campaignId, externalId])
+}
+
+model AdCreative {
+  id          String   @id @default(cuid())
+  adGroupId   String
+  externalId  String
+  name        String
+  imageUrl    String?
+  productId   String?
+  firstServedAt DateTime? @db.Date
+  adGroup     AdGroup  @relation(fields: [adGroupId], references: [id], onDelete: Cascade)
+
+  @@unique([adGroupId, externalId])
+}
+
+model Keyword {
+  id          String   @id @default(cuid())
+  adGroupId   String
+  externalId  String
+  text        String
+  bidAmount   Decimal? @db.Decimal(16, 2)
+  status      String   @default("ON")
+  adGroup     AdGroup  @relation(fields: [adGroupId], references: [id], onDelete: Cascade)
+
+  @@unique([adGroupId, externalId])
+}
+
+model SearchTerm {
+  id        String   @id @default(cuid())
+  brandId   String
+  text      String
+  /// 검색어 유형 (브랜드 · 상품명 · 일반 · 구매의도 · 정보탐색 · 가격비교 · 선물 · 관련성 낮음 · 경쟁 · 기타)
+  category  String?
+  categoryManual Boolean @default(false)
+  stats     SearchTermDailyStat[]
+
+  @@unique([brandId, text])
+}
+
+/// 광고 성과 일별 통계 (캠페인 · 광고그룹 · 상품 · 키워드 · 매체 · 기기 · 시간대 차원)
+model AdDailyStat {
+  id            String         @id @default(cuid())
+  brandId       String
+  adAccountId   String
+  platform      AdPlatform
+  statDate      DateTime       @db.Date
+  /// 차원 키: "campaign:<id>" / "adgroup:<id>" / "keyword:<id>" / "product:<id>" ...
+  level         String
+  entityId      String
+  entityName    String
+  /// 추가 분해 (기기 · 매체 · 시간대 · 연령 · 성별 · 게재위치). 없으면 ""
+  breakdown     String         @default("")
+  breakdownValue String        @default("")
+  impressions   BigInt         @default(0)
+  clicks        BigInt         @default(0)
+  spend         Decimal        @default(0) @db.Decimal(16, 2)
+  conversions   Decimal        @default(0) @db.Decimal(16, 4)
+  conversionRevenue Decimal    @default(0) @db.Decimal(16, 2)
+  purchaseConversions Decimal? @db.Decimal(16, 4)
+  purchaseRevenue Decimal?     @db.Decimal(16, 2)
+  avgRank       Decimal?       @db.Decimal(8, 2)
+  reach         BigInt?
+  /// 전환 인정 기간 · 직접/간접 등 플랫폼 집계 기준 메모
+  attributionNote String?
+  source        DataSourceKind
+  freshness     DataFreshness  @default(FRESH)
+  importId      String?
+  collectedAt   DateTime       @default(now())
+
+  @@unique([platform, adAccountId, statDate, level, entityId, breakdown, breakdownValue])
+  @@index([brandId, statDate])
+  @@index([adAccountId, statDate])
+}
+
+model SearchTermDailyStat {
+  id           String     @id @default(cuid())
+  searchTermId String
+  adAccountId  String
+  statDate     DateTime   @db.Date
+  keywordId    String     @default("")
+  impressions  BigInt     @default(0)
+  clicks       BigInt     @default(0)
+  spend        Decimal    @default(0) @db.Decimal(16, 2)
+  conversions  Decimal    @default(0) @db.Decimal(16, 4)
+  conversionRevenue Decimal @default(0) @db.Decimal(16, 2)
+  source       DataSourceKind
+  collectedAt  DateTime   @default(now())
+  searchTerm   SearchTerm @relation(fields: [searchTermId], references: [id], onDelete: Cascade)
+
+  @@unique([searchTermId, adAccountId, statDate, keywordId])
+  @@index([statDate])
+}
+
+model CreativeDailyStat {
+  id          String   @id @default(cuid())
+  creativeId  String
+  statDate    DateTime @db.Date
+  impressions BigInt   @default(0)
+  clicks      BigInt   @default(0)
+  spend       Decimal  @default(0) @db.Decimal(16, 2)
+  conversions Decimal  @default(0) @db.Decimal(16, 4)
+  conversionRevenue Decimal @default(0) @db.Decimal(16, 2)
+  reach       BigInt?
+  frequency   Decimal? @db.Decimal(10, 4)
+  source      DataSourceKind
+  collectedAt DateTime @default(now())
+
+  @@unique([creativeId, statDate])
+}
+
+/// 정기 설정 스냅샷 — API 가 변경 이력을 주지 않을 때 이전 스냅샷과 비교해 변경을 찾는다
+model CampaignSnapshot {
+  id          String   @id @default(cuid())
+  campaignId  String
+  takenAt     DateTime @default(now())
+  data        Json
+  campaign    Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@index([campaignId, takenAt])
+}
+
+model CampaignChange {
+  id          String    @id @default(cuid())
+  brandId     String
+  campaignId  String?
+  /// ON_OFF, BUDGET, BID, CREATED, CREATIVE, PRODUCT_ADDED, PRODUCT_REMOVED, EVENT_START, PRICE, SOLD_OUT, RESTOCK
+  changeType  String
+  description String
+  before      Json?
+  after       Json?
+  /// 실제 변경 시각 (알 수 있을 때만)
+  changedAt   DateTime?
+  /// 발견 시각 (스냅샷 비교로 찾은 시각)
+  detectedAt  DateTime  @default(now())
+  /// 사용자가 기록한 날짜 기준
+  effectiveDate DateTime @db.Date
+  source      DataSourceKind
+  campaign    Campaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+
+  @@index([brandId, effectiveDate])
+}
+
+// ───────────────────────── 상품 · 원가 ─────────────────────────
+
+model ProductGroup {
+  id        String    @id @default(cuid())
+  brandId   String
+  name      String
+  /// 자동 분류에 쓰는 키워드 (예: ["시나노골드"])
+  matchKeywords String[] @default([])
+  brand     Brand     @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  products  Product[]
+
+  @@unique([brandId, name])
+}
+
+model Product {
+  id            String          @id @default(cuid())
+  brandId       String
+  groupId       String?
+  /// 커머스 API 원상품번호/채널상품번호
+  externalId    String?
+  name          String
+  status        String          @default("SALE")
+  groupManual   Boolean         @default(false)
+  source        DataSourceKind
+  collectedAt   DateTime        @default(now())
+  brand         Brand           @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  group         ProductGroup?   @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  options       ProductOption[]
+  priceHistory  ProductPriceHistory[]
+  inventory     InventorySnapshot[]
+  promotionProducts PromotionProduct[]
+
+  @@unique([brandId, name])
+  @@index([brandId, groupId])
+}
+
+model ProductOption {
+  id          String   @id @default(cuid())
+  productId   String
+  externalId  String?
+  name        String
+  weightGram  Int?
+  product     Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  costs       ProductCostHistory[]
+
+  @@unique([productId, name])
+}
+
+/// 원가는 덮어쓰지 않는다. 적용 시작일/종료일로 기간별 관리.
+model ProductCostHistory {
+  id               String        @id @default(cuid())
+  optionId         String
+  validFrom        DateTime      @db.Date
+  validTo          DateTime?     @db.Date
+  salePrice        Decimal?      @db.Decimal(16, 2)
+  purchaseCost     Decimal?      @db.Decimal(16, 2)
+  shippingCost     Decimal?      @db.Decimal(16, 2)
+  customerShippingFee Decimal?   @db.Decimal(16, 2)
+  boxCost          Decimal?      @db.Decimal(16, 2)
+  packagingCost    Decimal?      @db.Decimal(16, 2)
+  icePackCost      Decimal?      @db.Decimal(16, 2)
+  cushionCost      Decimal?      @db.Decimal(16, 2)
+  laborCost        Decimal?      @db.Decimal(16, 2)
+  /// 네이버 수수료율 (소수)
+  platformFeeRate  Decimal?      @db.Decimal(12, 4)
+  /// 결제 수수료율 (소수)
+  paymentFeeRate   Decimal?      @db.Decimal(12, 4)
+  sellerCoupon     Decimal?      @db.Decimal(16, 2)
+  otherVariableCost Decimal?     @db.Decimal(16, 2)
+  /// 예상 폐기율 (소수)
+  wasteRate        Decimal?      @db.Decimal(12, 4)
+  otherCost        Decimal?      @db.Decimal(16, 2)
+  /// 수수료가 이미 정산금액에 반영돼 있으면 true → 이중 차감하지 않음
+  feesAlreadyInSettlement Boolean @default(false)
+  /// 실제 비용(true) / 추정 비용(false)
+  isActual         Boolean       @default(false)
+  memo             String?
+  createdAt        DateTime      @default(now())
+  createdBy        String?
+  option           ProductOption @relation(fields: [optionId], references: [id], onDelete: Cascade)
+
+  @@index([optionId, validFrom])
+}
+
+model ProductPriceHistory {
+  id          String   @id @default(cuid())
+  productId   String
+  optionName  String   @default("")
+  observedAt  DateTime
+  listPrice   Decimal? @db.Decimal(16, 2)
+  salePrice   Decimal? @db.Decimal(16, 2)
+  source      DataSourceKind
+  product     Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId, observedAt])
+}
+
+model InventorySnapshot {
+  id          String   @id @default(cuid())
+  productId   String
+  optionName  String   @default("")
+  takenAt     DateTime
+  stock       Int?
+  soldOut     Boolean  @default(false)
+  source      DataSourceKind
+  product     Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId, takenAt])
+}
+
+// ───────────────────────── 주문 · 매출 ─────────────────────────
+
+/// 주문 (주문번호 기준). 고객명 · 연락처 · 주소는 저장하지 않는다.
+model Order {
+  id            String      @id @default(cuid())
+  storeId       String
+  orderNo       String
+  /// 재구매 분석용 가명 식별자 (HMAC — 원래 값으로 되돌릴 수 없음)
+  customerHash  String?
+  paidAt        DateTime
+  totalPayment  Decimal     @db.Decimal(16, 2)
+  shippingFee   Decimal     @default(0) @db.Decimal(16, 2)
+  source        DataSourceKind
+  collectedAt   DateTime    @default(now())
+  store         Store       @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  items         OrderItem[]
+
+  @@unique([storeId, orderNo])
+  @@index([storeId, paidAt])
+  @@index([customerHash])
+}
+
+/// 상품주문 (상품주문번호 기준) — 상품결제건수 집계 단위
+model OrderItem {
+  id               String   @id @default(cuid())
+  orderId          String
+  productOrderNo   String   @unique
+  productId        String?
+  productName      String
+  optionName       String   @default("")
+  quantity         Int
+  unitPrice        Decimal  @db.Decimal(16, 2)
+  totalAmount      Decimal  @db.Decimal(16, 2)
+  sellerDiscount   Decimal  @default(0) @db.Decimal(16, 2)
+  platformDiscount Decimal  @default(0) @db.Decimal(16, 2)
+  couponDiscount   Decimal  @default(0) @db.Decimal(16, 2)
+  /// PAYED, DELIVERING, CANCELED, RETURNED, EXCHANGED ...
+  status           String
+  order            Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  refunds          Refund[]
+}
+
+model Refund {
+  id           String    @id @default(cuid())
+  orderItemId  String
+  /// CANCEL / RETURN / EXCHANGE
+  kind         String
+  amount       Decimal   @db.Decimal(16, 2)
+  quantity     Int       @default(0)
+  occurredAt   DateTime
+  source       DataSourceKind
+  orderItem    OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+
+  @@unique([orderItemId, kind, occurredAt])
+}
+
+model Settlement {
+  id            String   @id @default(cuid())
+  storeId       String
+  settleDate    DateTime @db.Date
+  productOrderNo String?
+  saleAmount    Decimal  @db.Decimal(16, 2)
+  feeAmount     Decimal  @db.Decimal(16, 2)
+  settleAmount  Decimal  @db.Decimal(16, 2)
+  source        DataSourceKind
+  collectedAt   DateTime @default(now())
+
+  @@unique([storeId, settleDate, productOrderNo])
+}
+
+/// 스토어 일별 통계 (실측 일별 값만. 기간 합계는 PeriodStat 에)
+model StoreDailyStat {
+  id             String   @id @default(cuid())
+  brandId        String
+  statDate       DateTime @db.Date
+  grossSales     Decimal? @db.Decimal(16, 2)
+  netSales       Decimal? @db.Decimal(16, 2)
+  refundAmount   Decimal? @db.Decimal(16, 2)
+  orderCount     Int?
+  paymentCount   Int?
+  quantity       Int?
+  visits         Int?
+  conversionRate Decimal? @db.Decimal(12, 4)
+  sellerDiscount Decimal? @db.Decimal(16, 2)
+  platformDiscount Decimal? @db.Decimal(16, 2)
+  newCustomers   Int?
+  source         DataSourceKind
+  freshness      DataFreshness @default(FRESH)
+  importId       String?
+  collectedAt    DateTime @default(now())
+  brand          Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
+
+  @@unique([brandId, statDate, source])
+  @@index([brandId, statDate])
+}
+
+/// 기간 집계값 (보고서에 기간 합계 · 일평균만 있는 경우). 일별로 쪼개지 않고 그대로 보관한다.
+model PeriodStat {
+  id          String   @id @default(cuid())
+  brandId     String
+  periodStart DateTime @db.Date
+  periodEnd   DateTime @db.Date
+  /// STORE / SA / GFA / SA_CAMPAIGN / PRODUCT_SALES
+  scope       String
+  entityName  String   @default("")
+  /// TOTAL(기간 합계) / DAILY_AVG(일평균)
+  basis       String
+  /// 지표 이름 → 값 (문자열 Decimal)
+  metrics     Json
+  source      DataSourceKind
+  note        String?
+  collectedAt DateTime @default(now())
+  brand       Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
+
+  @@unique([brandId, periodStart, periodEnd, scope, entityName, basis, source])
+}
+
+model TrafficChannelDailyStat {
+  id          String   @id @default(cuid())
+  brandId     String
+  statDate    DateTime @db.Date
+  /// SEARCH_AD, DISPLAY_AD, NAVER_ORGANIC, NAVER_SHOPPING, DIRECT, EXTERNAL, SNS, ETC, UNCLASSIFIED
+  channel     String
+  channelDetail String @default("")
+  visits      Int?
+  purchases   Int?
+  revenue     Decimal? @db.Decimal(16, 2)
+  source      DataSourceKind
+  importId    String?
+  collectedAt DateTime @default(now())
+  brand       Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
+
+  @@unique([brandId, statDate, channel, channelDetail, source])
+}
+
+model CustomerCohort {
+  id           String   @id @default(cuid())
+  brandId      String
+  cohortMonth  DateTime @db.Date
+  customers    Int
+  repeat7      Int?
+  repeat30     Int?
+  repeat60     Int?
+  repeat90     Int?
+  /// 식별자가 부족해 정확한 재구매 분석이 불가능하면 false
+  reliable     Boolean  @default(true)
+  computedAt   DateTime @default(now())
+
+  @@unique([brandId, cohortMonth])
+}
+
+// ───────────────────────── 이벤트 · 목표 ─────────────────────────
+
+model Promotion {
+  id              String   @id @default(cuid())
+  brandId         String
+  name            String
+  startDate       DateTime @db.Date
+  endDate         DateTime? @db.Date
+  couponInfo      String?
+  sellerDiscount  Decimal? @db.Decimal(16, 2)
+  platformDiscount Decimal? @db.Decimal(16, 2)
+  extraAdSpend    Decimal? @db.Decimal(16, 2)
+  participationCost Decimal? @db.Decimal(16, 2)
+  targetSales     Decimal? @db.Decimal(16, 2)
+  targetOrders    Int?
+  targetRoas      Decimal? @db.Decimal(12, 4)
+  targetProfit    Decimal? @db.Decimal(16, 2)
+  bannerUrl       String?
+  eventUrl        String?
+  memo            String?
+  /// 비교 기간 설정 { preStart, preEnd, postStart, postEnd, baselineStart, baselineEnd }
+  comparison      Json     @default("{}")
+  source          DataSourceKind @default(MANUAL)
+  createdAt       DateTime @default(now())
+  brand           Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  products        PromotionProduct[]
+  dailyStats      PromotionDailyStat[]
+
+  @@unique([brandId, name, startDate])
+}
+
+model PromotionProduct {
+  id          String    @id @default(cuid())
+  promotionId String
+  productId   String
+  priceBefore Decimal?  @db.Decimal(16, 2)
+  priceDuring Decimal?  @db.Decimal(16, 2)
+  discountRate Decimal? @db.Decimal(12, 4)
+  promotion   Promotion @relation(fields: [promotionId], references: [id], onDelete: Cascade)
+  product     Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([promotionId, productId])
+}
+
+model PromotionDailyStat {
+  id          String    @id @default(cuid())
+  promotionId String
+  statDate    DateTime  @db.Date
+  grossSales  Decimal?  @db.Decimal(16, 2)
+  netSales    Decimal?  @db.Decimal(16, 2)
+  orders      Int?
+  adSpend     Decimal?  @db.Decimal(16, 2)
+  source      DataSourceKind
+  promotion   Promotion @relation(fields: [promotionId], references: [id], onDelete: Cascade)
+
+  @@unique([promotionId, statDate])
+}
+
+model Budget {
+  id        String   @id @default(cuid())
+  brandId   String
+  month     DateTime @db.Date
+  platform  AdPlatform?
+  amount    Decimal  @db.Decimal(16, 2)
+  brand     Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
+
+  @@unique([brandId, month, platform])
+}
+
+model Goal {
+  id         String   @id @default(cuid())
+  brandId    String
+  month      DateTime @db.Date
+  targetSales Decimal? @db.Decimal(16, 2)
+  targetRoas Decimal?  @db.Decimal(12, 4)
+  targetMarginRate Decimal? @db.Decimal(12, 4)
+  brand      Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
+
+  @@unique([brandId, month])
+}
+
+// ───────────────────────── 경쟁사 ─────────────────────────
+
+model Competitor {
+  id        String   @id @default(cuid())
+  brandId   String
+  name      String
+  memo      String?
+  brand     Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  products  CompetitorProduct[]
+
+  @@unique([brandId, name])
+}
+
+model CompetitorProduct {
+  id           String   @id @default(cuid())
+  competitorId String
+  url          String?
+  name         String
+  imageUrl     String?
+  optionName   String?
+  weightGram   Int?
+  origin       String?
+  variety      String?
+  grade        String?
+  sizeInfo     String?
+  brix         Decimal? @db.Decimal(6, 2)
+  packaging    String?
+  isGift       Boolean  @default(false)
+  competitor   Competitor @relation(fields: [competitorId], references: [id], onDelete: Cascade)
+  prices       CompetitorPriceHistory[]
+}
+
+model CompetitorPriceHistory {
+  id          String   @id @default(cuid())
+  productId   String
+  checkedAt   DateTime @db.Date
+  price       Decimal  @db.Decimal(16, 2)
+  salePrice   Decimal? @db.Decimal(16, 2)
+  shippingFee Decimal? @db.Decimal(16, 2)
+  reviewCount Int?
+  rating      Decimal? @db.Decimal(4, 2)
+  couponInfo  String?
+  source      DataSourceKind
+  product     CompetitorProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, checkedAt])
+}
+
+// ───────────────────────── 알림 ─────────────────────────
+
+model AlertRule {
+  id          String   @id @default(cuid())
+  brandId     String
+  /// 규칙 종류 (SPEND_SPIKE, SALES_DROP, CVR_DROP, CPC_SPIKE, CTR_DROP, ROAS_BELOW_BREAKEVEN, ZERO_CONV_SPEND,
+  /// AD_RATIO_OVER, AD_REVENUE_OVER_SALES, SOLDOUT_AD_SPEND, MAIN_PRODUCT_AD_OFF, LOW_STOCK, BUDGET_EARLY_EXHAUST,
+  /// SYNC_FAILED, DISCOUNT_AFTER_EVENT, REFUND_SPIKE)
+  kind        String
+  params      Json     @default("{}")
+  enabled     Boolean  @default(true)
+  /// 사용자가 명시적으로 켠 채널만 발송 (기본 웹 내부 알림만)
+  channels    String[] @default(["WEB"])
+  brand       Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
+
+  @@unique([brandId, kind])
+}
+
+model Alert {
+  id          String        @id @default(cuid())
+  brandId     String
+  ruleKind    String
+  severity    AlertSeverity
+  title       String
+  /// 쉬운 말 설명
+  message     String
+  evidence    Json          @default("{}")
+  expectedImpact String?
+  recommendation String?
+  productName String?
+  /// 같은 알림 반복 방지 키 (ruleKind + 대상 + 기간)
+  dedupeKey   String
+  occurredAt  DateTime      @default(now())
+  acknowledgedAt DateTime?
+  snoozeUntil DateTime?
+  brand       Brand         @relation(fields: [brandId], references: [id], onDelete: Cascade)
+
+  @@unique([brandId, dedupeKey])
+  @@index([brandId, occurredAt])
+}
+
+// ───────────────────────── AI ─────────────────────────
+
+model AiAnalysis {
+  id          String   @id @default(cuid())
+  brandId     String?
+  kind        String
+  /// 데이터 + 분석 조건 해시 (같으면 캐시 사용)
+  cacheKey    String   @unique
+  input       Json
+  output      Json
+  provider    String
+  model       String?
+  inputTokens Int?
+  outputTokens Int?
+  costUsd     Decimal? @db.Decimal(12, 6)
+  createdAt   DateTime @default(now())
+}
+
+model AiConversation {
+  id        String      @id @default(cuid())
+  userId    String
+  brandId   String?
+  title     String
+  context   Json        @default("{}")
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages  AiMessage[]
+}
+
+model AiMessage {
+  id             String         @id @default(cuid())
+  conversationId String
+  role           String
+  content        String
+  data           Json?
+  provider       String?
+  inputTokens    Int?
+  outputTokens   Int?
+  createdAt      DateTime       @default(now())
+  conversation   AiConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+}
+
+// ───────────────────────── 대행사 검증 ─────────────────────────
+
+model AgencyReport {
+  id           String   @id @default(cuid())
+  brandId      String
+  title        String
+  /// TEXT, PDF, HTML, XLSX, CSV, IMAGE
+  inputType    String
+  /// 추출된 텍스트 (신뢰할 수 없는 데이터 — 지시문으로 해석하지 않음)
+  extractedText String
+  fileName     String?
+  periodStart  DateTime? @db.Date
+  periodEnd    DateTime?  @db.Date
+  compareStart DateTime?  @db.Date
+  compareEnd   DateTime?  @db.Date
+  isSample     Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  brand        Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  verifications AgencyReportVerification[]
+}
+
+model AgencyReportVerification {
+  id          String   @id @default(cuid())
+  reportId    String
+  /// 결과 전체 (주장별 판정 · 점검 항목 · 쉬운 요약 · 질문)
+  result      Json
+  provider    String
+  createdAt   DateTime @default(now())
+  report      AgencyReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+}
+
+// ───────────────────────── 보고서 · 데이터 관리 ─────────────────────────
+
+model GeneratedReport {
+  id          String   @id @default(cuid())
+  brandId     String?
+  kind        String
+  periodStart DateTime @db.Date
+  periodEnd   DateTime @db.Date
+  provisional Boolean  @default(false)
+  content     Json
+  createdAt   DateTime @default(now())
+  brand       Brand?   @relation(fields: [brandId], references: [id], onDelete: Cascade)
+}
+
+model DataSource {
+  id          String   @id
+  name        String
+  kind        DataSourceKind
+  /// 같은 지표가 여러 출처에 있을 때 우선순위 (높을수록 우선)
+  priority    Int      @default(0)
+  description String?
+}
+
+model DataImport {
+  id           String   @id @default(cuid())
+  brandId      String
+  /// 보고서 종류 (SA_CAMPAIGN, GFA_CAMPAIGN, STORE_SALES, STORE_TRAFFIC ...)
+  reportType   String
+  fileName     String
+  fileHash     String
+  encoding     String?
+  rowCount     Int      @default(0)
+  errorRows    Json     @default("[]")
+  columnMapping Json    @default("{}")
+  periodStart  DateTime? @db.Date
+  periodEnd    DateTime? @db.Date
+  /// ACTIVE / CANCELLED
+  status       String   @default("ACTIVE")
+  createdAt    DateTime @default(now())
+  createdBy    String?
+  cancelledAt  DateTime?
+  brand        Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
+
+  @@index([brandId, createdAt])
+  @@index([fileHash])
+}
+
+model SyncJob {
+  id          String    @id @default(cuid())
+  /// SA_STATS, SA_STRUCTURE, COMMERCE_ORDERS, COMMERCE_PRODUCTS, GFA_STATS ...
+  kind        String
+  brandId     String
+  targetId    String
+  rangeStart  DateTime? @db.Date
+  rangeEnd    DateTime? @db.Date
+  status      JobStatus @default(QUEUED)
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(5)
+  runAfter    DateTime  @default(now())
+  progress    Int       @default(0)
+  lastError   String?
+  /// 같은 작업 중복 실행 방지 키
+  dedupeKey   String
+  lockedBy    String?
+  lockedAt    DateTime?
+  createdAt   DateTime  @default(now())
+  finishedAt  DateTime?
+  logs        SyncLog[]
+
+  @@index([status, runAfter])
+  @@index([dedupeKey, status])
+}
+
+model SyncLog {
+  id        String   @id @default(cuid())
+  jobId     String
+  level     String
+  message   String
+  createdAt DateTime @default(now())
+  job       SyncJob  @relation(fields: [jobId], references: [id], onDelete: Cascade)
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  action    String
+  target    String?
+  detail    Json?
+  createdAt DateTime @default(now())
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+}

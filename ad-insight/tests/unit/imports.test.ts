@@ -1,0 +1,44 @@
+import { describe, expect, it } from "vitest";
+import { autoMap, parseDate, parseNumber, parseRows } from "@/lib/imports/parse";
+import { reportType } from "@/lib/imports/report-types";
+
+const sa = reportType("SA_CAMPAIGN_DAILY")!;
+const store = reportType("STORE_DAILY")!;
+
+describe("업로드 파싱", () => {
+  it("날짜 형식", () => {
+    expect(parseDate("2026.12.07")).toBe("2026-12-07");
+    expect(parseDate("2026-12-07(월)")).toBe("2026-12-07");
+    expect(parseDate("20261207")).toBe("2026-12-07");
+    expect(parseDate("46363")).toBe("2026-12-07");
+    expect(parseDate("2026-02-30")).toBeNull();
+  });
+  it("숫자 형식", () => {
+    expect(parseNumber("1,234원")).toBe("1234");
+    expect(parseNumber("-")).toBe("");
+    expect(parseNumber("abc")).toBeNull();
+  });
+  it("칸 이름 자동 연결", () => {
+    const m = autoMap(["일자", "캠페인 이름", "노출수", "클릭수", "총비용(VAT포함,원)", "전환수", "전환매출액(원)"], sa);
+    expect(m).toMatchObject({ date: "일자", campaign: "캠페인 이름", spend: "총비용(VAT포함,원)", conversionRevenue: "전환매출액(원)" });
+  });
+  it("합계 행 건너뛰기 · 오류 행 표시 · 중복 행", () => {
+    const rows = [
+      { 일자: "2026.12.07", "캠페인 이름": "사과", 총비용: "10,000", 전환매출: "30,000" },
+      { 일자: "2026.12.07", "캠페인 이름": "사과", 총비용: "1", 전환매출: "1" },
+      { 일자: "합계", "캠페인 이름": "", 총비용: "10,001", 전환매출: "" },
+      { 일자: "2026.13.01", "캠페인 이름": "배", 총비용: "1", 전환매출: "" },
+      { 일자: "2026.12.08", "캠페인 이름": "배", 총비용: "x", 전환매출: "" },
+    ];
+    const r = parseRows(rows, sa, { date: "일자", campaign: "캠페인 이름", spend: "총비용", conversionRevenue: "전환매출" });
+    expect(r.rows).toHaveLength(1);
+    expect(r.skipped).toBe(1);
+    expect(r.errors.map((e) => e.rowNo)).toEqual([3, 5, 6]);
+    expect(r.periodStart).toBe("2026-12-07");
+  });
+  it("필수 칸이 연결 안 되면 전체 거부", () => {
+    const r = parseRows([{ a: "1" }], store, { date: "a" });
+    expect(r.rows).toHaveLength(0);
+    expect(r.errors[0].message).toContain("결제금액");
+  });
+});

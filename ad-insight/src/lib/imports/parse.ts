@@ -1,0 +1,117 @@
+/**
+ * 업로드 표 파싱 · 검증 (순수 함수). 숫자는 문자열 그대로 넘겨 Decimal 로 저장한다.
+ * 잘못된 행은 버리지 않고 errors 로 돌려준다 (어느 행이 왜 안 됐는지 보여 주기 위해).
+ */
+import { type FieldDef, type ReportTypeDef } from "./report-types";
+
+export type Row = Record<string, string>;
+export interface ParsedRow {
+  rowNo: number;
+  values: Record<string, string>;
+}
+export interface ParseResult {
+  rows: ParsedRow[];
+  errors: { rowNo: number; message: string }[];
+  periodStart: string | null;
+  periodEnd: string | null;
+  /** 합계 · 소계 행 등 건너뛴 행 */
+  skipped: number;
+}
+
+const norm = (s: string) => s.replace(/\s+/g, "").toLowerCase();
+
+/** 칸 이름 자동 연결 (완전 일치 → 포함 순) */
+export function autoMap(headers: string[], def: ReportTypeDef): Record<string, string> {
+  const map: Record<string, string> = {};
+  for (const f of def.fields) {
+    const exact = headers.find((h) => f.aliases.some((a) => norm(a) === norm(h)));
+    const partial = exact ?? headers.find((h) => f.aliases.some((a) => norm(h).includes(norm(a))));
+    if (partial && !Object.values(map).includes(partial)) map[f.key] = partial;
+  }
+  return map;
+}
+
+/** 2026.12.07 · 2026-12-07 · 20261207 · 2026/12/07(월) · 엑셀 날짜 숫자 */
+export function parseDate(raw: string): string | null {
+  const s = raw.trim();
+  if (/^\d{5}(\.\d+)?$/.test(s)) {
+    const n = Math.floor(Number(s));
+    const d = new Date(Date.UTC(1899, 11, 30) + n * 86400_000);
+    return d.toISOString().slice(0, 10);
+  }
+  const m = s.match(/^(\d{4})[.\-/년\s]*(\d{1,2})[.\-/월\s]*(\d{1,2})/);
+  if (!m) return null;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return null;
+  return dt.toISOString().slice(0, 10);
+}
+
+/** "1,234원" · "12.5%" · "-" → 숫자 문자열. 비었으면 "" */
+export function parseNumber(raw: string): string | null {
+  const s = raw.trim().replace(/[,원₩\s]/g, "").replace(/%$/, "");
+  if (s === "" || s === "-") return "";
+  return /^-?\d+(\.\d+)?$/.test(s) ? s : null;
+}
+
+function convert(f: FieldDef, raw: string): { ok: true; v: string } | { ok: false; msg: string } {
+  if (f.type === "date") {
+    const d = parseDate(raw);
+    return d ? { ok: true, v: d } : { ok: false, msg: `${f.label} '${raw}'을(를) 날짜로 읽을 수 없어요` };
+  }
+  if (f.type === "text") return { ok: true, v: raw.trim() };
+  const n = parseNumber(raw);
+  if (n === null) return { ok: false, msg: `${f.label} '${raw}'은(는) 숫자가 아니에요` };
+  if (n !== "" && (f.type === "int" || f.type === "money") && Number(n) < 0 && f.key !== "refundAmount") return { ok: false, msg: `${f.label}이(가) 음수예요` };
+  if (n !== "" && f.type === "int" && !/^-?\d+$/.test(n)) return { ok: false, msg: `${f.label}은(는) 정수여야 해요` };
+  return { ok: true, v: n };
+}
+
+const TOTAL_ROW = /^(합계|총계|소계|total|전체)$/i;
+
+export function parseRows(rows: Row[], def: ReportTypeDef, mapping: Record<string, string>): ParseResult {
+  const out: ParsedRow[] = [];
+  const errors: ParseResult["errors"] = [];
+  let skipped = 0;
+  for (const f of def.fields) if (f.required && !mapping[f.key]) errors.push({ rowNo: 0, message: `필수 칸 '${f.label}'이(가) 연결되지 않았어요` });
+  if (errors.length) return { rows: [], errors, periodStart: null, periodEnd: null, skipped };
+
+  const seen = new Set<string>();
+  rows.forEach((r, i) => {
+    const rowNo = i + 2; // 1행은 제목줄
+    const cells = Object.values(r).map((v) => String(v ?? "").trim());
+    if (cells.every((c) => c === "")) return;
+    if (cells.some((c) => TOTAL_ROW.test(c))) {
+      skipped++;
+      return;
+    }
+    const values: Record<string, string> = {};
+    for (const f of def.fields) {
+      const col = mapping[f.key];
+      if (!col) continue;
+      const raw = String(r[col] ?? "").trim();
+      if (raw === "") {
+        if (f.required) {
+          errors.push({ rowNo, message: `${f.label}이(가) 비어 있어요` });
+          return;
+        }
+        continue;
+      }
+      const c = convert(f, raw);
+      if (!c.ok) {
+        errors.push({ rowNo, message: c.msg });
+        return;
+      }
+      if (c.v !== "") values[f.key] = c.v;
+    }
+    const key = `${values.date}|${values.campaign ?? ""}`;
+    if (seen.has(key)) {
+      errors.push({ rowNo, message: `같은 날짜${values.campaign ? " · 캠페인" : ""} 행이 두 번 있어요 (${key.replace("|", " ")})` });
+      return;
+    }
+    seen.add(key);
+    out.push({ rowNo, values });
+  });
+  const dates = out.map((r) => r.values.date).sort();
+  return { rows: out, errors, periodStart: dates[0] ?? null, periodEnd: dates.at(-1) ?? null, skipped };
+}

@@ -1,0 +1,143 @@
+/**
+ * 수집 작업 실행기 (worker 에서 사용). 모든 외부 호출은 읽기 전용.
+ * - 작업 잡기: SELECT … FOR UPDATE SKIP LOCKED 로 여러 worker 가 같은 작업을 잡지 않게 한다.
+ * - 실패: 재시도 가능한 오류(429 · 5xx · 네트워크)는 간격을 늘려 다시, 아니면 FAILED.
+ */
+import { prisma } from "@/lib/db/client";
+import { loadClient } from "@/lib/integrations/credentials";
+import { toSafeOrder } from "@/lib/integrations/naver-commerce/safe-order";
+import { STAT_FIELDS, mapStatRow } from "@/lib/integrations/naver-searchad/client";
+import { addDays, eachDay, seoulToday } from "@/lib/data/period";
+import { pseudonymize } from "@/lib/security/crypto";
+import { redact } from "@/lib/security/sanitize";
+import { nextRetryDelayMs, shouldRetry } from "./backoff";
+import { aggregateOrders } from "./commerce-aggregate";
+
+const iso = (d: Date) => d.toISOString().slice(0, 10);
+
+async function log(jobId: string, level: "info" | "warn" | "error", message: string) {
+  await prisma.syncLog.create({ data: { jobId, level, message: message.slice(0, 1000) } });
+}
+
+export async function claimJob(workerId: string) {
+  const rows = await prisma.$queryRaw<{ id: string }[]>`
+    UPDATE "SyncJob" SET status = 'RUNNING', "lockedBy" = ${workerId}, "lockedAt" = now(), attempts = attempts + 1
+    WHERE id = (
+      SELECT id FROM "SyncJob" WHERE status = 'QUEUED' AND "runAfter" <= now()
+      ORDER BY "runAfter" ASC LIMIT 1 FOR UPDATE SKIP LOCKED
+    ) RETURNING id`;
+  return rows[0] ? prisma.syncJob.findUnique({ where: { id: rows[0].id } }) : null;
+}
+
+/** 오래 RUNNING 으로 멈춘 작업(worker 가 죽은 경우)을 다시 대기열로 */
+export async function releaseStale(minutes = 30) {
+  return prisma.syncJob.updateMany({ where: { status: "RUNNING", lockedAt: { lt: new Date(Date.now() - minutes * 60_000) } }, data: { status: "QUEUED", lockedBy: null, lockedAt: null } });
+}
+
+async function runSaStats(job: { id: string; brandId: string; targetId: string; rangeStart: Date | null; rangeEnd: Date | null }) {
+  const l = await loadClient(job.targetId);
+  if (l.kind !== "SA") throw new Error("검색광고 인증정보가 아니에요");
+  const today = seoulToday();
+  const start = job.rangeStart ? iso(job.rangeStart) : addDays(today, -7);
+  const end = job.rangeEnd ? iso(job.rangeEnd) : addDays(today, -1);
+  const account = await prisma.adAccount.upsert({
+    where: { platform_externalId: { platform: "NAVER_SA", externalId: l.cred.publicId } },
+    update: { credentialId: l.cred.id, freshness: "SYNCING" },
+    create: { brandId: job.brandId, platform: "NAVER_SA", externalId: l.cred.publicId, name: `검색광고 ${l.cred.label}`, credentialId: l.cred.id, freshness: "SYNCING" },
+  });
+  const campaigns = await l.client.campaigns();
+  await log(job.id, "info", `캠페인 ${campaigns.length}개`);
+  const names = new Map(campaigns.map((c) => [c.nccCampaignId, c.name]));
+  const ids = campaigns.map((c) => c.nccCampaignId);
+  let rows = 0;
+  for (const day of eachDay({ start, end })) {
+    // 하루씩 요청 (ids 여러 개 + allDays — 문서에서 확인된 조합)
+    for (let i = 0; i < ids.length; i += 50) {
+      const chunk = ids.slice(i, i + 50);
+      if (!chunk.length) continue;
+      const res = await l.client.stats({ ids: chunk, fields: [...STAT_FIELDS], since: day, until: day, timeIncrement: "allDays" });
+      for (const r of res.data ?? []) {
+        const m = mapStatRow(r);
+        const where = { platform: "NAVER_SA" as const, adAccountId: account.id, statDate: new Date(day), level: "campaign", entityId: m.entityId, breakdown: "", breakdownValue: "" };
+        const freshness = day >= addDays(today, -2) ? ("PROVISIONAL" as const) : ("FRESH" as const);
+        const data = { entityName: names.get(m.entityId) ?? m.entityId, impressions: m.impressions, clicks: m.clicks, spend: m.spend, conversions: m.conversions, conversionRevenue: m.conversionRevenue, freshness, collectedAt: new Date(), attributionNote: "검색광고 API /stats (salesAmt=VAT 포함)" };
+        await prisma.adDailyStat.upsert({ where: { platform_adAccountId_statDate_level_entityId_breakdown_breakdownValue: where }, update: data, create: { ...where, brandId: job.brandId, source: "API", ...data } });
+        rows++;
+      }
+    }
+  }
+  await prisma.adAccount.update({ where: { id: account.id }, data: { freshness: "FRESH", lastSyncedAt: new Date() } });
+  await log(job.id, "info", `${start}~${end} 통계 ${rows}줄 저장`);
+}
+
+async function runCommerceOrders(job: { id: string; brandId: string; targetId: string; rangeStart: Date | null; rangeEnd: Date | null }) {
+  const l = await loadClient(job.targetId);
+  if (l.kind !== "COMMERCE") throw new Error("커머스 인증정보가 아니에요");
+  const today = seoulToday();
+  const start = job.rangeStart ? iso(job.rangeStart) : addDays(today, -3);
+  const end = job.rangeEnd ? iso(job.rangeEnd) : today;
+  const ids = new Set<string>();
+  for (const day of eachDay({ start, end })) {
+    let moreFrom: string | undefined = `${day}T00:00:00.000+09:00`;
+    let moreSequence: string | undefined;
+    const to = `${day}T23:59:59.999+09:00`;
+    for (let page = 0; moreFrom && page < 50; page++) {
+      const r = await l.client.lastChangedStatuses({ lastChangedFrom: moreFrom, lastChangedTo: to, moreSequence, limitCount: 300 });
+      for (const s of r.data?.lastChangeStatuses ?? []) ids.add(s.productOrderId);
+      moreFrom = r.data?.more?.moreFrom;
+      moreSequence = r.data?.more?.moreSequence;
+    }
+  }
+  const list = [...ids];
+  const orders = [];
+  for (let i = 0; i < list.length; i += 300) {
+    const r = await l.client.queryProductOrders(list.slice(i, i + 300));
+    for (const o of r.data ?? []) orders.push(toSafeOrder(o, (x) => pseudonymize(x)));
+  }
+  await log(job.id, "info", `변경된 상품주문 ${list.length}건 조회 (개인정보 제외)`);
+  // 주의: '최근 변경된 주문' 기준 집계라 하루 전체 매출과 다를 수 있다 → 잠정(PROVISIONAL)으로 저장
+  for (const d of aggregateOrders(orders)) {
+    const data = { grossSales: d.gross.toString(), refundAmount: d.refund.toString(), netSales: d.net.toString(), paymentCount: d.payments, quantity: d.quantity, sellerDiscount: d.sellerDiscount.toString(), freshness: "PROVISIONAL" as const, collectedAt: new Date() };
+    await prisma.storeDailyStat.upsert({
+      where: { brandId_statDate_source: { brandId: job.brandId, statDate: new Date(d.date), source: "API" } },
+      update: data,
+      create: { brandId: job.brandId, statDate: new Date(d.date), source: "API", ...data },
+    });
+  }
+}
+
+export async function runJob(job: NonNullable<Awaited<ReturnType<typeof claimJob>>>) {
+  try {
+    if (job.kind === "SA_STATS") await runSaStats(job);
+    else if (job.kind === "COMMERCE_ORDERS") await runCommerceOrders(job);
+    else throw Object.assign(new Error(`지원하지 않는 작업: ${job.kind}`), { retryable: false });
+    await prisma.syncJob.update({ where: { id: job.id }, data: { status: "SUCCEEDED", progress: 100, finishedAt: new Date(), lockedBy: null, lastError: null } });
+  } catch (e) {
+    const err = e as Error & { retryable?: boolean };
+    const retryable = err.retryable ?? /fetch failed|ECONN|ETIMEDOUT|ENOTFOUND/.test(err.message);
+    const msg = String((redact({ m: err.message }) as { m: string }).m).slice(0, 500);
+    await log(job.id, "error", msg);
+    if (shouldRetry(job.attempts, job.maxAttempts, retryable)) {
+      await prisma.syncJob.update({ where: { id: job.id }, data: { status: "QUEUED", lockedBy: null, lastError: msg, runAfter: new Date(Date.now() + nextRetryDelayMs(job.attempts)) } });
+    } else {
+      await prisma.syncJob.update({ where: { id: job.id }, data: { status: "FAILED", lockedBy: null, lastError: msg, finishedAt: new Date() } });
+      await prisma.adAccount.updateMany({ where: { credentialId: job.targetId }, data: { freshness: "ERROR" } });
+    }
+  }
+}
+
+/** 정해진 시간마다: 연결 테스트를 통과한 인증정보마다 수집 작업을 한 번씩 넣는다 (같은 시간대 중복 방지) */
+export async function scheduleJobs(now = new Date()) {
+  const creds = await prisma.apiCredential.findMany({ where: { lastTestOk: true, kind: { in: ["NAVER_SEARCHAD", "NAVER_COMMERCE"] } } });
+  const hour = now.toISOString().slice(0, 13);
+  let n = 0;
+  for (const c of creds) {
+    const kind = c.kind === "NAVER_SEARCHAD" ? "SA_STATS" : "COMMERCE_ORDERS";
+    const dedupeKey = `${kind}:${c.id}:${hour}`;
+    const exists = await prisma.syncJob.findFirst({ where: { dedupeKey } });
+    if (exists) continue;
+    await prisma.syncJob.create({ data: { kind, brandId: c.brandId, targetId: c.id, dedupeKey } });
+    n++;
+  }
+  return n;
+}

@@ -1,0 +1,76 @@
+"use client";
+import { useActionState, useState } from "react";
+import { saveAiModel, saveBrandTargets, saveCredential } from "@/app/actions/settings";
+import { Button, Input, Label, Select } from "@/components/ui/primitives";
+
+type R = { ok?: boolean; error?: string; message?: string };
+const Msg = ({ s }: { s: R | null }) => (s?.error ? <p className="text-[12px] text-bad">{s.error}</p> : s?.message ? <p className="text-[12px] text-good">{s.message}</p> : null);
+
+export function BrandTargetsForm({ brand }: { brand: { id: string; name: string; targetRoas: string; targetMarginRate: string; targetDailySales: string; agencyFeeRate: string } }) {
+  const [s, act, pending] = useActionState(saveBrandTargets, null);
+  return (
+    <form action={act} className="grid gap-3 p-4 sm:grid-cols-5">
+      <input type="hidden" name="brandId" value={brand.id} />
+      <div className="sm:col-span-5 font-medium">{brand.name}</div>
+      <div><Label htmlFor={`r-${brand.id}`}>목표 ROAS (%)</Label><Input id={`r-${brand.id}`} name="targetRoas" defaultValue={brand.targetRoas} inputMode="decimal" /></div>
+      <div><Label htmlFor={`m-${brand.id}`}>목표 이익률 (%)</Label><Input id={`m-${brand.id}`} name="targetMarginRate" defaultValue={brand.targetMarginRate} inputMode="decimal" /></div>
+      <div><Label htmlFor={`d-${brand.id}`}>목표 하루 매출 (원)</Label><Input id={`d-${brand.id}`} name="targetDailySales" defaultValue={brand.targetDailySales} inputMode="numeric" /></div>
+      <div><Label htmlFor={`f-${brand.id}`}>대행 수수료 (광고비의 %)</Label><Input id={`f-${brand.id}`} name="agencyFeeRate" defaultValue={brand.agencyFeeRate} inputMode="decimal" /></div>
+      <div className="flex items-end gap-2"><Button type="submit" disabled={pending}>저장</Button><Msg s={s} /></div>
+    </form>
+  );
+}
+
+export function AiModelForm({ current }: { current: string }) {
+  const [s, act, pending] = useActionState(saveAiModel, null);
+  return (
+    <form action={act} className="flex flex-wrap items-end gap-2 p-4">
+      <div><Label htmlFor="aiModel">사용할 AI 모델 이름</Label><Input id="aiModel" name="aiModel" defaultValue={current} placeholder="비우면 환경변수 OPENAI_MODEL" /></div>
+      <Button type="submit" disabled={pending}>저장</Button>
+      <Msg s={s} />
+    </form>
+  );
+}
+
+export function CredentialForm({ brands }: { brands: { id: string; name: string }[] }) {
+  const [kind, setKind] = useState("NAVER_SEARCHAD");
+  const [s, act, pending] = useActionState(saveCredential, null);
+  return (
+    <form action={act} className="space-y-3 p-4" autoComplete="off">
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div>
+          <Label htmlFor="cb">브랜드</Label>
+          <Select id="cb" name="brandId" className="w-full">{brands.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</Select>
+        </div>
+        <div>
+          <Label htmlFor="ck">종류</Label>
+          <Select id="ck" name="kind" value={kind} onChange={(e) => setKind(e.target.value)} className="w-full">
+            <option value="NAVER_SEARCHAD">네이버 검색광고 API</option>
+            <option value="NAVER_COMMERCE">스마트스토어 커머스 API</option>
+          </Select>
+        </div>
+        <div><Label htmlFor="cl">이름 (선택)</Label><Input id="cl" name="label" placeholder="예: 귤타민 검색광고" /></div>
+      </div>
+      {kind === "NAVER_SEARCHAD" ? (
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div><Label htmlFor="c1">고객 ID (CUSTOMER_ID)</Label><Input id="c1" name="customerId" inputMode="numeric" /></div>
+          <div><Label htmlFor="c2">액세스 라이선스 (API KEY)</Label><Input id="c2" name="apiKey" type="password" /></div>
+          <div><Label htmlFor="c3">비밀키 (SECRET KEY)</Label><Input id="c3" name="secretKey" type="password" /></div>
+          <p className="text-[12px] text-muted sm:col-span-3">검색광고 관리시스템 › 도구 › API 사용 관리에서 받을 수 있어요.</p>
+        </div>
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div><Label htmlFor="c4">애플리케이션 ID</Label><Input id="c4" name="clientId" /></div>
+          <div><Label htmlFor="c5">애플리케이션 시크릿</Label><Input id="c5" name="clientSecret" type="password" /></div>
+          <div><Label htmlFor="c6">판매자 계정 ID (선택)</Label><Input id="c6" name="accountId" /></div>
+          <p className="text-[12px] text-muted sm:col-span-3">커머스API센터(apicenter.commerce.naver.com)에서 애플리케이션을 등록하면 받을 수 있어요. 주문 · 상품 &apos;조회&apos; 권한만 있으면 돼요.</p>
+        </div>
+      )}
+      <div className="flex items-center gap-2">
+        <Button type="submit" variant="primary" disabled={pending}>암호화해서 저장</Button>
+        <Msg s={s} />
+      </div>
+      <p className="text-[12px] text-muted">비밀키는 서버에서 암호화해 저장하고, 저장한 뒤에는 화면에 다시 보여 주지 않아요. 이 사이트는 광고 입찰가 · 예산 · 켜기/끄기를 바꾸는 기능이 없어요 (조회만 해요).</p>
+    </form>
+  );
+}
