@@ -4,7 +4,7 @@ import { prisma } from "@/lib/db/client";
 import { assertBrandAccess, requireRole } from "@/lib/auth/session";
 import { withErrors } from "@/lib/api/handler";
 import { commitImport, fileHash } from "@/lib/imports/commit";
-import { autoMap, parseRows } from "@/lib/imports/parse";
+import { autoMap, parseRows, typeMismatch } from "@/lib/imports/parse";
 import { readTable } from "@/lib/imports/read";
 import { reportType } from "@/lib/imports/report-types";
 
@@ -33,6 +33,7 @@ export const POST = withErrors(async (req: Request) => {
   const mapping = f.mapping ? z.record(z.string(), z.string().max(200)).parse(JSON.parse(f.mapping)) : autoMap(t.headers, def);
   for (const col of Object.values(mapping)) if (col && !t.headers.includes(col)) return NextResponse.json({ error: `'${col}' 칸이 파일에 없어요.` }, { status: 400 });
   const parsed = parseRows(t.rows, def, mapping);
+  const warning = typeMismatch(t.headers, def.key);
 
   if (f.step === "preview") {
     return NextResponse.json({
@@ -47,8 +48,10 @@ export const POST = withErrors(async (req: Request) => {
       periodStart: parsed.periodStart,
       periodEnd: parsed.periodEnd,
       duplicate: dup ? { id: dup.id, createdAt: dup.createdAt } : null,
+      warning,
     });
   }
+  if (warning) return NextResponse.json({ error: warning }, { status: 400 });
   if (dup) return NextResponse.json({ error: "이미 올린 파일과 똑같은 파일이에요. 다시 올리려면 이전 업로드를 먼저 취소해 주세요." }, { status: 409 });
   if (!parsed.rows.length) return NextResponse.json({ error: "저장할 수 있는 행이 없어요. 칸 연결과 오류를 확인해 주세요." }, { status: 400 });
   const imp = await commitImport({ brandId: f.brandId, def, fileName: file.name, hash, encoding: t.encoding, mapping, ...parsed, userId: session.uid });

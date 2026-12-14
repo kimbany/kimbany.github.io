@@ -16,6 +16,7 @@ type Preview = {
   periodStart: string | null;
   periodEnd: string | null;
   duplicate: { id: string } | null;
+  warning?: string | null;
 };
 
 export function UploadWizard({ brands }: { brands: { id: string; name: string }[] }) {
@@ -106,6 +107,7 @@ export function UploadWizard({ brands }: { brands: { id: string; name: string }[
             {preview.periodStart ? <Badge tone="info">{preview.periodStart} ~ {preview.periodEnd}</Badge> : null}
             {preview.duplicate ? <Badge tone="warn">이미 올린 파일이에요</Badge> : null}
           </div>
+          {preview.warning ? <p className="rounded-md bg-bad/10 px-3 py-2 text-[13px] text-bad">⚠️ {preview.warning}</p> : null}
           {preview.errors.length ? (
             <ul className="max-h-40 overflow-y-auto text-[12px] text-bad">
               {preview.errors.map((e, i) => <li key={i}>{e.rowNo ? `${e.rowNo}번째 줄: ` : ""}{e.message}</li>)}
@@ -123,7 +125,7 @@ export function UploadWizard({ brands }: { brands: { id: string; name: string }[
               </table>
             </div>
           ) : null}
-          <Button variant="primary" disabled={busy || !preview.rowCount || !!preview.duplicate} onClick={() => send("commit", mapping)}>
+          <Button variant="primary" disabled={busy || !preview.rowCount || !!preview.duplicate || !!preview.warning} onClick={() => send("commit", mapping)}>
             3. 저장하기
           </Button>
         </div>

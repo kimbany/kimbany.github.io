@@ -125,3 +125,16 @@ export function parseRows(rows: Row[], def: ReportTypeDef, mapping: Record<strin
   const dates = out.map((r) => r.values.date).sort();
   return { rows: out, errors, periodStart: dates[0] ?? null, periodEnd: dates.at(-1) ?? null, skipped };
 }
+
+/** 고른 보고서 종류가 파일 내용과 맞지 않아 보이면 쉬운 말로 알려 준다 (예: 광고 보고서를 매출로 올리려 할 때) */
+export function typeMismatch(headers: string[], defKey: string): string | null {
+  const hasCampaign = headers.some((h) => h.includes("캠페인"));
+  const looksGfa = headers.some((h) => /CPM|구매완료 수|광고수익률/.test(h));
+  if (defKey === "STORE_DAILY" && hasCampaign)
+    return "이 파일에는 '캠페인' 칸이 있어 광고 보고서로 보여요. 매출로 저장하면 광고 숫자가 가게 매출로 잘못 들어가요. 종류를 '검색광고' 또는 'GFA 캠페인 일별 보고서'로 바꿔 주세요.";
+  if (defKey !== "STORE_DAILY" && !hasCampaign)
+    return "이 파일에는 '캠페인' 칸이 없어 광고 보고서가 아닌 것 같아요. 스마트스토어 매출 파일이면 종류를 '스마트스토어 일별 매출'로 바꿔 주세요.";
+  if (defKey === "SA_CAMPAIGN_DAILY" && looksGfa)
+    return "이 파일은 GFA(디스플레이 · ADVoost) 리포트로 보여요. 종류를 'GFA 캠페인 일별 보고서'로 바꿔 주세요.";
+  return null;
+}

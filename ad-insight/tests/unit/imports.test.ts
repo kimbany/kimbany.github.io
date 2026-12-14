@@ -66,3 +66,15 @@ describe("GFA(ADVoost) 리포트 칸 이름", () => {
     expect(parseDate("2026.12.14.")).toBe("2026-12-14");
   });
 });
+
+describe("보고서 종류 잘못 고름 경고", () => {
+  it("광고 보고서를 매출로, 매출 파일을 광고로, GFA 를 검색광고로 올리면 경고", async () => {
+    const { typeMismatch } = await import("@/lib/imports/parse");
+    const gfa = ["캠페인 이름", "기간", "총비용", "평균 CPM", "구매완료 수"];
+    expect(typeMismatch(gfa, "STORE_DAILY")).toContain("광고 보고서");
+    expect(typeMismatch(gfa, "SA_CAMPAIGN_DAILY")).toContain("GFA");
+    expect(typeMismatch(gfa, "GFA_CAMPAIGN_DAILY")).toBeNull();
+    expect(typeMismatch(["날짜", "결제금액", "결제건수"], "GFA_CAMPAIGN_DAILY")).toContain("캠페인");
+    expect(typeMismatch(["날짜", "결제금액", "결제건수"], "STORE_DAILY")).toBeNull();
+  });
+});
