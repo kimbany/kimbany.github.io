@@ -38,6 +38,8 @@ export interface PeriodSummary {
   usedDemo: boolean;
   /** 데이터가 없어 합계에서 빠진 브랜드 */
   missingBrandIds: string[];
+  /** 숫자마다, 일별 값이 빠진 날짜 (포함된 브랜드 중 하나라도 없으면 빠진 날) */
+  storeMissingDays: Record<StoreKey, string[]>;
 }
 
 const empty = (): MetricValue => ({ value: null, source: null });
@@ -172,5 +174,9 @@ export async function getPeriodSummary(brandIds: string[], range: DateRange): Pr
     };
   });
 
-  return { range, days, store, sa, gfa, derived, series, lastCollectedAt, usedDemo, missingBrandIds: brandIds.filter((b) => !hasData.has(b)) };
+  const storeMissingDays = Object.fromEntries(
+    STORE_KEYS.map((k) => [k, dayList.filter((d) => included.some((b) => storeVal(b, d, k) === null))]),
+  ) as Record<StoreKey, string[]>;
+
+  return { range, days, store, sa, gfa, derived, series, lastCollectedAt, usedDemo, missingBrandIds: brandIds.filter((b) => !hasData.has(b)), storeMissingDays };
 }

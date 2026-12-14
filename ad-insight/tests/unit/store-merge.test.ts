@@ -29,4 +29,14 @@ describe("스토어 숫자: 출처를 숫자마다 고른다", () => {
     const c = summary.derived.conversionRate;
     expect(c.ok && c.value.toString()).toBe("4");
   });
+
+  it("빠진 날짜를 알려 준다 (방문수가 없는 날)", async () => {
+    const { getPeriodSummary } = await import("@/lib/data/summary");
+    const { prisma } = await import("@/lib/db/client");
+    // 12/3: 매출(API)은 있지만 방문수 파일은 아직 없음 (오늘 같은 날)
+    await prisma.storeDailyStat.create({ data: { brandId: "gyultamin", statDate: new Date("2026-12-03T00:00:00Z"), grossSales: "5000", source: "API" } });
+    const s = await getPeriodSummary(["gyultamin"], { start: "2026-12-01", end: "2026-12-03" });
+    expect(s.store.visits.value).toBeNull();
+    expect(s.storeMissingDays.visits).toEqual(["2026-12-03"]);
+  });
 });

@@ -46,7 +46,20 @@ export default async function DashboardPage() {
   const adWhy = saOnly
     ? `GFA 광고비가 없어 합계를 못 내요. 검색광고만 ${won(cur.sa.spend.value!)} — GFA 보고서를 데이터 관리에서 올려 주세요`
     : "광고 데이터가 없어요. 설정에서 검색광고 API 를 연결하거나 보고서를 올려 주세요";
-  const visitWhy = "방문수는 API 로 오지 않아요. 스마트스토어 통계 파일을 데이터 관리에서 올려 주세요";
+  // 올린 파일이 기간 일부만 덮으면 어느 날이 빠졌는지 알려 준다 (오늘 · 날짜 빠짐)
+  const gapWhy = (k: "visits" | "orderCount", none: string) => {
+    const miss = cur.storeMissingDays[k];
+    if (!miss.length || miss.length === cur.days) return none;
+    const md = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
+    const list = miss.length > 3 ? `${md(miss[0])} 등 ${miss.length}일` : miss.map(md).join(", ");
+    const today = filters.today;
+    const todayOnly = miss.length === 1 && miss[0] === today;
+    return todayOnly
+      ? `오늘(${md(today)}) 숫자는 아직 통계에 없어 기간 합계를 못 내요. 위에서 기간을 '지난 7일'처럼 어제까지로 바꿔 보세요`
+      : `${list}의 숫자가 없어 기간 합계를 못 내요. 그 날짜가 들어간 통계 파일을 올려 주세요`;
+  };
+  const visitWhy = gapWhy("visits", "방문수는 API 로 오지 않아요. 스마트스토어 통계 파일을 데이터 관리에서 올려 주세요");
+  const orderWhy = gapWhy("orderCount", "주문건수는 스마트스토어 통계 파일을 올리면 나와요 (API 는 결제건수로 대신 보여 줘요)");
 
   const kpis = [
     mv(cur.store.grossSales, prev?.store.grossSales, "총매출", "grossSales", "won", { href: "/sales" }),
@@ -68,7 +81,7 @@ export default async function DashboardPage() {
     cv(cur.derived.revenuePerPayment, prev?.derived.revenuePerPayment, "건당 매출", "revenuePerPayment", "won"),
     mv(cur.store.sellerDiscount, prev?.store.sellerDiscount, "판매자 부담 할인", "sellerDiscount", "won"),
     { label: "예상 영업 기여이익", term: "contribution", value: "원가 미등록", note: "원가를 등록하면 계산돼요", href: "/costs" },
-    mv(cur.store.orderCount, prev?.store.orderCount, "주문건수", "orderCount", "count", { note: why(cur.store.orderCount, "주문건수는 스마트스토어 통계 파일을 올리면 나와요 (API 는 결제건수로 대신 보여 줘요)") }),
+    mv(cur.store.orderCount, prev?.store.orderCount, "주문건수", "orderCount", "count", { note: why(cur.store.orderCount, orderWhy) }),
     mv(cur.store.refundAmount, prev?.store.refundAmount, "취소 · 환불 금액", "netSales", "won", { note: why(cur.store.refundAmount, "커머스 API 를 연결하거나 통계 파일을 올려 주세요") }),
   ];
 
