@@ -3,7 +3,7 @@
  * - 작업 잡기: SELECT … FOR UPDATE SKIP LOCKED 로 여러 worker 가 같은 작업을 잡지 않게 한다.
  * - 실패: 재시도 가능한 오류(429 · 5xx · 네트워크)는 간격을 늘려 다시, 아니면 FAILED.
  */
-import { prisma } from "@/lib/db/client";
+import { compareAndUpdate, prisma } from "@/lib/db/client";
 import { loadClient } from "@/lib/integrations/credentials";
 import { toSafeOrder } from "@/lib/integrations/naver-commerce/safe-order";
 import { STAT_FIELDS, mapStatRow } from "@/lib/integrations/naver-searchad/client";
@@ -20,13 +20,13 @@ async function log(jobId: string, level: "info" | "warn" | "error", message: str
 }
 
 export async function claimJob(workerId: string) {
-  const rows = await prisma.$queryRaw<{ id: string }[]>`
-    UPDATE "SyncJob" SET status = 'RUNNING', "lockedBy" = ${workerId}, "lockedAt" = now(), attempts = attempts + 1
-    WHERE id = (
-      SELECT id FROM "SyncJob" WHERE status = 'QUEUED' AND "runAfter" <= now()
-      ORDER BY "runAfter" ASC LIMIT 1 FOR UPDATE SKIP LOCKED
-    ) RETURNING id`;
-  return rows[0] ? prisma.syncJob.findUnique({ where: { id: rows[0].id } }) : null;
+  // 대기 중인 작업 몇 개를 보고, 그중 하나를 '읽고 아직 대기 중이면 내 것으로' 바꾼다 (Firestore 트랜잭션)
+  const candidates = await prisma.syncJob.findMany({ where: { status: "QUEUED", runAfter: { lte: new Date() } }, orderBy: { runAfter: "asc" }, take: 5 });
+  for (const c of candidates) {
+    const ok = await compareAndUpdate("syncJob", c.id, (r) => r.status === "QUEUED", { status: "RUNNING", lockedBy: workerId, lockedAt: new Date(), attempts: c.attempts + 1 });
+    if (ok) return prisma.syncJob.findUnique({ where: { id: c.id } });
+  }
+  return null;
 }
 
 /** 오래 RUNNING 으로 멈춘 작업(worker 가 죽은 경우)을 다시 대기열로 */
@@ -38,7 +38,7 @@ async function runSaStats(job: { id: string; brandId: string; targetId: string; 
   const l = await loadClient(job.targetId);
   if (l.kind !== "SA") throw new Error("검색광고 인증정보가 아니에요");
   const today = seoulToday();
-  const start = job.rangeStart ? iso(job.rangeStart) : addDays(today, -7);
+  const start = job.rangeStart ? iso(job.rangeStart) : addDays(today, -Number(process.env.SA_SYNC_DAYS ?? 3));
   const end = job.rangeEnd ? iso(job.rangeEnd) : addDays(today, -1);
   const account = await prisma.adAccount.upsert({
     where: { platform_externalId: { platform: "NAVER_SA", externalId: l.cred.publicId } },

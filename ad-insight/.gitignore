@@ -10,3 +10,9 @@ test-results/
 playwright-report/
 uploads/
 tsconfig.tsbuildinfo
+
+# Firebase
+.firebaserc
+.firebase/
+firebase-debug.log
+firestore-debug.log

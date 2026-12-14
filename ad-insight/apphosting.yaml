@@ -1,0 +1,41 @@
+# Firebase App Hosting 설정 (Blaze 요금제 필요)
+# 비밀값은 여기 적지 않습니다. `npx firebase apphosting:secrets:set 이름` 으로 넣으세요. (docs/DEPLOYMENT.md)
+
+runConfig:
+  minInstances: 0     # 아무도 안 쓰면 서버를 꺼서 비용 0
+  maxInstances: 2     # 사내용이라 2대면 충분. 비용 폭주 방지
+  concurrency: 40
+  cpu: 1
+  memoryMiB: 1024
+
+env:
+  - variable: APP_MODE
+    value: demo          # 실제 네이버 데이터만 보려면 live
+    availability: [RUNTIME]
+  - variable: TZ
+    value: Asia/Seoul
+    availability: [BUILD, RUNTIME]
+  - variable: SA_SYNC_DAYS
+    value: "3"
+    availability: [RUNTIME]
+
+  # ── 비밀값 (Cloud Secret Manager) ──
+  - variable: AUTH_SECRET
+    secret: adinsight-auth-secret
+    availability: [RUNTIME]
+  - variable: CREDENTIAL_ENCRYPTION_KEY
+    secret: adinsight-credential-key
+    availability: [RUNTIME]
+  - variable: ADMIN_EMAIL
+    secret: adinsight-admin-email
+    availability: [RUNTIME]
+  - variable: ADMIN_PASSWORD
+    secret: adinsight-admin-password
+    availability: [RUNTIME]
+  - variable: CRON_SECRET
+    secret: adinsight-cron-secret
+    availability: [RUNTIME]
+  # AI 를 쓰려면 아래 주석을 풀고 secrets:set 으로 키를 넣으세요. (비워 두면 규칙 기반 분석기, 0원)
+  # - variable: OPENAI_API_KEY
+  #   secret: adinsight-openai-key
+  #   availability: [RUNTIME]

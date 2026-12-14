@@ -10,6 +10,7 @@ generator client {
   output   = "../src/generated/prisma"
 }
 
+// 실제 저장소는 Firestore 입니다 (src/lib/db). 아래 datasource 는 Prisma 타입 생성에만 필요해서 남겨 둡니다.
 datasource db {
   provider = "postgresql"
 }

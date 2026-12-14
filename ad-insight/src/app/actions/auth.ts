@@ -4,6 +4,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { prisma } from "@/lib/db/client";
+import { ensureBootstrapped } from "@/lib/db/ensure";
 import { SESSION_COOKIE, SESSION_MAX_AGE, signSession } from "@/lib/auth/session-token";
 
 const schema = z.object({ email: z.string().email().max(200), password: z.string().min(1).max(200) });
@@ -19,7 +20,9 @@ export async function login(_: unknown, form: FormData): Promise<{ error?: strin
   const a = attempts.get(key);
   if (a && a.n >= 5 && a.until > Date.now()) return { error: "로그인 시도가 너무 많아요. 10분 뒤 다시 시도해 주세요." };
 
-  const user = await prisma.user.findUnique({ where: { email: parsed.data.email }, include: { memberships: true } });
+  // 처음 실행이면 기본 데이터 · 관리자 계정을 자동으로 만든다 (이미 있으면 그대로)
+  await ensureBootstrapped();
+  const user = await prisma.user.findUnique({ where: { email: parsed.data.email.trim().toLowerCase() }, include: { memberships: true } });
   const ok = user ? await bcrypt.compare(parsed.data.password, user.passwordHash) : false;
   if (!user || !ok || user.memberships.length === 0) {
     attempts.set(key, { n: (a?.n ?? 0) + 1, until: Date.now() + 10 * 60 * 1000 });

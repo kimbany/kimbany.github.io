@@ -1,9 +1,9 @@
 # 구조
 
 ```
-브라우저 ── Next.js (App Router, 서버 컴포넌트 · 서버 액션 · API 라우트) ── PostgreSQL (Prisma 7)
+브라우저 ── Next.js on Firebase App Hosting (서버 컴포넌트 · 서버 액션 · API 라우트) ── Firestore (서울)
                                                          │
-                                  worker (tsx) ──────────┤── 네이버 검색광고 API (읽기)
+          Cloud Scheduler → POST /api/cron/sync ─────────┤── 네이버 검색광고 API (읽기)
                                                          └── 네이버 커머스 API (읽기)
                                   OpenAI (선택, 서버에서만)
 ```
@@ -22,7 +22,9 @@
 | `src/lib/ai` | OpenAI 구조화 출력 + 캐시 + 사용량, 규칙 기반 대체 답변 |
 | `src/lib/security` | 암호화 · 가명 · 민감정보 제거 · 엑셀 수식 방지 |
 | `src/app/(app)` | 화면 20개 |
-| `worker/index.ts` | 수집 worker |
+| `src/lib/db` | Firestore 저장소 (Prisma 호환 `doc-client`, 읽기 캐시, 처음 데이터 `bootstrap`) |
+| `src/app/api/cron/sync` | 1시간마다 불리는 자동 수집 · 알림 점검 (헤더 `x-cron-secret` 필요) |
+| `worker/index.ts` | (선택) 내 컴퓨터에서 계속 켜 두는 수집 worker |
 
 ## 데이터 흐름
 1. 데이터는 **API · 업로드 · 직접 입력 · 데모** 네 출처로 들어옵니다. 같은 날짜 값이 여러 출처에 있으면 우선순위(API 30 > 업로드 20 > 직접 입력 10 > 데모 0)로 하나만 씁니다. `APP_MODE=live` 면 데모는 빠집니다.

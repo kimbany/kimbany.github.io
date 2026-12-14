@@ -4,11 +4,13 @@
 | --- | --- | --- |
 | 타입 | `npm run typecheck` | |
 | 린트 | `npm run lint` | |
-| 단위 | `npm test` | 104개: §29 필수 숫자, 0 나누기 · 환불 > 매출 등 경계, Shapley, 기간 · 시간대, 대행사 문장 추출 · 판정 · 메시지, 이벤트 진단, 알림, 업로드 파싱, 검색광고 서명 · 허용 목록, 커머스 토큰 서명 · 401 재시도 · 개인정보 제거, 암호화 · 엑셀 · PII · 브랜드 격리, 재시도 간격 |
+| 단위 | `npm test` | 122개: §29 필수 숫자, 0 나누기 · 환불 > 매출 등 경계, Shapley, 기간 · 시간대, 대행사 문장 추출 · 판정 · 메시지, 이벤트 진단, 알림, 업로드 파싱, 검색광고 서명 · 허용 목록, 커머스 토큰 서명 · 401 재시도 · 개인정보 제거, 암호화 · 엑셀 · PII · 브랜드 격리, 재시도 간격 |
 | 빌드 | `npm run build` | |
 | 브라우저 | `npm run test:e2e` | 8개: 비로그인 차단, 20개 메뉴 열림 · NaN/Infinity 없음, 대행사 샘플 검증, AI 규칙 답변, 업로드(오류 줄 · 합계 줄 · 저장 · 취소), 인증정보 비밀값 미노출, 알림 생성, 상태 확인 |
 
-e2e 는 빌드된 앱(`next start`)과 시드된 DB 가 필요합니다. 미리 설치된 Chromium 을 쓰려면:
+단위 테스트 중 `doc-client` 는 메모리 저장소로 항상 돌고, `FIRESTORE_EMULATOR_HOST` 가 있으면 Firestore 에뮬레이터로도 한 번 더 돕니다 (색인 없을 때 대체 동작 포함).
+
+e2e 는 빌드된 앱(`next start`)과 시드된 Firestore 에뮬레이터(`npm run emulator` → `npm run db:seed`)가 필요합니다. 미리 설치된 Chromium 을 쓰려면:
 ```bash
 PW_CHROMIUM_PATH=/path/to/chrome npm run test:e2e
 ```

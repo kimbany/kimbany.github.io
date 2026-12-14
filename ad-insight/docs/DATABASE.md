@@ -1,6 +1,17 @@
 # 데이터베이스
 
-PostgreSQL + Prisma 7 (`prisma/schema.prisma`). 마이그레이션은 `prisma/migrations`, 시드는 `prisma/seed.ts`(upsert 만 사용 · 여러 번 실행해도 안전).
+**Firebase Firestore** 에 저장합니다. 표 설계는 `prisma/schema.prisma` 하나가 기준입니다 (Prisma 는 **타입 생성에만** 쓰고 DB 연결에는 쓰지 않음).
+
+- 표 하나 = Firestore 컬렉션 하나 (이름은 모델 이름 그대로, 예: `StoreDailyStat`), 행 하나 = 문서 하나 (문서 ID = `id`).
+- `src/lib/db/doc-client.ts` 가 앱이 쓰는 Prisma 함수(findMany · upsert · aggregate …)를 Firestore 위에서 똑같이 흉내 냅니다. 그래서 화면 · 계산 코드는 그대로입니다.
+  - 지원하지 않는 기능(distinct, 관계 정렬, 원시 SQL 등)은 조용히 틀리지 않고 오류를 냅니다.
+  - `$transaction` 은 순서대로 저장할 뿐, 한 번에(원자적으로) 처리되지 않습니다.
+  - 수집 작업 잡기(`compareAndUpdate`)만 Firestore 트랜잭션을 씁니다 (두 서버가 같은 작업을 잡지 않게).
+- 저장 형식: 금액(Decimal)은 스키마 소수 자릿수로 반올림한 **문자열**, 날짜만 있는 칸(`@db.Date`)은 UTC 자정, JSON 칸은 문자열.
+- 표 · 칸을 바꾸면 `npm run db:meta` 로 `src/lib/db/meta.ts` 를 다시 만듭니다 (`postinstall` · `prisma generate` 와 함께). 마이그레이션은 없습니다 — 없는 칸은 읽을 때 기본값 · null 로 봅니다.
+- 시드: `prisma/seed.ts` → `src/lib/db/bootstrap.ts` (upsert 만 · 여러 번 실행해도 안전). 운영에서는 Firestore 가 비어 있으면 **첫 로그인 때 자동 실행**.
+- 색인: `firestore.indexes.json`. 색인이 없으면 조건을 줄여 읽은 뒤 서버에서 거릅니다 (느려질 뿐 결과는 같음).
+- 접근: `firestore.rules` 가 브라우저 접근을 모두 막고, 서버(Admin SDK)만 읽고 씁니다.
 
 ## 주요 표
 | 표 | 내용 | 중복 방지 키 |

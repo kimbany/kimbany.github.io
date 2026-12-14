@@ -87,6 +87,7 @@ test("알림 점검 → 알림 생성 · 확인 처리", async ({ page }) => {
   await page.goto("/alerts?show=all");
   await page.goto("/alerts");
   await page.click("text=지금 점검하기");
+  await expect(page.getByText(/새 알림/)).toBeVisible({ timeout: 60_000 });
   await page.goto("/alerts?show=all");
   await expect(page.getByTestId("alert-list")).toContainText("광고");
 });

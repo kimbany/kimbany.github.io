@@ -15,6 +15,8 @@
 - 기간 합계를 일별로 나눠 가짜 일별 값을 만들지 않는다. SA + GFA 전환매출을 더해 "실제 광고 매출"이라고 부르지 않는다.
 - 대행사 부정을 단정하지 않는다. "확인 필요" · "과장 가능"으로 쓴다.
 - 외부(카톡 · 문자 · 메일)로 자동 발송하지 않는다.
+- 저장소는 Firestore 다 (`src/lib/db`). Prisma 는 타입만. 스키마를 바꾸면 `npm run db:meta`. `doc-client` 가 지원하지 않는 Prisma 기능은 오류를 내게 두고, 조용히 다르게 동작하게 만들지 않는다.
+- Firestore 읽기 · 쓰기가 크게 늘어나는 변경(전체 표 훑기, 잦은 수집)은 `docs/COSTS.md` 에 적는다.
 - 실제로 동작 확인하지 않은 기능을 PROGRESS 에서 "완료"로 쓰지 않는다.
 - 화면 문구는 광고를 모르는 사람도 이해할 수 있는 쉬운 존댓말로.
 
@@ -22,5 +24,5 @@
 
 ```
 npm run typecheck && npm run lint && npm test && npm run build
-PW_CHROMIUM_PATH=/opt/pw-browsers/chromium-1243/chrome-linux64/chrome npm run test:e2e   # DB · 시드 필요
+PW_CHROMIUM_PATH=/opt/pw-browsers/chromium-1243/chrome-linux64/chrome npm run test:e2e   # Firestore 에뮬레이터(npm run emulator) · 시드 필요
 ```
