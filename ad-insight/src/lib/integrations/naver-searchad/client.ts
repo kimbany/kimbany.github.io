@@ -59,9 +59,14 @@ export class SearchAdClient {
       body: body ? JSON.stringify(body) : undefined,
     });
     if (!res.ok) {
-      const text = await res.text().catch(() => "");
-      // 응답 본문에 인증정보가 섞이지 않도록 길이만 제한해 보관
-      throw new SearchAdError(`검색광고 API ${res.status}: ${text.slice(0, 200)}`, res.status, res.status === 429 || res.status >= 500);
+      let text = await res.text().catch(() => "");
+      // 네이버 응답에 액세스 라이선스가 그대로 들어올 수 있어 가린다 (화면 · 로그에 남지 않게)
+      for (const v of [this.cred.apiKey, this.cred.secretKey]) if (v) text = text.split(v).join("(가림)");
+      const hint =
+        res.status === 401 || res.status === 403
+          ? "인증 실패: 고객 ID · 액세스 라이선스 · 비밀키가 같은 광고 계정의 것인지, 서로 바뀌어 들어가지 않았는지 확인해 주세요. "
+          : "";
+      throw new SearchAdError(`${hint}검색광고 API ${res.status}: ${text.slice(0, 200)}`, res.status, res.status === 429 || res.status >= 500);
     }
     const ct = res.headers.get("content-type") ?? "";
     return (ct.includes("json") ? res.json() : res.text()) as Promise<T>;

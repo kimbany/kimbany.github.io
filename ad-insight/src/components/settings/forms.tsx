@@ -34,9 +34,15 @@ export function AiModelForm({ current }: { current: string }) {
 
 export function CredentialForm({ brands }: { brands: { id: string; name: string }[] }) {
   const [kind, setKind] = useState("NAVER_SEARCHAD");
-  const [s, act, pending] = useActionState(saveCredential, null);
+  // 저장하면 브라우저가 입력칸을 처음 상태로 되돌린다. 종류 선택도 처음(검색광고)으로 맞춰 화면과 입력칸이 어긋나지 않게 한다.
+  const [s, act, pending] = useActionState(async (prev: R | null, fd: FormData) => {
+    const r = await saveCredential(prev, fd);
+    if (r?.ok) setKind("NAVER_SEARCHAD");
+    return r;
+  }, null);
   return (
     <form action={act} className="space-y-3 p-4" autoComplete="off">
+      <input type="hidden" name="kind" value={kind} />
       <div className="grid gap-3 sm:grid-cols-3">
         <div>
           <Label htmlFor="cb">브랜드</Label>
@@ -44,7 +50,7 @@ export function CredentialForm({ brands }: { brands: { id: string; name: string 
         </div>
         <div>
           <Label htmlFor="ck">종류</Label>
-          <Select id="ck" name="kind" value={kind} onChange={(e) => setKind(e.target.value)} className="w-full">
+          <Select id="ck" value={kind} onChange={(e) => setKind(e.target.value)} className="w-full">
             <option value="NAVER_SEARCHAD">네이버 검색광고 API</option>
             <option value="NAVER_COMMERCE">스마트스토어 커머스 API</option>
           </Select>
@@ -62,7 +68,7 @@ export function CredentialForm({ brands }: { brands: { id: string; name: string 
         <div className="grid gap-3 sm:grid-cols-3">
           <div><Label htmlFor="c4">애플리케이션 ID</Label><Input id="c4" name="clientId" /></div>
           <div><Label htmlFor="c5">애플리케이션 시크릿</Label><Input id="c5" name="clientSecret" type="password" /></div>
-          <div><Label htmlFor="c6">판매자 계정 ID (선택)</Label><Input id="c6" name="accountId" /></div>
+          <div><Label htmlFor="c6">판매자 계정 ID (비워 두세요)</Label><Input id="c6" name="accountId" placeholder="솔루션 업체용. 내 스토어면 비워 두기" /></div>
           <p className="text-[12px] text-muted sm:col-span-3">커머스API센터(apicenter.commerce.naver.com)에서 애플리케이션을 등록하면 받을 수 있어요. 주문 · 상품 &apos;조회&apos; 권한만 있으면 돼요.</p>
         </div>
       )}
