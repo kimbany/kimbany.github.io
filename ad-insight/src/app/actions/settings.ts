@@ -1,5 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 import { prisma } from "@/lib/db/client";
 import { assertBrandAccess, requireRole } from "@/lib/auth/session";
@@ -95,5 +96,6 @@ export async function requestSync(form: FormData) {
   const running = await prisma.syncJob.findFirst({ where: { dedupeKey, status: { in: ["QUEUED", "RUNNING"] } } });
   if (!running) await prisma.syncJob.create({ data: { kind, brandId: c.brandId, targetId: c.id, dedupeKey } });
   await prisma.auditLog.create({ data: { userId: s.uid, action: "SYNC_REQUEST", target: c.id } });
-  revalidatePath("/settings");
+  revalidatePath("/data");
+  redirect("/data?sync=queued#jobs");
 }

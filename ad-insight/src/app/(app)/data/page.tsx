@@ -16,7 +16,18 @@ const FRESH: Record<string, { label: string; tone: "good" | "warn" | "bad" | "ne
   DISCONNECTED: { label: "미연결", tone: "neutral" },
 };
 
-export default async function DataPage() {
+const JOB_KIND: Record<string, string> = { SA_STATS: "검색광고 숫자", COMMERCE_ORDERS: "스마트스토어 주문 · 상품" };
+const JOB_STATUS: Record<string, { label: string; tone: "good" | "bad" | "info" | "neutral" }> = {
+  QUEUED: { label: "기다리는 중", tone: "info" },
+  RUNNING: { label: "가져오는 중", tone: "info" },
+  SUCCEEDED: { label: "완료", tone: "good" },
+  FAILED: { label: "실패", tone: "bad" },
+  CANCELLED: { label: "취소됨", tone: "neutral" },
+};
+const kst = (d: Date) => d.toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+
+export default async function DataPage({ searchParams }: { searchParams: Promise<{ sync?: string }> }) {
+  const { sync } = await searchParams;
   const { session, brands, brandIds } = await getScope();
   const imports = await prisma.dataImport.findMany({ where: { brandId: { in: brandIds } }, orderBy: { createdAt: "desc" }, take: 50 });
   const accounts = await prisma.adAccount.findMany({ where: { brandId: { in: brandIds } } });
@@ -101,7 +112,13 @@ export default async function DataPage() {
         )}
       </Card>
       <Card>
-        <CardHeader title="광고 계정 · 자동 수집 작업" />
+        <div id="jobs" />
+        <CardHeader title="광고 계정 · 자동 수집 작업" desc="수집은 매시 7분에 자동으로 실행돼요. '지금 수집'을 누르면 다음 실행 때 먼저 가져와요." />
+        {sync === "queued" ? (
+          <p className="mx-4 rounded-md bg-primary/10 px-3 py-2 text-[13px]">
+            수집을 예약했어요. <b>다음 매시 7분</b>에 가져오고, 끝나면 아래에 <b>완료</b>로 바뀌어요. 몇 분 뒤 새로고침해 보세요.
+          </p>
+        ) : null}
         <div className="grid gap-4 p-4 text-[13px] md:grid-cols-2">
           <ul className="space-y-1">
             {accounts.length === 0 ? <li className="text-muted">등록된 광고 계정이 없어요</li> : null}
@@ -116,12 +133,12 @@ export default async function DataPage() {
             ))}
           </ul>
           <ul className="space-y-1">
-            {jobs.length === 0 ? <li className="text-muted">자동 수집 작업 기록이 없어요 (API 연결 후 작업 프로그램이 돌아가면 생겨요)</li> : null}
+            {jobs.length === 0 ? <li className="text-muted">자동 수집 기록이 아직 없어요 (API 를 연결하면 매시 7분에 생겨요)</li> : null}
             {jobs.map((j) => (
               <li key={j.id} className="flex justify-between gap-2">
-                <span>{bname(j.brandId)} · {j.kind}</span>
+                <span>{bname(j.brandId)} · {JOB_KIND[j.kind] ?? j.kind} <span className="text-[11px] text-muted">{kst(j.finishedAt ?? j.createdAt)}</span></span>
                 <span className="flex items-center gap-2">
-                  <Badge tone={j.status === "SUCCEEDED" ? "good" : j.status === "FAILED" ? "bad" : "info"}>{j.status}</Badge>
+                  <Badge tone={JOB_STATUS[j.status]?.tone ?? "neutral"}>{JOB_STATUS[j.status]?.label ?? j.status}</Badge>
                   {j.lastError ? <span className="max-w-[200px] truncate text-[11px] text-bad">{j.lastError}</span> : null}
                 </span>
               </li>
