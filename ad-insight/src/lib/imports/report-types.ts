@@ -45,7 +45,7 @@ export const REPORT_TYPES: ReportTypeDef[] = [
         { key: "impressions", label: "노출수", required: false, type: "int", aliases: ["노출수", "노출", "impressions"] },
         { key: "clicks", label: "클릭수", required: false, type: "int", aliases: ["클릭수", "클릭", "clicks"] },
         { key: "spend", label: "광고비(총비용)", required: true, type: "money", aliases: ["총비용", "총비용(vat포함,원)", "광고비", "비용", "소진액", "집행금액"] },
-        { key: "conversions", label: "전환수 (구매완료 우선)", required: false, type: "decimal", aliases: ["구매완료 전환수", "구매 전환수", "구매완료전환수", "전환수", "총 전환수"] },
+        { key: "conversions", label: "전환수 (구매완료 우선)", required: false, type: "decimal", aliases: ["구매완료 전환수", "구매완료 수", "구매완료수", "구매 전환수", "구매완료전환수", "전환수", "총 전환수"] },
         { key: "conversionRevenue", label: "전환매출 (구매완료 우선)", required: false, type: "money", aliases: ["구매완료 전환 매출액", "구매완료 전환매출액", "구매 전환매출액", "구매완료 전환매출액(원)", "전환매출액", "전환매출", "총 전환매출액(원)"] },
       ],
     }),

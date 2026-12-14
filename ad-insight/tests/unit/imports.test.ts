@@ -54,3 +54,15 @@ describe("GFA 칸 자동 연결 — 구매완료 전환 우선", () => {
     expect(m.spend).toBe("총비용");
   });
 });
+
+describe("GFA(ADVoost) 리포트 칸 이름", () => {
+  it("'기간' 은 날짜, '구매완료 수' 는 전환수로 연결된다", async () => {
+    const { autoMap, parseDate } = await import("@/lib/imports/parse");
+    const { REPORT_TYPES } = await import("@/lib/imports/report-types");
+    const def = REPORT_TYPES.find((d) => d.key === "GFA_CAMPAIGN_DAILY")!;
+    const h = "캠페인 이름,캠페인 ID,기간,총비용,노출수,평균 CPM,클릭수,평균 CPC,클릭률(%),총 전환수,구매완료 수,구매완료 전환매출액,총 광고수익률(%),구매완료 광고수익률(%)".split(",");
+    const m = autoMap(h, def);
+    expect(m).toMatchObject({ date: "기간", campaign: "캠페인 이름", spend: "총비용", conversions: "구매완료 수", conversionRevenue: "구매완료 전환매출액" });
+    expect(parseDate("2026.12.14.")).toBe("2026-12-14");
+  });
+});
