@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { runAlerts } from "@/lib/alerts/run";
 import { prisma } from "@/lib/db/client";
+import { purgeDemoOnce } from "@/lib/db/purge-demo";
 import { addDays, seoulToday } from "@/lib/data/period";
 import { claimJob, releaseStale, runJob, scheduleJobs } from "@/lib/sync/runner";
 
@@ -24,6 +25,7 @@ function authorized(req: Request) {
 export async function POST(req: Request) {
   if (!authorized(req)) return NextResponse.json({ error: "권한이 없어요." }, { status: 401 });
   const started = Date.now();
+  const demoRemoved = await purgeDemoOnce();
   await releaseStale();
   const scheduled = await scheduleJobs();
   let ran = 0;
@@ -38,5 +40,5 @@ export async function POST(req: Request) {
   const brands = await prisma.brand.findMany({ select: { id: true } });
   const today = seoulToday();
   await runAlerts(brands.map((b) => b.id), { start: addDays(today, -7), end: addDays(today, -1) });
-  return NextResponse.json({ ok: true, scheduled, ran });
+  return NextResponse.json({ ok: true, scheduled, ran, demoRemoved });
 }

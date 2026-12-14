@@ -17,7 +17,7 @@ runConfig:
 
 env:
   - variable: APP_MODE
-    value: demo          # 실제 네이버 데이터만 보려면 live
+    value: live          # 데모(연습용) 숫자 없이 실제 데이터만. 연습용을 보려면 demo
     availability: [RUNTIME]
   - variable: TZ
     value: Asia/Seoul

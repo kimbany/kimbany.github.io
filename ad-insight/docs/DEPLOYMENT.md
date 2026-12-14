@@ -97,7 +97,8 @@ gcloud compute addresses describe adinsight-ip --region=asia-east1 --format="val
 ### 7. 첫 로그인
 App Hosting 주소로 들어가 4단계의 관리자 이메일 · 비밀번호로 로그인합니다.
 Firestore 가 비어 있으면 **첫 로그인 때 자동으로** 회사 · 브랜드 2개 · 관리자 · 기본 알림 규칙을 만듭니다 (`APP_MODE=demo` 이면 데모 숫자도).
-실제 데이터만 보려면 `apphosting.yaml` 의 `APP_MODE` 를 `live` 로 바꿔 커밋하세요.
+실제 데이터만 보려면 `apphosting.yaml` 의 `APP_MODE` 를 `live` 로 바꿔 커밋하세요 (2026-12-14 live 로 전환).
+`live` 로 바뀐 뒤 처음 `/api/cron/sync` 가 불릴 때 데모 데이터(source=DEMO · 샘플 대행사 보고서 · 그때까지의 알림 · AI 분석 캐시)를 **한 번만** 지웁니다 (`src/lib/db/purge-demo.ts`, 감사 기록 `DEMO_PURGED`). API · 업로드 · 직접 입력 데이터와 계정 · 브랜드 · 설정은 그대로입니다.
 
 ## 안 될 때
 
