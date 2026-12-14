@@ -40,28 +40,36 @@ export default async function DashboardPage() {
     note,
   });
 
+  // '데이터 없음'일 때 왜 없는지 쉬운 말로 알려 준다 (값이 있으면 안내를 붙이지 않음)
+  const why = (m: { value: unknown } | { ok: boolean }, text: string) => ("ok" in m ? !m.ok : m.value === null) ? text : undefined;
+  const saOnly = cur.sa.spend.value !== null && cur.gfa.spend.value === null;
+  const adWhy = saOnly
+    ? `GFA 광고비가 없어 합계를 못 내요. 검색광고만 ${won(cur.sa.spend.value!)} — GFA 보고서를 데이터 관리에서 올려 주세요`
+    : "광고 데이터가 없어요. 설정에서 검색광고 API 를 연결하거나 보고서를 올려 주세요";
+  const visitWhy = "방문수는 API 로 오지 않아요. 스마트스토어 통계 파일을 데이터 관리에서 올려 주세요";
+
   const kpis = [
     mv(cur.store.grossSales, prev?.store.grossSales, "총매출", "grossSales", "won", { href: "/sales" }),
     mv(cur.store.netSales, prev?.store.netSales, "순매출", "netSales", "won", { href: "/sales" }),
-    mv(cur.derived.totalAdSpend, prev?.derived.totalAdSpend, "총 광고비", "adSpend", "won", { href: "/ads" }),
+    mv(cur.derived.totalAdSpend, prev?.derived.totalAdSpend, "총 광고비", "adSpend", "won", { href: "/ads", note: why(cur.derived.totalAdSpend, adWhy) }),
     {
       label: "광고비 뺀 매출",
       term: "netAfterAdSpend",
       value: cur.derived.netAfterAdSpend ? won(cur.derived.netAfterAdSpend) : "데이터 없음",
-      note: "원가 빼기 전",
+      note: cur.derived.netAfterAdSpend ? "원가 빼기 전" : adWhy,
       href: "/profitability",
     },
-    cv(cur.derived.adCostRatio, prev?.derived.adCostRatio, "매출 대비 광고비", "adCostRatio", "pct"),
-    cv(cur.derived.mer, prev?.derived.mer, "MER (실매출 ÷ 광고비)", "mer", "times"),
-    cv(cur.derived.platformRoas, prev?.derived.platformRoas, "광고 플랫폼 ROAS", "roas", "pct", "SA+GFA 단순합 기준"),
-    cv(cur.derived.conversionRate, prev?.derived.conversionRate, "구매전환율", "cvr", "pct"),
-    mv(cur.store.visits, prev?.store.visits, "방문수", "visits", "count"),
+    cv(cur.derived.adCostRatio, prev?.derived.adCostRatio, "매출 대비 광고비", "adCostRatio", "pct", why(cur.derived.adCostRatio, adWhy)),
+    cv(cur.derived.mer, prev?.derived.mer, "MER (실매출 ÷ 광고비)", "mer", "times", why(cur.derived.mer, adWhy)),
+    cv(cur.derived.platformRoas, prev?.derived.platformRoas, "광고 플랫폼 ROAS", "roas", "pct", why(cur.derived.platformRoas, adWhy) ?? "SA+GFA 단순합 기준"),
+    cv(cur.derived.conversionRate, prev?.derived.conversionRate, "구매전환율", "cvr", "pct", why(cur.derived.conversionRate, visitWhy)),
+    mv(cur.store.visits, prev?.store.visits, "방문수", "visits", "count", { note: why(cur.store.visits, visitWhy) }),
     mv(cur.store.paymentCount, prev?.store.paymentCount, "상품결제건수", "paymentCount", "count"),
     cv(cur.derived.revenuePerPayment, prev?.derived.revenuePerPayment, "건당 매출", "revenuePerPayment", "won"),
     mv(cur.store.sellerDiscount, prev?.store.sellerDiscount, "판매자 부담 할인", "sellerDiscount", "won"),
     { label: "예상 영업 기여이익", term: "contribution", value: "원가 미등록", note: "원가를 등록하면 계산돼요", href: "/costs" },
-    mv(cur.store.orderCount, prev?.store.orderCount, "주문건수", "orderCount", "count", { note: "커머스 API 연결 필요" }),
-    mv(cur.store.refundAmount, prev?.store.refundAmount, "취소 · 환불 금액", "netSales", "won", { note: "커머스 API 연결 필요" }),
+    mv(cur.store.orderCount, prev?.store.orderCount, "주문건수", "orderCount", "count", { note: why(cur.store.orderCount, "주문건수는 스마트스토어 통계 파일을 올리면 나와요 (API 는 결제건수로 대신 보여 줘요)") }),
+    mv(cur.store.refundAmount, prev?.store.refundAmount, "취소 · 환불 금액", "netSales", "won", { note: why(cur.store.refundAmount, "커머스 API 를 연결하거나 통계 파일을 올려 주세요") }),
   ];
 
   const adOverSales =
