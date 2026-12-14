@@ -95,15 +95,54 @@ async function runCommerceOrders(job: { id: string; brandId: string; targetId: s
     for (const o of r.data ?? []) orders.push(toSafeOrder(o, (x) => pseudonymize(x)));
   }
   await log(job.id, "info", `변경된 상품주문 ${list.length}건 조회 (개인정보 제외)`);
-  // 주의: '최근 변경된 주문' 기준 집계라 하루 전체 매출과 다를 수 있다 → 잠정(PROVISIONAL)으로 저장
-  for (const d of aggregateOrders(orders)) {
-    const data = { grossSales: d.gross.toString(), refundAmount: d.refund.toString(), netSales: d.net.toString(), paymentCount: d.payments, quantity: d.quantity, sellerDiscount: d.sellerDiscount.toString(), freshness: "PROVISIONAL" as const, collectedAt: new Date() };
+  // 상품주문을 한 건씩 저장하고, 손댄 날짜는 저장된 전체 주문으로 합계를 다시 낸다.
+  // (예전처럼 '최근 바뀐 주문'만으로 하루 합계를 덮어쓰면 실제보다 적게 나온다)
+  const days = new Set<string>();
+  for (const o of orders) {
+    if (!o.productOrderId || !o.orderDate) continue;
+    const day = new Date(new Date(o.orderDate).getTime() + 9 * 3600_000).toISOString().slice(0, 10);
+    days.add(day);
+    const data = {
+      brandId: job.brandId,
+      orderDate: new Date(o.orderDate),
+      orderDay: new Date(day),
+      status: o.status,
+      productName: o.productName,
+      optionName: o.optionName,
+      quantity: o.quantity,
+      totalPayment: o.totalPaymentAmount,
+      sellerDiscount: o.sellerDiscount,
+      customerKey: o.customerKey,
+      collectedAt: new Date(),
+    };
+    await prisma.commerceProductOrder.upsert({ where: { id: o.productOrderId }, update: data, create: { id: o.productOrderId, ...data } });
+  }
+  for (const day of [...days].sort()) {
+    const rows = await prisma.commerceProductOrder.findMany({ where: { brandId: job.brandId, orderDay: new Date(day) } });
+    const [d] = aggregateOrders(
+      rows.map((r) => ({
+        productOrderId: r.id,
+        orderDate: r.orderDate.toISOString(),
+        status: r.status,
+        productName: r.productName,
+        optionName: r.optionName,
+        quantity: r.quantity,
+        totalPaymentAmount: r.totalPayment === null ? null : r.totalPayment.toString(),
+        sellerDiscount: r.sellerDiscount === null ? null : r.sellerDiscount.toString(),
+        customerKey: r.customerKey,
+      })),
+    );
+    if (!d) continue;
+    // 최근 7일은 취소 · 반품이 더 생길 수 있어 '잠정'
+    const freshness = day >= addDays(today, -7) ? ("PROVISIONAL" as const) : ("FRESH" as const);
+    const data = { grossSales: d.gross.toString(), refundAmount: d.refund.toString(), netSales: d.net.toString(), paymentCount: d.payments, quantity: d.quantity, sellerDiscount: d.sellerDiscount.toString(), freshness, collectedAt: new Date() };
     await prisma.storeDailyStat.upsert({
       where: { brandId_statDate_source: { brandId: job.brandId, statDate: new Date(d.date), source: "API" } },
       update: data,
       create: { brandId: job.brandId, statDate: new Date(d.date), source: "API", ...data },
     });
   }
+  await log(job.id, "info", `${start}~${end} 주문 ${orders.length}건 저장, ${days.size}일 합계 다시 계산`);
 }
 
 export async function runJob(job: NonNullable<Awaited<ReturnType<typeof claimJob>>>) {
@@ -135,8 +174,28 @@ export async function scheduleJobs(now = new Date()) {
     const kind = c.kind === "NAVER_SEARCHAD" ? "SA_STATS" : "COMMERCE_ORDERS";
     const dedupeKey = `${kind}:${c.id}:${hour}`;
     const exists = await prisma.syncJob.findFirst({ where: { dedupeKey } });
-    if (exists) continue;
-    await prisma.syncJob.create({ data: { kind, brandId: c.brandId, targetId: c.id, dedupeKey } });
+    if (!exists) {
+      await prisma.syncJob.create({ data: { kind, brandId: c.brandId, targetId: c.id, dedupeKey } });
+      n++;
+    }
+    n += await scheduleBackfill(c, kind);
+  }
+  return n;
+}
+
+/** 처음 연결한 인증정보는 지난 기간을 한 번 채운다 (15일씩 나눠 BACKFILL_DAYS 일, 기본 60일). 이미 넣었으면 건너뜀 */
+async function scheduleBackfill(c: { id: string; brandId: string }, kind: string) {
+  const total = Number(process.env.BACKFILL_DAYS ?? 60);
+  const today = seoulToday();
+  const marker = `${kind}:${c.id}:backfill`;
+  if (await prisma.syncJob.findFirst({ where: { dedupeKey: `${marker}:0` } })) return 0;
+  let n = 0;
+  for (let i = 0; i * 15 < total; i++) {
+    const end = addDays(today, -1 - i * 15);
+    const start = addDays(today, -Math.min(total, (i + 1) * 15));
+    await prisma.syncJob.create({
+      data: { kind, brandId: c.brandId, targetId: c.id, dedupeKey: `${marker}:${i}`, rangeStart: new Date(start), rangeEnd: new Date(end) },
+    });
     n++;
   }
   return n;

@@ -557,6 +557,25 @@ model Settlement {
   @@unique([storeId, settleDate, productOrderNo])
 }
 
+/// 커머스 API 상품주문 한 건 (개인정보 없음: 이름 · 연락처 · 주소 저장 안 함, 구매자는 HMAC 가명).
+/// 날짜별 합계는 이 표 전체에서 다시 계산한다 (최근 변경분만으로 합계를 덮어쓰지 않도록).
+model CommerceProductOrder {
+  id            String   @id            // 네이버 productOrderId
+  brandId       String
+  orderDate     DateTime
+  orderDay      DateTime @db.Date       // 주문일 (KST)
+  status        String?
+  productName   String?
+  optionName    String?
+  quantity      Int      @default(0)
+  totalPayment  Decimal? @db.Decimal(16, 2)
+  sellerDiscount Decimal? @db.Decimal(16, 2)
+  customerKey   String?
+  collectedAt   DateTime @default(now())
+
+  @@index([brandId, orderDay])
+}
+
 /// 스토어 일별 통계 (실측 일별 값만. 기간 합계는 PeriodStat 에)
 model StoreDailyStat {
   id             String   @id @default(cuid())

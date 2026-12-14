@@ -136,7 +136,7 @@ export default async function DataPage({ searchParams }: { searchParams: Promise
             {jobs.length === 0 ? <li className="text-muted">자동 수집 기록이 아직 없어요 (API 를 연결하면 매시 7분에 생겨요)</li> : null}
             {jobs.map((j) => (
               <li key={j.id} className="flex justify-between gap-2">
-                <span>{bname(j.brandId)} · {JOB_KIND[j.kind] ?? j.kind} <span className="text-[11px] text-muted">{kst(j.finishedAt ?? j.createdAt)}</span></span>
+                <span>{bname(j.brandId)} · {JOB_KIND[j.kind] ?? j.kind}{j.rangeStart && j.rangeEnd ? ` (지난 기간 ${j.rangeStart.toISOString().slice(5, 10)}~${j.rangeEnd.toISOString().slice(5, 10)})` : ""} <span className="text-[11px] text-muted">{kst(j.finishedAt ?? j.createdAt)}</span></span>
                 <span className="flex items-center gap-2">
                   <Badge tone={JOB_STATUS[j.status]?.tone ?? "neutral"}>{JOB_STATUS[j.status]?.label ?? j.status}</Badge>
                   {j.lastError ? <span className="max-w-[200px] truncate text-[11px] text-bad">{j.lastError}</span> : null}

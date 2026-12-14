@@ -2616,6 +2616,94 @@ export const MODELS: Record<string, ModelMeta> = {
       ]
     ]
   },
+  "CommerceProductOrder": {
+    "name": "CommerceProductOrder",
+    "idField": "id",
+    "fields": {
+      "id": {
+        "type": "String",
+        "list": false,
+        "optional": false,
+        "kind": "scalar"
+      },
+      "brandId": {
+        "type": "String",
+        "list": false,
+        "optional": false,
+        "kind": "scalar"
+      },
+      "orderDate": {
+        "type": "DateTime",
+        "list": false,
+        "optional": false,
+        "kind": "scalar"
+      },
+      "orderDay": {
+        "type": "DateTime",
+        "list": false,
+        "optional": false,
+        "kind": "scalar",
+        "dateOnly": true
+      },
+      "status": {
+        "type": "String",
+        "list": false,
+        "optional": true,
+        "kind": "scalar"
+      },
+      "productName": {
+        "type": "String",
+        "list": false,
+        "optional": true,
+        "kind": "scalar"
+      },
+      "optionName": {
+        "type": "String",
+        "list": false,
+        "optional": true,
+        "kind": "scalar"
+      },
+      "quantity": {
+        "type": "Int",
+        "list": false,
+        "optional": false,
+        "kind": "scalar",
+        "default": {
+          "value": 0
+        }
+      },
+      "totalPayment": {
+        "type": "Decimal",
+        "list": false,
+        "optional": true,
+        "kind": "scalar",
+        "scale": 2
+      },
+      "sellerDiscount": {
+        "type": "Decimal",
+        "list": false,
+        "optional": true,
+        "kind": "scalar",
+        "scale": 2
+      },
+      "customerKey": {
+        "type": "String",
+        "list": false,
+        "optional": true,
+        "kind": "scalar"
+      },
+      "collectedAt": {
+        "type": "DateTime",
+        "list": false,
+        "optional": false,
+        "kind": "scalar",
+        "default": {
+          "fn": "now"
+        }
+      }
+    },
+    "uniques": []
+  },
   "StoreDailyStat": {
     "name": "StoreDailyStat",
     "idField": "id",
