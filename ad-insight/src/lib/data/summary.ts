@@ -76,27 +76,30 @@ export async function getPeriodSummary(brandIds: string[], range: DateRange): Pr
   };
   let usedDemo = false;
 
-  // ── 스토어: 브랜드 × 날짜별로 우선순위 높은 출처 한 개만 (중복 합산 방지) ──
-  const bestStore = new Map<string, (typeof storeRows)[number]>();
+  // ── 스토어: 브랜드 × 날짜 × 숫자마다, 값이 있는 출처 중 우선순위가 가장 높은 것 하나만 (중복 합산 방지) ──
+  // 예: 매출 · 결제건수는 API, 방문수 · 주문수는 API 에 없으므로 올린 파일에서 가져온다.
+  const storeByDay = new Map<string, (typeof storeRows)[number][]>();
   for (const r of storeRows) {
     const k = `${r.brandId}|${iso(r.statDate)}`;
-    const cur = bestStore.get(k);
-    if (!cur || PRIORITY[r.source] > PRIORITY[cur.source]) bestStore.set(k, r);
+    storeByDay.set(k, [...(storeByDay.get(k) ?? []), r]);
   }
+  for (const list of storeByDay.values()) list.sort((a, b) => PRIORITY[b.source] - PRIORITY[a.source]);
+  const storeVal = (brandId: string, d: string, key: StoreKey) => {
+    for (const r of storeByDay.get(`${brandId}|${d}`) ?? []) {
+      const v = (r as unknown as Record<string, unknown>)[key];
+      if (v !== null && v !== undefined) return { v: D(v as Decimal | number), row: r };
+    }
+    return null;
+  };
 
   function storeMetric(brandId: string, key: StoreKey): MetricValue {
-    const vals = dayList.map((d) => {
-      const r = bestStore.get(`${brandId}|${d}`);
-      const v = r ? (r as unknown as Record<string, unknown>)[key] : null;
-      return v === null || v === undefined ? null : D(v as Decimal | number);
-    });
+    const vals = dayList.map((d) => storeVal(brandId, d, key));
     if (vals.every((v) => v !== null)) {
-      for (const d of dayList) {
-        const r = bestStore.get(`${brandId}|${d}`)!;
-        touch(r.collectedAt);
-        if (r.source === "DEMO") usedDemo = true;
+      for (const x of vals) {
+        touch(x!.row.collectedAt);
+        if (x!.row.source === "DEMO") usedDemo = true;
       }
-      return { value: vals.reduce((a, b) => a!.plus(b!), D(0)), source: "daily" };
+      return { value: vals.reduce((a, x) => a.plus(x!.v), D(0)), source: "daily" };
     }
     return periodMetric(brandId, "STORE", key);
   }
@@ -156,8 +159,8 @@ export async function getPeriodSummary(brandIds: string[], range: DateRange): Pr
   // ── 차트용 일별 시계열 (실측 일별 값만) ──
   const series = dayList.map((d) => {
     const pick = (k: StoreKey) => {
-      const vs = included.map((b) => bestStore.get(`${b}|${d}`)?.[k as keyof (typeof storeRows)[number]] as Decimal | number | null | undefined);
-      return vs.length && vs.every((v) => v !== null && v !== undefined) ? vs.reduce<number>((a, v) => a + Number(v), 0) : null;
+      const vs = included.map((b) => storeVal(b, d, k));
+      return vs.length && vs.every((v) => v !== null) ? vs.reduce<number>((a, v) => a + v!.v.toNumber(), 0) : null;
     };
     const dayAds = adRows.filter((r) => iso(r.statDate) === d && hasData.has(r.brandId));
     return {

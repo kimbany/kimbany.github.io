@@ -37,9 +37,9 @@ describe("업로드 파싱", () => {
     expect(r.periodStart).toBe("2026-12-07");
   });
   it("필수 칸이 연결 안 되면 전체 거부", () => {
-    const r = parseRows([{ a: "1" }], store, { date: "a" });
+    const r = parseRows([{ a: "1", b: "x" }], reportType("GFA_CAMPAIGN_DAILY")!, { date: "a", campaign: "b" });
     expect(r.rows).toHaveLength(0);
-    expect(r.errors[0].message).toContain("결제금액");
+    expect(r.errors[0].message).toContain("광고비");
   });
 });
 
@@ -76,5 +76,15 @@ describe("보고서 종류 잘못 고름 경고", () => {
     expect(typeMismatch(gfa, "GFA_CAMPAIGN_DAILY")).toBeNull();
     expect(typeMismatch(["날짜", "결제금액", "결제건수"], "GFA_CAMPAIGN_DAILY")).toContain("캠페인");
     expect(typeMismatch(["날짜", "결제금액", "결제건수"], "STORE_DAILY")).toBeNull();
+  });
+});
+
+describe("스토어 파일: 방문수만 있어도 된다", () => {
+  it("매출 칸 없이 유입수만 연결해도 읽고, 숫자 칸이 하나도 없으면 막는다", () => {
+    const rows = [{ 날짜: "2026-12-01", 유입수: "120" }];
+    const ok = parseRows(rows, store, { date: "날짜", visits: "유입수" });
+    expect(ok.errors).toEqual([]);
+    expect(ok.rows[0].values.visits).toBe("120");
+    expect(parseRows(rows, store, { date: "날짜" }).errors[0].message).toContain("숫자 칸");
   });
 });

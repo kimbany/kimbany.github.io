@@ -22,10 +22,10 @@ export const REPORT_TYPES: ReportTypeDef[] = [
   {
     key: "STORE_DAILY",
     label: "스마트스토어 일별 매출",
-    easy: "스마트스토어 판매자센터 › 통계에서 내려받은 날짜별 매출 표",
+    easy: "스마트스토어 판매자센터 › 통계에서 내려받은 날짜별 표. 매출은 API 로 이미 들어오니, 방문수(유입수) · 주문수만 있는 파일도 돼요",
     fields: [
       date,
-      { key: "grossSales", label: "결제금액(총매출)", required: true, type: "money", aliases: ["결제금액", "총결제금액", "매출", "총매출", "결제 금액"] },
+      { key: "grossSales", label: "결제금액(총매출)", required: false, type: "money", aliases: ["결제금액", "총결제금액", "매출", "총매출", "결제 금액"] },
       { key: "refundAmount", label: "환불금액", required: false, type: "money", aliases: ["환불금액", "환불 금액", "취소금액"] },
       { key: "paymentCount", label: "결제건수", required: false, type: "int", aliases: ["결제건수", "결제수", "결제 건수"] },
       { key: "orderCount", label: "주문수", required: false, type: "int", aliases: ["주문수", "주문건수"] },

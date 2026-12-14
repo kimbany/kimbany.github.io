@@ -84,6 +84,8 @@ export function parseRows(rows: Row[], def: ReportTypeDef, mapping: Record<strin
   const errors: ParseResult["errors"] = [];
   let skipped = 0;
   for (const f of def.fields) if (f.required && !mapping[f.key]) errors.push({ rowNo: 0, message: `필수 칸 '${f.label}'이(가) 연결되지 않았어요` });
+  if (!def.fields.some((f) => f.key !== "date" && f.key !== "campaign" && mapping[f.key]))
+    errors.push({ rowNo: 0, message: "날짜 말고 숫자 칸을 하나 이상 연결해 주세요" });
   if (errors.length) return { rows: [], errors, periodStart: null, periodEnd: null, skipped };
 
   const seen = new Set<string>();
