@@ -59,8 +59,18 @@ export class CommerceClient {
     return j.access_token;
   }
 
-  private async call<T>(method: "GET" | "POST", path: string, query?: Record<string, string | undefined>, body?: unknown, retried = false): Promise<T> {
+  // 호출 제한(429 GW.RATE_LIMIT)을 피하려고 호출 사이에 간격을 두고, 429 면 잠깐 쉬었다 다시 시도한다.
+  private lastCallAt = 0;
+  private async pace() {
+    const gap = Number(process.env.COMMERCE_MIN_GAP_MS ?? 600);
+    const wait = this.lastCallAt + gap - Date.now();
+    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+    this.lastCallAt = Date.now();
+  }
+
+  private async call<T>(method: "GET" | "POST", path: string, query?: Record<string, string | undefined>, body?: unknown, retried = false, limited = 0): Promise<T> {
     const qs = query ? new URLSearchParams(Object.entries(query).filter((e): e is [string, string] => e[1] !== undefined)).toString() : "";
+    await this.pace();
     const res = await this.fetchImpl(`${COMMERCE_BASE}${path}${qs ? `?${qs}` : ""}`, {
       method,
       headers: { Authorization: `Bearer ${await this.getToken()}`, ...(body ? { "Content-Type": "application/json" } : {}) },
@@ -68,7 +78,11 @@ export class CommerceClient {
     });
     if (res.status === 401 && !retried) {
       await this.getToken(true);
-      return this.call<T>(method, path, query, body, true);
+      return this.call<T>(method, path, query, body, true, limited);
+    }
+    if (res.status === 429 && limited < 4) {
+      await new Promise((r) => setTimeout(r, 1000 * 2 ** limited));
+      return this.call<T>(method, path, query, body, retried, limited + 1);
     }
     if (!res.ok) {
       const j = (await res.json().catch(() => ({}))) as { code?: string; message?: string };
