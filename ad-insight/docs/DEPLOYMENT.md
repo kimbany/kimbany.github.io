@@ -78,6 +78,22 @@ gcloud scheduler jobs create http adinsight-sync \
 - 한 번 부르면 대기 중인 수집을 최대 4분 실행하고, 끝나면 최근 7일 알림 점검까지 합니다. 결과: `{"ok":true,"scheduled":n,"ran":n}`
 - 네이버 API 키를 아직 안 넣었다면 할 일이 없어서 `scheduled:0` 입니다 (정상).
 
+### 6-1. 고정 IP (스마트스토어 API 를 쓸 때만)
+네이버 커머스API센터는 애플리케이션 등록 때 **API 호출 IP** 를 필수로 받습니다. App Hosting 서버는 나가는 주소가 바뀌므로,
+나가는 요청을 VPC → Cloud NAT(고정 IP)로 보냅니다 (`apphosting.yaml` 의 `vpcAccess`). 비용은 [COSTS.md](COSTS.md).
+**아래를 먼저 실행한 뒤** `vpcAccess` 가 든 버전을 배포해야 합니다 (네트워크가 없으면 배포 실패).
+```bash
+gcloud services enable compute.googleapis.com
+gcloud compute networks describe default >/dev/null 2>&1 || gcloud compute networks create default --subnet-mode=auto
+gcloud compute networks subnets update default --region=asia-east1 --enable-private-ip-google-access
+gcloud compute addresses create adinsight-ip --region=asia-east1
+gcloud compute routers create adinsight-router --network=default --region=asia-east1
+gcloud compute routers nats create adinsight-nat --router=adinsight-router --region=asia-east1 --nat-all-subnet-ip-ranges --nat-external-ip-pool=adinsight-ip
+gcloud compute addresses describe adinsight-ip --region=asia-east1 --format="value(address)"   # 이 주소를 커머스API센터에 등록
+```
+- 구글 서비스(Firestore 등)는 비공개 구글 액세스로 NAT 를 거치지 않습니다.
+- 확인: 설정 → API 연결에서 커머스 "연결 테스트"가 통과하면 고정 IP 로 나가고 있는 것입니다.
+
 ### 7. 첫 로그인
 App Hosting 주소로 들어가 4단계의 관리자 이메일 · 비밀번호로 로그인합니다.
 Firestore 가 비어 있으면 **첫 로그인 때 자동으로** 회사 · 브랜드 2개 · 관리자 · 기본 알림 규칙을 만듭니다 (`APP_MODE=demo` 이면 데모 숫자도).

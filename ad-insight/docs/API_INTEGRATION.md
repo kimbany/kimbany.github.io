@@ -27,6 +27,7 @@
 ## 2. 네이버 커머스 API (스마트스토어) — `src/lib/integrations/naver-commerce`
 - 문서: apicenter.commerce.naver.com
 - 주소: `https://api.commerce.naver.com/external`
+- 애플리케이션 등록 때 **API 호출 IP(최대 3개)가 필수** (2026-12-14 등록 화면에서 확인). App Hosting 은 Cloud NAT 고정 IP 로 나간다 → DEPLOYMENT.md "고정 IP"
 - 토큰: `POST /v1/oauth2/token` (form) — client_id, timestamp(ms), grant_type=client_credentials, `client_secret_sign = base64(bcrypt(client_id + "_" + timestamp, salt=client_secret))`, type SELF|SELLER, (account_id). 유효 3시간, 401 이면 새로 발급 후 1번 재시도
 - 쓰는 호출
 
