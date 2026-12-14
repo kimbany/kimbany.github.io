@@ -42,3 +42,15 @@ describe("업로드 파싱", () => {
     expect(r.errors[0].message).toContain("결제금액");
   });
 });
+
+describe("GFA 칸 자동 연결 — 구매완료 전환 우선", () => {
+  it("총 전환 칸이 앞에 있어도 구매완료 전환 칸을 고른다", async () => {
+    const { autoMap } = await import("@/lib/imports/parse");
+    const { REPORT_TYPES } = await import("@/lib/imports/report-types");
+    const def = REPORT_TYPES.find((d) => d.key === "GFA_CAMPAIGN_DAILY")!;
+    const m = autoMap(["일자", "캠페인 이름", "총비용", "총 전환수", "총 전환매출액(원)", "구매완료 전환수", "구매완료 전환 매출액"], def);
+    expect(m.conversions).toBe("구매완료 전환수");
+    expect(m.conversionRevenue).toBe("구매완료 전환 매출액");
+    expect(m.spend).toBe("총비용");
+  });
+});

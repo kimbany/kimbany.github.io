@@ -20,13 +20,23 @@ export interface ParseResult {
 
 const norm = (s: string) => s.replace(/\s+/g, "").toLowerCase();
 
-/** 칸 이름 자동 연결 (완전 일치 → 포함 순) */
+/** 칸 이름 자동 연결. 별칭 순서가 우선순위 (예: '구매완료 전환'이 '총 전환'보다 먼저). 완전 일치 → 포함 순 */
 export function autoMap(headers: string[], def: ReportTypeDef): Record<string, string> {
   const map: Record<string, string> = {};
+  const used = () => Object.values(map);
   for (const f of def.fields) {
-    const exact = headers.find((h) => f.aliases.some((a) => norm(a) === norm(h)));
-    const partial = exact ?? headers.find((h) => f.aliases.some((a) => norm(h).includes(norm(a))));
-    if (partial && !Object.values(map).includes(partial)) map[f.key] = partial;
+    let hit: string | undefined;
+    for (const a of f.aliases) {
+      hit = headers.find((h) => norm(a) === norm(h) && !used().includes(h));
+      if (hit) break;
+    }
+    if (!hit) {
+      for (const a of f.aliases) {
+        hit = headers.find((h) => norm(h).includes(norm(a)) && !used().includes(h));
+        if (hit) break;
+      }
+    }
+    if (hit) map[f.key] = hit;
   }
   return map;
 }
