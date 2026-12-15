@@ -890,6 +890,10 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
   const lockBoxHTML = () => `<div class="tablewrap free lockbox"><div class="empty"><strong>🔒 잠긴 메뉴예요</strong><p>원가 · 단가가 들어 있어서 PIN을 넣어야 볼 수 있어요.</p><p><button class="btn primary" type="button" data-act="unlock">PIN 넣고 보기</button></p></div></div>`;
   const lockNote = () => costLocked() ? ` · <span class="locknote">🔒 원가는 잠겨 있어요 <button class="btn sm" type="button" data-act="unlock">PIN 넣고 원가 보기</button></span>` : "";
 
+  // 마우스를 누른 곳 (드래그로 창 밖에서 뗀 것을 바깥 클릭으로 보지 않게)
+  let downOn = null;
+  document.addEventListener("pointerdown", e => { downOn = e.target && e.target.id; }, true);
+
   // ---------- routing ----------
   const VIEWS = ["prices", "adjust", "listing", "sync", "event", "events", "daily", "cost", "products", "spec", "materials", "config"];
   function route() {
@@ -2849,7 +2853,8 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
       else if (seg.dataset.brand) { const id = seg.dataset.brand; ui.hidden.has(id) ? ui.hidden.delete(id) : ui.hidden.add(id); lsSet("pb.hiddenBrands", [...ui.hidden]); }
       renderView(); return;
     }
-    if (e.target.id === "drawer") { closeDrawer(); return; }
+    // 바깥(어두운 곳)을 눌렀다 뗐을 때만 닫아요. 칸 안에서 드래그하다 밖에서 떼면 닫지 않아요
+    if (e.target.id === "drawer" && downOn === "drawer") { closeDrawer(); return; }
     const mpk = e.target.closest("[data-mpick]");
     if (mpk) {
       const m = +mpk.dataset.m, sc = mpk.dataset.mpick;
@@ -3275,7 +3280,7 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
   $("#gate-cancel").addEventListener("click", closeGate);
   $("#gate-pin").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); gateSubmit(); } });
   $("#gate").addEventListener("click", e => {
-    if (e.target.id === "gate") { closeGate(); return; }
+    if (e.target.id === "gate" && downOn === "gate") { closeGate(); return; }
     const g = e.target.closest("[data-gwho]"); if (g) { lsSet("pb.who", g.dataset.gwho); $("#gate-who").innerHTML = segHTML(editors().map(x => [x, x]), who(), "gwho"); $("#gate-pin").focus(); }
   });
 
