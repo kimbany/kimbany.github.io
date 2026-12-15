@@ -194,6 +194,8 @@ table.led.spec.withsel { width: 1402px; }
 .evpanel .chip { cursor: pointer; }
 .led.evt td.cell input.rate { width: 54px; }
 .led td .ocline { white-space: nowrap; line-height: 1.35; }
+.led td .ocline + .ocline { margin-top: 3px; }
+.led td .ocsub { display: block; font-size: 10.5px; font-weight: 500; color: var(--muted); white-space: nowrap; line-height: 1.3; }
 .led td .taek { font-size: 11px; color: var(--warn); font-weight: 600; margin-left: 3px; white-space: nowrap; }
 .led td .ocline .hint { font-size: 11px; margin-right: 2px; }
 .linkcell { all: unset; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
@@ -1137,11 +1139,14 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
         const tb = c => c ? `<span class="taek" title="무배: 택배비 ${won(c)}원을 마진에서 빼요">(택 ${won(c)})</span>` : "";
         const tip = b => `단가 ${won(p.unitCost)} + 부자재 ${won(packCost(p, b.id))} (포장재 ${won(listCost(matsFor(p, b.id)))} + 테이프 · 인건비 ${won(listCost(baseList(p.weight)))}) · 눌러서 부자재 보기`;
         const ocBtn = (b, c, cr) => `<button type="button" class="linkcell" data-act="goto-mats" data-id="${esc(p.id)}" data-bid="${esc(b.id)}" title="${esc(tip(b))}">${won(c)}</button>${tb(cr)}`;
-        h += p.mode !== "self" || !oc.length
-          ? `<td class="num cost" title="${p.mode === "self" ? "부자재 없음" : "업체 발송: 단가에 포장 · 배송 포함"}">${won(p.mode === "self" ? num(p.unitCost) + listCost(baseList(p.weight)) : num(p.unitCost))}</td>`
+        const sub = pk => `<span class="ocsub">단가 ${won(p.unitCost)} + 부자재 ${won(pk)}</span>`;
+        h += p.mode !== "self"
+          ? `<td class="num cost" title="업체 발송: 단가에 포장 · 배송 포함">${won(num(p.unitCost))}<span class="ocsub">업체 발송 · 단가</span></td>`
+          : !oc.length
+          ? `<td class="num cost" title="판매처 부자재 없음">${won(num(p.unitCost) + listCost(baseList(p.weight)))}${sub(listCost(baseList(p.weight)))}</td>`
           : uniq.length <= 1
-          ? `<td class="num cost">${ocBtn(oc[0][0], oc[0][1], oc[0][2])}</td>`
-          : `<td class="num cost">${oc.map(([b, c, cr]) => `<div class="ocline"><span class="hint">${esc(b.name)}</span> ${ocBtn(b, c, cr)}</div>`).join("")}</td>`;
+          ? `<td class="num cost">${ocBtn(oc[0][0], oc[0][1], oc[0][2])}${sub(packCost(p, oc[0][0].id))}</td>`
+          : `<td class="num cost">${oc.map(([b, c, cr]) => `<div class="ocline"><span class="hint">${esc(b.name)}</span> ${ocBtn(b, c, cr)}${sub(packCost(p, b.id))}</div>`).join("")}</td>`;
         bs.forEach(b => {
           const pr = editable ? curPrice(p, b.id) : ((p.prices || {})[b.id] || {});
           const sold = isSold(pr);
