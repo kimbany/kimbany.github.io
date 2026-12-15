@@ -55,7 +55,7 @@ html { padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area
 body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--f-body); font-size: 14px; line-height: 1.5; }
 img { max-width: 100%; }
 body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 30; background: var(--surface); }
-.wrap { max-width: 1600px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.wrap { max-width: 2400px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
 button, input, select, textarea { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
@@ -110,6 +110,33 @@ input[type="search"] { width: 240px; max-width: 100%; }
 /* ledger table */
 .tablewrap { overflow: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; max-height: calc(100vh - 230px); min-height: 160px; }
 .tablewrap.free { max-height: none; }
+.led .fz { position: sticky; z-index: 1; }
+.led td.fz:not(.t0):not(.t1):not(.t2) { background: var(--surface); }
+.led tr.picked td.fz:not(.t0):not(.t1):not(.t2) { background: color-mix(in srgb, var(--accent-soft) 70%, var(--surface)); }
+.led thead th.fz { z-index: 4; }
+.led .fzl { box-shadow: 3px 0 0 -1px var(--line-strong); }
+.view.locked > :not(.viewhead):not(.lockbox) { display: none !important; }
+.view:not(.locked) > .lockbox { display: none; }
+.locknote { color: var(--muted); white-space: nowrap; }
+.nbadge { display: inline-block; min-width: 18px; margin-left: 5px; padding: 0 5px; border-radius: 9px; background: #D93025; color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; vertical-align: 1px; }
+.nbadge[hidden] { display: none; }
+.led.sync td { vertical-align: middle; }
+.led.sync .old { color: var(--muted); text-decoration: line-through; }
+.led.sync .arr { color: var(--muted); margin: 0 3px; }
+.led.sync .upv { color: var(--up); font-size: 11px; font-weight: 700; }
+.led.sync .dnv { color: var(--down); font-size: 11px; font-weight: 700; }
+.led.sync td.ychs { white-space: normal; min-width: 260px; text-align: left; }
+.ych { display: inline-flex; align-items: center; gap: 3px; margin: 2px; padding: 3px 9px; border-radius: 7px; font: inherit; font-size: 12px; font-weight: 700; border: 1px solid; cursor: pointer; }
+span.ych { cursor: default; padding: 0 6px; }
+.ych.todo { background: color-mix(in srgb, #E07B00 14%, var(--surface)); color: #C56A00; border-color: color-mix(in srgb, #E07B00 50%, transparent); }
+.ych.done { background: color-mix(in srgb, var(--down) 14%, var(--surface)); color: var(--down); border-color: color-mix(in srgb, var(--down) 45%, transparent); }
+.led.sync tr.ydone td { color: var(--muted); }
+.ydone-t { color: var(--down); font-weight: 700; font-size: 12px; }
+.led td.cell.syncc input { border-color: #5B7FE8; box-shadow: inset 0 0 0 1px #5B7FE8; }
+.gate-who { display: flex; align-items: center; gap: 8px; margin: 4px 0 10px; flex-wrap: wrap; }
+.gate-who > span { font-size: 13px; color: var(--muted); }
+.whobtn { all: unset; cursor: pointer; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
+.locknote .btn { margin-left: 4px; }
 table.led { border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%; font-size: 13px; }
 .led th, .led td { border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 5px 9px; white-space: nowrap; }
 .led thead { position: sticky; top: 0; z-index: 3; }
@@ -357,7 +384,7 @@ body.ro .w { display: none !important; }
       <a href="#spec" data-nav="spec">제품별 스펙</a>
       <a href="#prices" data-nav="prices">제품별 가격표</a>
       <a href="#products" data-nav="products">제품 관리</a>
-      <a href="#adjust" data-nav="sales">판매 관리</a>
+      <a href="#adjust" data-nav="sales">판매 관리<span class="nbadge nbadge-sales" hidden></span></a>
       <a href="#event" data-nav="eventplan">이벤트 기획</a>
       <a href="#materials" data-nav="materials">부자재 관리</a>
       <a href="#daily" data-nav="history">변동 이력</a>
@@ -404,7 +431,7 @@ body.ro .w { display: none !important; }
         <h1>판매 관리 · 판매가 수정</h1>
         <p class="sub">기본 정상가 · 판매가 · 배송비를 고치면 마진과 채널별 마진이 바로 계산돼요. 저장하면 제품별 가격표에 반영되고 일별 가격 변동에 남아요.</p>
       </div>
-      <div class="subtabs"><a href="#adjust" aria-current="page">판매가 수정</a><a href="#listing">채널 등록</a></div>
+      <div class="subtabs"><a href="#adjust" aria-current="page">판매가 수정</a><a href="#listing">채널 등록</a><a href="#sync">사이트 반영<span class="nbadge sync-count" hidden></span></a></div>
     </div>
     <div class="toolbar">
       <input id="a-q" type="search" placeholder="상품명 · 등급 · 업체 검색" aria-label="검색">
@@ -435,7 +462,7 @@ body.ro .w { display: none !important; }
         <h1>판매 관리 · 채널 등록</h1>
         <p class="sub">제품이 판매처의 채널마다 판매중 · 판매중지 · 미등록인지 기록해요. 바꾸면 노란 테두리, 임시저장하면 빨간 테두리이고, 저장을 눌러야 반영돼요.</p>
       </div>
-      <div class="subtabs"><a href="#adjust">판매가 수정</a><a href="#listing" aria-current="page">채널 등록</a></div>
+      <div class="subtabs"><a href="#adjust">판매가 수정</a><a href="#listing" aria-current="page">채널 등록</a><a href="#sync">사이트 반영<span class="nbadge sync-count" hidden></span></a></div>
     </div>
     <div class="toolbar">
       <input id="l-q" type="search" placeholder="상품명 · 품종 · 등급 검색" aria-label="검색">
@@ -455,6 +482,23 @@ body.ro .w { display: none !important; }
       <button class="btn" type="button" data-act="listing-temp">임시저장</button>
       <button class="btn primary" type="button" data-act="listing-save">저장</button>
     </div>
+  </section>
+
+  <!-- 판매 관리 · 사이트 반영 -->
+  <section class="view" id="v-sync" hidden>
+    <div class="viewhead">
+      <div>
+        <h1>판매 관리 · 사이트 반영</h1>
+        <p class="sub">판매가 수정에서 저장한 가격이 쌓여요. 판매 사이트(스마트스토어 · 쿠팡 등)에 가격을 바꾼 뒤 채널을 눌러 완료로 바꾸세요.</p>
+      </div>
+      <div class="subtabs"><a href="#adjust">판매가 수정</a><a href="#listing">채널 등록</a><a href="#sync" aria-current="page">사이트 반영<span class="nbadge sync-count" hidden></span></a></div>
+    </div>
+    <div class="toolbar">
+      <div class="seg" id="y-state" role="group" aria-label="상태"></div>
+      <select id="y-who" aria-label="고친 사람"></select>
+      <input id="y-q" type="search" placeholder="상품명 · 품종 · 판매처 · 메모 검색" aria-label="검색">
+    </div>
+    <div id="y-table"></div>
   </section>
 
   <!-- 이벤트 기획 · 할인율 -->
@@ -610,6 +654,7 @@ body.ro .w { display: none !important; }
   <div class="gate-card" role="dialog" aria-modal="true" aria-labelledby="gate-title">
     <h2 id="gate-title">PIN 입력</h2>
     <p class="sub" id="gate-sub"></p>
+    <div class="gate-who"><span>누가 고치나요</span><div class="seg" id="gate-who" role="group" aria-label="고치는 사람"></div></div>
     <input id="gate-pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" aria-label="PIN">
     <p id="gate-err"></p>
     <div class="dfoot"><button class="btn primary" id="gate-ok" type="button">확인</button><button class="btn" id="gate-cancel" type="button">취소</button></div>
@@ -660,7 +705,7 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
 
   const PRICE_FIELDS = [["regular", "정상가"], ["sale", "판매가"], ["shipping", "배송비"]];
   const KINDS = { cost: "단가", vendor: "업체·발송", price: "판매가", material: "부자재", info: "정보", create: "등록", delete: "삭제" };
-  const DEFAULT_CONFIG = { types: ["선물용", "가정용"], grades: ["소과", "중소과", "중과", "중대과", "대과", "특대과"], defaultShipping: "무배" };
+  const DEFAULT_CONFIG = { editors: ["나", "상사"], types: ["선물용", "가정용"], grades: ["소과", "중소과", "중과", "중대과", "대과", "특대과"], defaultShipping: "무배" };
 
   // ---------- state ----------
   const S = { products: [], brands: [], materials: [], vendors: [], history: [], config: { ...DEFAULT_CONFIG }, canWrite: false, connected: false, loaded: false };
@@ -827,7 +872,7 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
   function setEditable() { S.canWrite = true; document.body.classList.remove("ro"); updateAuthUI(); renderView(); }
   function updateAuthUI() {
     const b = $("#mode-badge"), btn = $("#unlock-btn");
-    b.textContent = S.canWrite ? "수정 가능" : "보기 전용";
+    b.innerHTML = S.canWrite ? `수정 가능 · <button type="button" class="whobtn" data-act="who-next" title="누르면 고치는 사람을 바꿔요">${esc(who())}</button>` : "보기 전용";
     b.className = "tag " + (S.canWrite ? "self" : "");
     btn.textContent = S.canWrite ? "잠그기" : "수정하기";
     renderSeedBox();
@@ -837,13 +882,20 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
     box.hidden = !(S.canWrite && S.loaded && !S.products.length && !S.brands.length);
   }
 
+  // ---------- 원가 · 단가 잠금 ----------
+  // 수정하기(PIN)로 열기 전에는 원가 · 단가 · 부자재 값 · 단가 이력 · 이벤트 기획을 보여 주지 않아요.
+  const costLocked = () => !S.canWrite;
+  const LOCKED_VIEWS = ["cost", "materials", "event", "events", "sync"];
+  const lockBoxHTML = () => `<div class="tablewrap free lockbox"><div class="empty"><strong>🔒 잠긴 메뉴예요</strong><p>원가 · 단가가 들어 있어서 PIN을 넣어야 볼 수 있어요.</p><p><button class="btn primary" type="button" data-act="unlock">PIN 넣고 보기</button></p></div></div>`;
+  const lockNote = () => costLocked() ? ` · <span class="locknote">🔒 원가는 잠겨 있어요 <button class="btn sm" type="button" data-act="unlock">PIN 넣고 원가 보기</button></span>` : "";
+
   // ---------- routing ----------
-  const VIEWS = ["prices", "adjust", "listing", "event", "events", "daily", "cost", "products", "spec", "materials", "config"];
+  const VIEWS = ["prices", "adjust", "listing", "sync", "event", "events", "daily", "cost", "products", "spec", "materials", "config"];
   function route() {
     const h = (location.hash || "").replace("#", "");
     ui.view = VIEWS.includes(h) ? h : "spec";
     VIEWS.forEach(v => { $("#v-" + v).hidden = v !== ui.view; });
-    const navKey = ui.view === "daily" || ui.view === "cost" ? "history" : ui.view === "event" || ui.view === "events" ? "eventplan" : ui.view === "adjust" || ui.view === "listing" ? "sales" : ui.view;
+    const navKey = ui.view === "daily" || ui.view === "cost" ? "history" : ui.view === "event" || ui.view === "events" ? "eventplan" : ui.view === "adjust" || ui.view === "listing" || ui.view === "sync" ? "sales" : ui.view;
     $$("nav.menu a").forEach(a => a.setAttribute("aria-current", a.dataset.nav === navKey ? "page" : "false"));
     renderView();
   }
@@ -861,7 +913,11 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
     const winY = window.scrollY, winX = window.scrollX;
     const wraps = view ? $$(".tablewrap", view).map(w => [w.scrollTop, w.scrollLeft]) : [];
     renderDatalists();
-    ({ prices: renderPrices, adjust: renderAdjust, listing: renderListing, daily: renderDaily, cost: renderHistory, products: renderProducts, spec: renderSpec, event: renderEvent, events: renderEvents, materials: renderMaterials, config: renderConfig })[ui.view]();
+    const lockedView = !S.canWrite && LOCKED_VIEWS.includes(ui.view);
+    if (view) { view.classList.toggle("locked", lockedView); if (lockedView && !$(".lockbox", view)) view.insertAdjacentHTML("beforeend", lockBoxHTML()); }
+    if (!lockedView) ({ prices: renderPrices, adjust: renderAdjust, listing: renderListing, sync: renderSync, daily: renderDaily, cost: renderHistory, products: renderProducts, spec: renderSpec, event: renderEvent, events: renderEvents, materials: renderMaterials, config: renderConfig })[ui.view]();
+    if (!lockedView) freezeAll();
+    updateSyncBadges();
     if (view && ui.lastView === ui.view) {
       $$(".tablewrap", view).forEach((w, i) => { if (wraps[i]) { w.scrollTop = wraps[i][0]; w.scrollLeft = wraps[i][1]; } });
       if (window.scrollY !== winY || window.scrollX !== winX) window.scrollTo(winX, winY);
@@ -872,6 +928,26 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
       if (el && el !== document.activeElement) { el.focus({ preventScroll: true }); try { if (selS != null) el.setSelectionRange(selS, selE); } catch (e) {} }
     }
   }
+  // 첫 머리줄에서 판매처(brand) 칸 앞까지를 왼쪽에 고정해요. 줄 합치기(rowspan)가 있어도 칸 자리를 계산해서 맞춰요.
+  function freezeCols(tbl) {
+    const head = tbl.tHead && tbl.tHead.rows[0]; if (!head) return;
+    let n = [...head.cells].findIndex(c => c.classList.contains("brand")); if (n <= 0) return;
+    const lefts = []; let x = 0;
+    for (let i = 0; i < n; i++) { const c = head.cells[i]; lefts.push(x); x += c.getBoundingClientRect().width; c.classList.add("fz"); c.classList.toggle("fzl", i === n - 1); c.style.left = lefts[i] + "px"; }
+    const occ = [];
+    [...tbl.tBodies].forEach(tb => [...tb.rows].forEach((tr, r) => {
+      const row = occ[r] || (occ[r] = []); let col = 0;
+      [...tr.cells].forEach(td => {
+        while (row[col]) col++;
+        const rs = td.rowSpan || 1, cs = td.colSpan || 1;
+        for (let a = 0; a < rs; a++) { const rr = occ[r + a] || (occ[r + a] = []); for (let b = 0; b < cs; b++) rr[col + b] = 1; }
+        if (col < n) { td.classList.add("fz"); td.classList.toggle("fzl", col + cs - 1 === n - 1); td.style.left = lefts[col] + "px"; }
+        col += cs;
+      });
+    }));
+  }
+  const freezeAll = () => { const v = $("#v-" + ui.view); if (v) $$("table[data-freeze]", v).forEach(freezeCols); };
+  let fzT; window.addEventListener("resize", () => { clearTimeout(fzT); fzT = setTimeout(freezeAll, 150); });
   function renderDatalists() {
     const names = [...new Set(S.products.map(p => p.name).filter(Boolean))];
     $("#dl-names").innerHTML = names.map(n => `<option value="${esc(n)}">`).join("");
@@ -1113,9 +1189,9 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
     const bs = brands().filter(b => !ui.hidden.has(b.id));
     const bsAll = bs;
     const cbs = ui.chan ? bs.filter(b => brandChannels(b).length) : [];
-    let h = `<div class="tablewrap"><table class="led"><thead><tr>
+    let h = `<div class="tablewrap"><table class="led" data-freeze="1"><thead><tr>
       ${S.canWrite ? selTh("pp", list.map(p => p.id), 3) : ""}<th rowspan="3">상품명</th><th rowspan="3">품종</th><th rowspan="3">구분</th><th rowspan="3">업체</th><th rowspan="3">등급</th><th rowspan="3">중량</th><th rowspan="3">수량</th>${editable ? `<th rowspan="3">출고 마감</th>` : ""}
-      <th rowspan="3" title="단가 + 부자재 (판매처마다 다르면 판매처별로)">원가</th>`;
+      ${costLocked() ? "" : `<th rowspan="3" title="단가 + 부자재 (판매처마다 다르면 판매처별로)">원가</th>`}`;
     bs.forEach(b => { h += `<th class="brand bstart" colspan="5">${esc(b.name)}</th>`; });
     cbs.forEach(b => { h += `<th class="brand bstart" colspan="${brandChannels(b).length}">${esc(b.name)} 채널</th>`; });
     h += `</tr><tr class="r2">`;
@@ -1140,7 +1216,7 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
         const tip = b => `단가 ${won(p.unitCost)} + 부자재 ${won(packCost(p, b.id))} (포장재 ${won(listCost(matsFor(p, b.id)))} + 테이프 · 인건비 ${won(listCost(baseList(p.weight)))}) · 눌러서 부자재 보기`;
         const ocBtn = (b, c, cr) => `<button type="button" class="linkcell" data-act="goto-mats" data-id="${esc(p.id)}" data-bid="${esc(b.id)}" title="${esc(tip(b))}">${won(c)}</button>${tb(cr)}`;
         const sub = pk => `<span class="ocsub">단가 ${won(p.unitCost)} + 부자재 ${won(pk)}</span>`;
-        h += p.mode !== "self"
+        if (!costLocked()) h += p.mode !== "self"
           ? `<td class="num cost" title="업체 발송: 단가에 포장 · 배송 포함">${won(num(p.unitCost))}<span class="ocsub">업체 발송 · 단가</span></td>`
           : !oc.length
           ? `<td class="num cost" title="판매처 부자재 없음">${won(num(p.unitCost) + listCost(baseList(p.weight)))}${sub(listCost(baseList(p.weight)))}</td>`
@@ -1157,7 +1233,8 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
               const dirty = k in ui.drafts, temp = !dirty && k in tempCells();
               const v = dirty ? ui.drafts[k] : (f === "shipping" ? shipText(pr[f]) : won(pr[f]));
               const was = ((p.prices || {})[b.id] || {})[f];
-              h += `<td class="cell ${j === 0 ? "bstart " : ""}${sold ? "" : "na"}"${dirty || temp ? ` title="저장된 값: ${esc(was == null || was === "" ? "없음" : f === "shipping" ? shipText(was) : won(was))}"` : ""}><input type="text" class="${f === "shipping" ? "ship " : ""}${dirty ? "dirty" : temp ? "temp" : ""}" ${f === "shipping" ? "" : 'inputmode="numeric"'} value="${esc(v)}" data-key="${esc(k)}" data-pid="${esc(p.id)}" data-bid="${esc(b.id)}" data-f="${f}" aria-label="${esc(p.name + " " + b.name + " " + t)}"></td>`;
+              const ys = openSyncOf(p.id, b.id), yc = ys && ((ys.from || {})[f] ?? null) !== ((ys.to || {})[f] ?? null) && !dirty && !temp;
+              h += `<td class="cell ${j === 0 ? "bstart " : ""}${sold ? "" : "na"}${yc ? " syncc" : ""}"${yc ? ` title="사이트 반영 남음: ${esc(Object.entries(ys.chans || {}).filter(([, v]) => !v).map(([c]) => c).join(", "))}"` : ""}${dirty || temp ? ` title="저장된 값: ${esc(was == null || was === "" ? "없음" : f === "shipping" ? shipText(was) : won(was))}"` : ""}><input type="text" class="${f === "shipping" ? "ship " : ""}${dirty ? "dirty" : temp ? "temp" : ""}" ${f === "shipping" ? "" : 'inputmode="numeric"'} value="${esc(v)}" data-key="${esc(k)}" data-pid="${esc(p.id)}" data-bid="${esc(b.id)}" data-f="${f}" aria-label="${esc(p.name + " " + b.name + " " + t)}"></td>`;
             });
           } else if (!sold) {
             h += `<td class="na bstart">–</td><td class="na">–</td><td class="na">–</td>`;
@@ -1191,7 +1268,7 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
     if (!S.products.length) { host.innerHTML = emptyHTML("아직 등록된 제품이 없어요", `<p>제품 관리에서 첫 제품을 추가하면 이 표에 판매처별 가격이 정리돼요.</p>`); return; }
     const list = filtered();
     if (!list.length) { host.innerHTML = emptyHTML("조건에 맞는 제품이 없어요", `<p>검색어나 구분 · 발송 필터를 바꿔 보세요.</p>`); return; }
-    host.innerHTML = `<p class="summary">제품 <b>${list.length}</b>개${S.canWrite ? " · 체크해서 판매가 수정으로 가져가면 한꺼번에 고칠 수 있어요" : ""}</p>` + ledgerHTML(list, false)
+    host.innerHTML = `<p class="summary">제품 <b>${list.length}</b>개${S.canWrite ? " · 체크해서 판매가 수정으로 가져가면 한꺼번에 고칠 수 있어요" : ""}${lockNote()}</p>` + ledgerHTML(list, false)
       + bulkBar("pp", `<button class="btn sm primary" type="button" data-act="pp-to-adjust">판매가 수정에서 한꺼번에 고치기</button>`);
   }
   function renderAdjust() {
@@ -1208,6 +1285,74 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
       <label class="switch"><input type="checkbox" id="pp-only" ${ui.ppOnly ? "checked" : ""}> 선택한 것만 보기</label>`, "개", true);
     host.innerHTML = ppBar + `<p class="summary">제품 <b>${list.length}</b>개 · ${autoRegularOn() ? `판매가를 넣으면 정상가가 할인율 ${regDiscount()}% 기준으로 자동으로 채워져요(뒷자리 800 · 900). ` : ""}고친 칸은 노란색, <b>임시저장</b>한 칸은 빨간 글씨예요. <b>저장</b>을 눌러야 가격표에 반영되고 검정으로 돌아와요. 정상가 · 판매가를 모두 비우면 그 판매처에서는 판매 안 함이 돼요.</p>` + ledgerHTML(list, true);
   }
+  // ---------- 판매 관리 · 사이트 반영 ----------
+  // 판매가 수정에서 저장하면 제품 × 판매처마다 syncs 문서가 생겨요. 그 판매처에서 판매중인 채널(채널 등록)마다
+  // 판매 사이트에 가격을 바꿨는지(chans: { 채널: true/false }) 체크해요. 다 체크하면 done.
+  const editors = () => (S.config.editors && S.config.editors.length ? S.config.editors : ["나", "상사"]);
+  const who = () => { const w = lsGet("pb.who", ""); return editors().includes(w) ? w : editors()[0]; };
+  const syncs = () => S.syncs || [];
+  const syncDone = x => { const v = Object.values(x.chans || {}); return v.length ? v.every(Boolean) : !!x.done; };
+  const openSyncs = () => syncs().filter(x => !syncDone(x));
+  const openSyncOf = (pid, bid) => openSyncs().find(x => x.pid === pid && x.bid === bid);
+  const SYNC_F = ["regular", "sale", "shipping"];
+  // 저장할 때 부르는 함수: 같은 제품 × 판매처에 아직 안 끝난 기록이 있으면 합쳐요(처음 가격은 그대로, 채널 체크는 다시)
+  async function recordSync(p, bid, from, to, memo, now) {
+    const b = S.brands.find(x => x.id === bid);
+    const on = b ? brandChannels(b).filter(c => lStored(p, bid, c.name) === "on").map(c => c.name) : [];
+    const guess = !on.length;
+    const names = guess ? (b ? brandChannels(b).map(c => c.name) : []) : on;
+    const chans = Object.fromEntries(names.map(n => [n, false]));
+    const pick = o => Object.fromEntries(SYNC_F.map(f => [f, o[f] ?? null]));
+    const cur = openSyncOf(p.id, bid);
+    const base = cur ? cur.from : pick(from), nt = pick(to);
+    if (cur && SYNC_F.every(f => (base[f] ?? null) === (nt[f] ?? null))) { await db.doc("syncs/" + cur.id).delete(); return; } // 처음 가격으로 돌아오면 할 일 없음
+    const body = { pid: p.id, bid, label: label(p), cat: catOf(p), name: p.name, spec: [p.type, p.grade, p.weight, p.count].filter(Boolean).join(" "),
+      from: base, to: nt, who: who(), memo: memo || (cur && cur.memo) || "", at: now, date: today(), chans, guess, done: false, doneAt: null };
+    await db.doc("syncs/" + (cur ? cur.id : rid("s"))).set(cur ? { ...body, createdAt: cur.createdAt || cur.at } : { ...body, createdAt: now });
+  }
+  function updateSyncBadges() {
+    const n = S.canWrite ? openSyncs().length : 0;
+    $$(".nbadge-sales, .sync-count").forEach(el => { el.textContent = n ? String(n) : ""; el.hidden = !n; });
+  }
+  function renderSync() {
+    const host = $("#y-table");
+    $("#y-state").innerHTML = segHTML([["open", "반영 남은 것"], ["done", "다 한 것"], ["all", "전체"]], ui.ystate || "open", "ystate");
+    $("#y-who").innerHTML = [["", "고친 사람 전체"], ...editors().map(e => [e, e])].map(([v, t]) => `<option value="${esc(v)}"${(ui.ywho || "") === v ? " selected" : ""}>${esc(t)}</option>`).join("");
+    const q = $("#y-q"); if (q && document.activeElement !== q) q.value = ui.yq || "";
+    if (!S.connected) { host.innerHTML = loadingOr(""); return; }
+    const st = ui.ystate || "open", wq = ui.ywho || "", qq = String(ui.yq || "").toLowerCase().trim();
+    const list = syncs().filter(x => (st === "all" || (st === "done") === syncDone(x)) && (!wq || x.who === wq)
+      && (!qq || [x.cat, x.name, x.spec, x.memo, (S.brands.find(b => b.id === x.bid) || {}).name].join(" ").toLowerCase().includes(qq)))
+      .sort((a, b) => (syncDone(a) - syncDone(b)) || String(syncDone(a) ? b.doneAt : b.at).localeCompare(String(syncDone(a) ? a.doneAt : a.at)));
+    if (!list.length) { host.innerHTML = emptyHTML(st === "open" ? "반영할 가격이 없어요" : "기록이 없어요", `<p>판매가 수정에서 가격을 저장하면, 그 제품이 판매중인 채널이 여기 쌓여요. 판매 사이트(스마트스토어 · 쿠팡 등)에서 가격을 바꾼 뒤 채널을 눌러 완료로 바꾸세요.</p>`); return; }
+    const pv = (o, f) => o && o[f] != null ? (f === "shipping" ? esc(shipText(o[f])) : won(o[f])) : "–";
+    const chg = (x, f) => {
+      const a = x.from && x.from[f], c = x.to && x.to[f];
+      if ((a ?? null) === (c ?? null)) return `<span class="muted">${pv(x.to, f)}</span>`;
+      const d = typeof a === "number" && typeof c === "number" ? c - a : null;
+      return `<span class="old">${pv(x.from, f)}</span><span class="arr">→</span><b>${pv(x.to, f)}</b>${d ? ` <span class="${d > 0 ? "upv" : "dnv"}">${d > 0 ? "▲" : "▼"}${won(Math.abs(d))}</span>` : ""}`;
+    };
+    const fmt = t => { const d = new Date(t); return isNaN(d) ? "" : `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
+    let h = `<p class="summary">${list.length}건 · 판매 사이트에서 가격을 바꾼 뒤 채널을 누르면 <span class="ych done">✓ 완료</span>, 다시 누르면 <span class="ych todo">남음</span>으로 돌아가요. 채널은 <a href="#listing">채널 등록</a>에서 판매중인 곳이에요.</p>`;
+    h += `<div class="tablewrap"><table class="led sync"><thead><tr><th>바뀐 때</th><th>고친 사람 · 메모</th><th>상품명</th><th>품종</th><th>규격</th><th>판매처</th><th>판매가</th><th>정상가</th><th>배송비</th><th>반영할 채널 (누르면 완료)</th><th class="w"></th></tr></thead><tbody>`;
+    list.forEach(x => {
+      const b = S.brands.find(y => y.id === x.bid), dn = syncDone(x);
+      const chs = Object.entries(x.chans || {});
+      h += `<tr class="${dn ? "ydone" : ""}"><td class="c">${esc(fmt(x.at))}</td><td class="c"><b>${esc(x.who || "")}</b>${x.memo ? `<div class="hint">${esc(x.memo)}</div>` : ""}</td>
+        <td class="c">${esc(x.cat || "")}</td><td class="c pname"><button type="button" data-act="edit-product" data-id="${esc(x.pid)}">${esc(x.name || "")}</button></td><td class="c">${esc(x.spec || "")}</td><td class="c">${esc(b ? b.name : "")}</td>
+        <td class="num">${chg(x, "sale")}</td><td class="num">${chg(x, "regular")}</td><td class="c">${chg(x, "shipping")}</td>
+        <td class="ychs">${chs.map(([c, v]) => `<button type="button" class="ych ${v ? "done" : "todo"}" data-act="sync-chan" data-id="${esc(x.id)}" data-ch="${esc(c)}">${v ? "✓ " : ""}${esc(c)}</button>`).join("") || `<span class="hint">판매처 채널이 없어요</span>`}${x.guess && chs.length ? `<div class="hint">채널 등록에 판매중이 없어 이 판매처 채널을 모두 넣었어요</div>` : ""}</td>
+        <td class="w c">${dn ? `<span class="ydone-t">완료${x.doneAt ? " " + esc(fmt(x.doneAt)) : ""}</span>` : `<button class="btn sm" type="button" data-act="sync-all" data-id="${esc(x.id)}">모두 완료</button>`} <button class="btn sm danger" type="button" data-act="sync-del" data-id="${esc(x.id)}" title="이 줄 지우기">×</button></td></tr>`;
+    });
+    host.innerHTML = h + `</tbody></table></div>`;
+  }
+  async function setSyncChans(id, patch) {
+    const x = syncs().find(y => y.id === id); if (!x) return;
+    const chans = { ...(x.chans || {}), ...patch };
+    const done = Object.values(chans).length ? Object.values(chans).every(Boolean) : true;
+    await guard(() => db.doc("syncs/" + id).update({ chans: patch, done, doneAt: done ? new Date().toISOString() : null }));
+  }
+
   // ---------- 판매 관리 · 채널 등록 ----------
   // 제품 문서의 listings = { 판매처id: { 채널이름: 값 } }. 값: true = 판매중, "stop" = 판매중지, false · 없음 = 미등록.
   // 임시저장은 drafts/listing (cells: { "제품|판매처|채널": "on" | "stop" | "" }).
@@ -1241,7 +1386,7 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
     const w = S.canWrite;
     const badge = s => `<span class="lsb ${s || "none"}">${s ? LST[s] : "–"}</span>`;
     let h = `<p class="summary">제품 <b>${list.length}</b>개 · ${badge("on")} 판매중 ${badge("stop")} 판매중지 ${badge("")} 미등록 · ${w ? "칸을 누를 때마다 미등록 → 판매중 → 판매중지 → 미등록으로 바뀌어요. 바꾼 칸은 노란 테두리, <b>임시저장</b>한 칸은 빨간 테두리이고 <b>저장</b>을 눌러야 반영돼요. 바탕이 회색인 칸은 가격표에서 그 판매처 판매 안 함인 제품이에요." : ""}</p>`;
-    h += `<div class="tablewrap"><table class="led lst"><thead><tr>
+    h += `<div class="tablewrap"><table class="led lst" data-freeze="1"><thead><tr>
       ${w ? selTh("ls", list.map(p => p.id), 2) : ""}<th rowspan="2">상품명</th><th rowspan="2">품종</th><th rowspan="2">구분</th><th rowspan="2">등급</th><th rowspan="2">중량</th><th rowspan="2">수량</th><th rowspan="2">출고 마감</th>`;
     bs.forEach(([b, cs]) => { h += `<th class="brand bstart" colspan="${cs.length}">${esc(b.name)}</th>`; });
     h += `</tr><tr>`;
@@ -1390,12 +1535,13 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
         }
         if (!hist.length) continue;
         await db.doc("products/" + pid).update({ prices: patch, updatedAt: now });
-        await addHist(hist.map(x => ({ ...x, targetId: pid, label: label(p), date, memo })));
+        await addHist(hist.map(x => ({ ...x, targetId: pid, label: label(p), date, memo, by: who() })));
+        for (const bid of new Set(hist.map(x => x.bid))) await recordSync(p, bid, (p.prices || {})[bid] || {}, patch[bid], memo, now);
       }
     });
     btn.disabled = false;
     if (ok && Object.keys(tempCells()).length) { await guard(() => db.doc("drafts/adjust").set({ cells: {}, memo: "", updatedAt: new Date().toISOString() })); S.adjTemp = { cells: {} }; }
-    if (ok) { ui.drafts = {}; $("#a-memo").value = ""; toast(cells ? `저장했어요 · ${cells}칸 바뀜` : "바뀐 내용이 없어요"); renderView(); }
+    if (ok) { ui.drafts = {}; $("#a-memo").value = ""; toast(cells ? `저장했어요 · ${cells}칸 바뀜 · 사이트 반영에 쌓였어요` : "바뀐 내용이 없어요"); renderView(); }
   }
 
   function exportCSV() {
@@ -1411,6 +1557,7 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
       bs.forEach(b => { const pr = (p.prices || {})[b.id] || {}; brandChannels(b).forEach(ch => { const c = isSold(pr) ? calcMargin(p, pr, num(ch.fee) || 0, b.id) : null; r.push(c ? Math.round(c.m) : ""); }); });
       rows.push(r);
     });
+    if (costLocked()) { const drop = new Set(head.map((t, i) => t === "단가" || / 포장비$/.test(t) ? i : -1).filter(i => i >= 0)); rows.forEach((r, i) => { rows[i] = r.filter((_, j) => !drop.has(j)); }); }
     const csv = "﻿" + rows.map(r => r.map(c => { const s = String(c ?? ""); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(",")).join("\r\n");
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     const a = document.createElement("a"); a.href = url; a.download = "가격표_" + today() + ".csv";
@@ -1426,8 +1573,8 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
     if (!S.products.length) { host.innerHTML = emptyHTML("첫 제품을 추가해 보세요", `<p>상품명 · 등급 · 중량 · 수량, 발송 방식(업체 / 자체 포장), 단가와 판매처별 가격을 넣으면 돼요.</p><p class="w"><button class="btn primary" data-act="new-product" type="button">+ 제품 추가</button></p>`); return; }
     if (!list.length) { host.innerHTML = emptyHTML("조건에 맞는 제품이 없어요", ""); return; }
     const bs = brands();
-    let h = `<p class="summary">제품 <b>${list.length}</b>개</p><div class="tablewrap"><table class="led"><thead><tr>
-      ${S.canWrite ? selTh("pl", list.map(p => p.id)) : ""}<th>상품명</th><th>품종</th><th>구분</th><th>등급</th><th>중량</th><th>수량</th><th>발송</th><th>업체</th><th>출고 마감</th><th>단가</th><th>포장비 (판매처별)</th><th>원가</th><th>판매처</th><th>최근 단가·업체 변동</th><th class="w"></th></tr></thead><tbody>`;
+    let h = `<p class="summary">제품 <b>${list.length}</b>개${lockNote()}</p><div class="tablewrap"><table class="led"><thead><tr>
+      ${S.canWrite ? selTh("pl", list.map(p => p.id)) : ""}<th>상품명</th><th>품종</th><th>구분</th><th>등급</th><th>중량</th><th>수량</th><th>발송</th><th>업체</th><th>출고 마감</th>${costLocked() ? "" : "<th>단가</th><th>포장비 (판매처별)</th><th>원가</th>"}<th>판매처</th><th>최근 단가·업체 변동</th><th class="w"></th></tr></thead><tbody>`;
     groupOf(list).forEach(g => g.items.forEach((p, i) => {
       const lc = lastChange(p.id);
       const soldAt = bs.filter(b => isSold((p.prices || {})[b.id])).map(b => b.name);
@@ -1436,7 +1583,7 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
         <td class="c">${esc(p.grade)}</td><td class="c">${esc(p.weight)}</td><td class="c">${esc(p.count)}</td>
         <td class="c">${p.mode === "self" ? '<span class="tag self">자체 포장</span>' : '<span class="tag vendor">업체 발송</span>'}</td>
         <td>${p.mode === "self" ? '<span class="muted">–</span>' : esc(vendorName(p.vendorId) || "미지정")}</td>${cutCell(p)}
-        <td class="num">${won(p.unitCost)}</td><td class="muted" style="font-size:12px">${packSummary(p)}</td><td class="num cost">${p.mode === "self" ? won(totalCost(p)) + (bs.length > 1 && new Set(bs.map(b => Math.round(packCost(p, b.id)))).size > 1 ? " (최대)" : "") : won(p.unitCost)}</td>
+        ${costLocked() ? "" : `<td class="num">${won(p.unitCost)}</td><td class="muted" style="font-size:12px">${packSummary(p)}</td><td class="num cost">${p.mode === "self" ? won(totalCost(p)) + (bs.length > 1 && new Set(bs.map(b => Math.round(packCost(p, b.id)))).size > 1 ? " (최대)" : "") : won(p.unitCost)}</td>`}
         <td class="muted">${soldAt.length ? esc(soldAt.join(", ")) : "–"}</td>
         <td class="muted">${lc ? esc(lc.date) + " · " + esc(lc.field) : "–"}</td>
         <td class="w"><button class="btn sm" type="button" data-act="edit-product" data-id="${esc(p.id)}">수정</button> <button class="btn sm" type="button" data-act="copy-product" data-id="${esc(p.id)}">복제</button></td>
@@ -2174,6 +2321,7 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
 
     const listPanel = (title, hint, key, items) => `<div class="panel"><h3>${title}</h3><p class="hint">${hint}</p><div class="taglist">${items.map((t, i) => `<span class="chip">${esc(t)}<button type="button" class="w" data-act="cfg-del" data-list="${key}" data-i="${i}" aria-label="${esc(t)} 삭제">×</button></span>`).join("") || '<span class="muted">비어 있어요</span>'}</div>
       <div class="addrow w"><input id="add-${key}" type="text" placeholder="추가할 항목"><button class="btn" type="button" data-act="cfg-add" data-list="${key}">추가</button></div></div>`;
+    h += listPanel("고치는 사람", "PIN을 넣을 때 고르는 이름이에요. 판매가를 저장하면 사이트 반영 목록에 누가 고쳤는지 남아요. 머리의 이름을 누르면 바꿀 수 있어요.", "editors", editors());
     h += listPanel("구분", "선물용 · 가정용처럼 제품을 나누는 기준이에요. 첫째는 분홍, 둘째는 초록으로 표시돼요.", "types", S.config.types);
     const ms = S.materials.slice().sort(bySort);
     const mopts = sel => `<option value="">선택</option>` + ms.map(x => `<option value="${esc(x.id)}"${x.id === sel ? " selected" : ""}>${esc(x.name)} · ${won(x.cost)}원</option>`).join("");
@@ -2676,9 +2824,10 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
 
   // ---------- events ----------
   document.addEventListener("click", async e => {
-    const seg = e.target.closest("[data-ptype],[data-pmode],[data-plmode],[data-hkind],[data-brand],[data-dbrand],[data-hview],[data-htype],[data-mgb],[data-mgtype],[data-mtab],[data-stype],[data-dview],[data-dfield],[data-snow],[data-evtype],[data-evsunit],[data-evsstatus],[data-lstate]");
+    const seg = e.target.closest("[data-ptype],[data-pmode],[data-plmode],[data-hkind],[data-brand],[data-dbrand],[data-hview],[data-htype],[data-mgb],[data-mgtype],[data-mtab],[data-stype],[data-dview],[data-dfield],[data-snow],[data-evtype],[data-evsunit],[data-evsstatus],[data-lstate],[data-ystate]");
     if (seg) {
-      if (seg.dataset.lstate !== undefined) ui.lstate = seg.dataset.lstate;
+      if (seg.dataset.ystate) ui.ystate = seg.dataset.ystate;
+      else if (seg.dataset.lstate !== undefined) ui.lstate = seg.dataset.lstate;
       else if (seg.dataset.ptype) ui.ptype = seg.dataset.ptype;
       else if (seg.dataset.pmode) ui.pmode = seg.dataset.pmode;
       else if (seg.dataset.plmode) ui.plmode = seg.dataset.plmode;
@@ -2787,6 +2936,10 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
       case "listing-revert": ui.ldrafts = {}; renderView(); toast("임시저장 뒤에 바꾼 칸을 되돌렸어요"); break;
       case "listing-temp-clear": if (!armed(b, "한 번 더 누르면 임시저장 지움")) break; if (await guard(() => db.doc("drafts/listing").set({ cells: {}, updatedAt: new Date().toISOString() }), "임시저장을 지웠어요")) { S.listTemp = { cells: {} }; renderView(); } break;
       case "ls-apply": applyListingBulk(); break;
+      case "sync-chan": { const x = syncs().find(y => y.id === b.dataset.id); if (x) await setSyncChans(x.id, { [b.dataset.ch]: !(x.chans || {})[b.dataset.ch] }); break; }
+      case "sync-all": { const x = syncs().find(y => y.id === b.dataset.id); if (x) await setSyncChans(x.id, Object.fromEntries(Object.keys(x.chans || {}).map(c => [c, true]))); break; }
+      case "sync-del": if (!armed(b, "한 번 더 누르면 지움")) break; await guard(() => db.doc("syncs/" + b.dataset.id).delete(), "지웠어요"); break;
+      case "who-next": { const es = editors(); const w = es[(es.indexOf(who()) + 1) % es.length]; lsSet("pb.who", w); updateAuthUI(); toast(`이제 "${w}"(으)로 고쳐요`); break; }
       case "lst-cycle": cycleListing(b.dataset.k); break;
       case "regen-regular": regenRegular(); break;
       case "adjust-temp-clear": if (!armed(b, "한 번 더 누르면 임시저장 지움")) break; if (await guard(() => db.doc("drafts/adjust").set({ cells: {}, memo: "", updatedAt: new Date().toISOString() }), "임시저장을 지웠어요")) { S.adjTemp = { cells: {} }; renderView(); } break;
@@ -2850,7 +3003,7 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
   });
   async function saveConfig(patch) {
     const next = { ...S.config, ...patch };
-    return guard(() => db.doc("config/main").set({ types: next.types, grades: next.grades, defaultShipping: next.defaultShipping || "",
+    return guard(() => db.doc("config/main").set({ editors: (next.editors && next.editors.length ? next.editors : ["나", "상사"]), types: next.types, grades: next.grades, defaultShipping: next.defaultShipping || "",
       baseMats: (next.baseMats || []).map(m => ({ id: m.id, qty: num(m.qty) ?? 1 })), shipLight: next.shipLight || "", shipHeavy: next.shipHeavy || "", heavyKg: num(next.heavyKg) ?? 6,
       autoRegular: next.autoRegular !== false, regularDiscount: num(next.regularDiscount) ?? 30,
       courierLight: num(next.courierLight) ?? 3500, courierHeavy: num(next.courierHeavy) ?? 4500, courierHeavyKg: num(next.courierHeavyKg) ?? 5,
@@ -2859,6 +3012,7 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
 
   document.addEventListener("change", async e => {
     const t = e.target;
+    if (t.id === "y-who") { ui.ywho = t.value; renderView(); return; }
     if (t.id === "p-chan" || t.id === "a-chan") { ui.chan = t.checked; lsSet("pb.chan", ui.chan); renderView(); return; }
     if (t.dataset.pid && t.dataset.f === "shipping") { renderView(); return; }
     if (t.dataset.pid && t.dataset.f) { if (ui.drafts[dKey(t.dataset.pid, t.dataset.bid, t.dataset.f)] != null && t.dataset.f !== "shipping") { const n = num(t.value); if (n != null) { t.value = won(n); onAdjustInput(t); } } return; }
@@ -2936,6 +3090,7 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
     if (t.id === "p-q" || t.id === "a-q" || t.id === "l-q") { ui.pq = t.value; renderPricesDebounced(); }
     else if (t.dataset.pid && t.dataset.f) onAdjustInput(t);
     else if (t.id === "pl-q") { ui.plq = t.value; renderView(); }
+    else if (t.id === "y-q") { ui.yq = t.value; renderView(); }
     else if (t.id === "h-q") { ui.hq = t.value; renderView(); }
     else if (t.id === "m-q") { ui.mq = t.value; renderView(); }
     else if (t.id === "s-q") { ui.sq = t.value; renderView(); }
@@ -3016,7 +3171,7 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
       console.error(e); banner("서버에 연결하지 못했어요. 인터넷 연결을 확인하고 새로고침 해 주세요."); S.connected = true; renderView(); return;
     }
 
-    const pending = new Set(["products", "brands", "materials", "vendors", "history", "config", "events", "drafts", "listdraft"]);
+    const pending = new Set(["products", "brands", "materials", "vendors", "history", "config", "events", "drafts", "listdraft", "syncs"]);
     const slowT = setTimeout(() => { if (pending.size) banner("데이터를 아직 다 불러오지 못했어요. 연결이 느리거나 끊겨 있을 수 있어요."); }, 10000);
     const done = (k, snap) => {
       S.connected = true;
@@ -3034,6 +3189,7 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
     });
     db.doc("drafts/listing").onSnapshot(s => { S.listTemp = s.exists ? s.data() : { cells: {} }; done("listdraft", s); }, onErr("listdraft"));
     db.doc("drafts/adjust").onSnapshot(s => { S.adjTemp = s.exists ? s.data() : { cells: {} }; done("drafts", s); }, onErr("drafts"));
+    db.collection("syncs").onSnapshot(s => { S.syncs = s.docs.map(toObj); done("syncs", s); }, onErr("syncs"));
     db.collection("events").onSnapshot(s => { S.events = s.docs.map(toObj); done("events", s); }, onErr("events"));
     db.collection("history").orderBy("at", "desc").limit(1000).onSnapshot(s => { S.history = s.docs.map(toObj); done("history", s); }, onErr("history"));
     db.doc("config/main").onSnapshot(s => {
@@ -3074,6 +3230,7 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
     }[gateStep];
     $("#gate-title").textContent = t[0]; $("#gate-sub").textContent = t[1]; $("#gate-ok").textContent = t[2];
     $("#gate-err").textContent = err || ""; $("#gate-pin").value = "";
+    $("#gate-who").innerHTML = segHTML(editors().map(e => [e, e]), who(), "gwho");
     setTimeout(() => $("#gate-pin").focus(), 30);
   }
   async function openGate() {
@@ -3116,7 +3273,10 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
   $("#gate-ok").addEventListener("click", gateSubmit);
   $("#gate-cancel").addEventListener("click", closeGate);
   $("#gate-pin").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); gateSubmit(); } });
-  $("#gate").addEventListener("click", e => { if (e.target.id === "gate") closeGate(); });
+  $("#gate").addEventListener("click", e => {
+    if (e.target.id === "gate") { closeGate(); return; }
+    const g = e.target.closest("[data-gwho]"); if (g) { lsSet("pb.who", g.dataset.gwho); $("#gate-who").innerHTML = segHTML(editors().map(x => [x, x]), who(), "gwho"); $("#gate-pin").focus(); }
+  });
 
   window.addEventListener("hashchange", route);
   updateAuthUI();
