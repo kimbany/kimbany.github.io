@@ -157,6 +157,18 @@ table.led { border-collapse: separate; border-spacing: 0; width: max-content; mi
 button.lsb { cursor: pointer; }
 .lsb.on { background: color-mix(in srgb, var(--down) 14%, var(--surface)); color: var(--down); border-color: color-mix(in srgb, var(--down) 45%, transparent); }
 .lsb.stop { background: color-mix(in srgb, #E07B00 15%, var(--surface)); color: #C56A00; border-color: color-mix(in srgb, #E07B00 50%, transparent); }
+.sb { display: inline-block; border-radius: 6px; padding: 0 6px; font-size: 11px; font-weight: 700; line-height: 18px; border: 1px solid; margin-left: 5px; white-space: nowrap; vertical-align: middle; }
+.sb.end { background: color-mix(in srgb, #E07B00 13%, var(--surface)); color: #C56A00; border-color: color-mix(in srgb, #E07B00 45%, transparent); }
+.sb.soon, .sb.man { background: color-mix(in srgb, #3D63DD 12%, var(--surface)); color: #3557C7; border-color: color-mix(in srgb, #3D63DD 40%, transparent); }
+.sb.off { background: var(--surface-2); color: var(--muted); border-color: var(--line-strong); }
+.snmemo { display: block; font-size: 11px; font-weight: 500; color: var(--muted); margin-top: 2px; white-space: normal; }
+.led tr.offr td:not(.catname), .led tr.offr td.fz:not(.catname):not(.t0):not(.t1):not(.t2) { background: color-mix(in srgb, var(--muted) 9%, var(--surface)); color: var(--muted); }
+.led tr.offr td input { color: var(--muted); }
+.stodo { display: inline-flex; align-items: center; gap: 6px; border-radius: 8px; padding: 2px 4px 2px 8px; font-size: 12px; font-weight: 700; border: 1px solid; white-space: nowrap; }
+.stodo.warn { background: color-mix(in srgb, var(--up) 10%, var(--surface)); color: var(--up); border-color: color-mix(in srgb, var(--up) 40%, transparent); }
+.stodo.go { background: color-mix(in srgb, #3D63DD 10%, var(--surface)); color: #3557C7; border-color: color-mix(in srgb, #3D63DD 40%, transparent); }
+.stodo .btn { padding: 1px 8px; font-size: 11.5px; min-height: 0; }
+.sdone { color: var(--down); font-size: 12px; font-weight: 600; }
 .lsb.none { background: var(--surface); color: var(--muted); border: 1px dashed var(--line-strong); font-weight: 500; }
 summary .lsb, .summary .lsb { min-width: 0; height: 20px; font-size: 11px; margin: 0 2px; }
 .led.lst td.ck.off { background: var(--na); }
@@ -432,11 +444,12 @@ body.ro .w { display: none !important; }
         <h1>판매 관리 · 판매가 수정</h1>
         <p class="sub">기본 정상가 · 판매가 · 배송비를 고치면 마진과 채널별 마진이 바로 계산돼요. 저장하면 제품별 가격표에 반영되고 일별 가격 변동에 남아요.</p>
       </div>
-      <div class="subtabs"><a href="#adjust" aria-current="page">판매가 수정</a><a href="#listing">채널 등록</a><a href="#sync">사이트 반영<span class="nbadge sync-count" hidden></span></a></div>
+      <div class="subtabs"><a href="#adjust" aria-current="page">판매가 수정</a><a href="#listing">채널 등록<span class="nbadge season-count" hidden></span></a><a href="#sync">사이트 반영<span class="nbadge sync-count" hidden></span></a></div>
     </div>
     <div class="toolbar">
       <input id="a-q" type="search" placeholder="상품명 · 등급 · 업체 검색" aria-label="검색">
       <div class="seg" id="a-type" role="group" aria-label="구분"></div>
+      <div class="seg" id="a-season" role="group" aria-label="시즌"></div>
       <span class="grow"></span>
       <button class="btn w" type="button" data-act="regen-regular" id="a-regen" title="보이는 줄 · 켜 둔 판매처의 정상가를 판매가 기준으로 다시 계산해요">정상가 다시 계산 (판매가 기준)</button>
       <label class="switch"><input type="checkbox" id="a-chan"> 채널별 마진</label>
@@ -463,13 +476,14 @@ body.ro .w { display: none !important; }
         <h1>판매 관리 · 채널 등록</h1>
         <p class="sub">제품이 판매처의 채널마다 판매중 · 판매중지 · 미등록인지 기록해요. 바꾸면 노란 테두리, 임시저장하면 빨간 테두리이고, 저장을 눌러야 반영돼요.</p>
       </div>
-      <div class="subtabs"><a href="#adjust">판매가 수정</a><a href="#listing" aria-current="page">채널 등록</a><a href="#sync">사이트 반영<span class="nbadge sync-count" hidden></span></a></div>
+      <div class="subtabs"><a href="#adjust">판매가 수정</a><a href="#listing" aria-current="page">채널 등록<span class="nbadge season-count" hidden></span></a><a href="#sync">사이트 반영<span class="nbadge sync-count" hidden></span></a></div>
     </div>
     <div class="toolbar">
       <input id="l-q" type="search" placeholder="상품명 · 품종 · 등급 검색" aria-label="검색">
       <div class="seg" id="l-type" role="group" aria-label="구분"></div>
       <div class="seg" id="l-mode" role="group" aria-label="발송 방식"></div>
       <div class="seg" id="l-state" role="group" aria-label="상태"></div>
+      <div class="seg" id="l-season" role="group" aria-label="시즌"></div>
     </div>
     <div class="toolbar">
       <span class="hint">판매처</span>
@@ -492,7 +506,7 @@ body.ro .w { display: none !important; }
         <h1>판매 관리 · 사이트 반영</h1>
         <p class="sub">판매가 수정에서 저장한 가격이 쌓여요. 판매 사이트(스마트스토어 · 쿠팡 등)에 가격을 바꾼 뒤 채널을 눌러 완료로 바꾸세요.</p>
       </div>
-      <div class="subtabs"><a href="#adjust">판매가 수정</a><a href="#listing">채널 등록</a><a href="#sync" aria-current="page">사이트 반영<span class="nbadge sync-count" hidden></span></a></div>
+      <div class="subtabs"><a href="#adjust">판매가 수정</a><a href="#listing">채널 등록<span class="nbadge season-count" hidden></span></a><a href="#sync" aria-current="page">사이트 반영<span class="nbadge sync-count" hidden></span></a></div>
     </div>
     <div class="toolbar">
       <div class="seg" id="y-state" role="group" aria-label="상태"></div>
@@ -713,7 +727,7 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
   const ui = {
     view: "prices",
     pq: "", ptype: "all", pmode: "all", hidden: new Set(lsGet("pb.hiddenBrands", [])), chan: lsGet("pb.chan", true) !== false, edit: false, drafts: {}, dtarget: "", dbrand: "all", dfrom: "", dto: "", dview: lsGet("pb.dview", "table"), dfield: "sale", dq: "", dchanged: lsGet("pb.dchanged", true) !== false,
-    plq: "", plmode: "all", htarget: "", hkind: "all", sq: "", stype: "all", snow: "", sedit: null, mtab: lsGet("pb.mtab", "grid"), mgb: "all", mgtype: "all", mgvendor: false, medit: null, hq: "", hview: lsGet("pb.hview", "table"), htype: "all", hchanged: lsGet("pb.hchanged", true) !== false, mq: "", importText: "", importPlan: null
+    plq: "", plmode: "all", htarget: "", hkind: "all", sq: "", stype: "all", snow: "", sedit: null, mtab: lsGet("pb.mtab", "grid"), mgb: "all", mgtype: "all", mgvendor: false, medit: null, hq: "", hview: lsGet("pb.hview", "table"), htype: "all", hchanged: lsGet("pb.hchanged", true) !== false, mq: "", importText: "", importPlan: null, sseason: "all"
   };
   let db = null, fb = null;
 
@@ -835,7 +849,7 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
     return groups;
   }
   const catCell = (g, span) => (span ?? g.catSpan) ? `<td class="gcell catname" rowspan="${span ?? g.catSpan}">${esc(g.cat)}</td>` : "";
-  const nameCell = (g, p, span) => (span ?? g.nameSpan) ? `<td class="gcell pname" rowspan="${span ?? g.nameSpan}"><button type="button" data-act="edit-product" data-id="${esc(p.id)}" title="제품 수정">${esc(p.name)}</button></td>` : "";
+  const nameCell = (g, p, span, extra) => (span ?? g.nameSpan) ? `<td class="gcell pname" rowspan="${span ?? g.nameSpan}"><button type="button" data-act="edit-product" data-id="${esc(p.id)}" title="제품 수정">${esc(p.name)}</button>${extra || ""}</td>` : "";
   const vendCell = (p, n) => `<td class="gcell vend" rowspan="${n}">${p.mode === "self" ? '<span class="tag self">자체 포장</span>' : esc(vendorName(p.vendorId) || "업체 미지정")}</td>`;
   function lastChange(pid) {
     const h = S.history.filter(x => x.targetId === pid && (x.kind === "cost" || x.kind === "vendor"));
@@ -1209,9 +1223,9 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
     groupOf(list).forEach(g => {
       const n = g.items.length;
       g.items.forEach((p, i) => {
-        h += `<tr class="${i === 0 ? (g.catSpan ? "cstart" : "gstart") : ""}${selSet("pp").has(p.id) ? " picked" : ""}">`;
+        h += `<tr class="${i === 0 ? (g.catSpan ? "cstart" : "gstart") : ""}${selSet("pp").has(p.id) ? " picked" : ""}${editable && seasonOf(p).st === "off" ? " offr" : ""}">`;
         if (S.canWrite) h += selTd("pp", p.id);
-        if (i === 0) h += catCell(g) + nameCell(g, p) + `<td class="gcell ${typeClass(p.type)}" rowspan="${n}">${esc(p.type)}</td>` + vendCell(p, n);
+        if (i === 0) h += catCell(g) + nameCell(g, p, undefined, editable ? seasonBadge(p) : "") + `<td class="gcell ${typeClass(p.type)}" rowspan="${n}">${esc(p.type)}</td>` + vendCell(p, n);
         h += `<td class="c">${esc(p.grade)}</td><td class="c">${esc(p.weight)}</td><td class="c">${esc(p.count)}</td>` + (editable ? cutCell(p) : "");
         // 원가 = 단가 + 그 판매처 부자재 전부(포장재 + 테이프 · 인건비 · 택배비, 자체 발송). 판매처마다 다르면 줄을 나눠 보여요
         const prOf = b => editable ? curPrice(p, b.id) : ((p.prices || {})[b.id] || {});
@@ -1283,12 +1297,14 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
     if (!S.connected) { host.innerHTML = loadingOr(""); return; }
     if (!S.canWrite) { host.innerHTML = emptyHTML("가격을 고치려면 PIN이 필요해요", `<p>오른쪽 위 <b>수정하기</b>를 누르고 PIN을 넣어 주세요.</p><p><button class="btn primary" type="button" data-act="unlock">수정하기</button></p>`); return; }
     if (!S.products.length) { host.innerHTML = emptyHTML("아직 등록된 제품이 없어요", ""); return; }
-    const list = filtered().filter(p => !ui.ppOnly || selSet("pp").has(p.id));
+    const base = filtered().filter(p => !ui.ppOnly || selSet("pp").has(p.id));
+    $("#a-season").innerHTML = segHTML(seasonSeg(base), ui.sseason, "sseason");
+    const list = base.filter(p => seasonMatch(p, ui.sseason));
     if (!list.length) { host.innerHTML = emptyHTML("조건에 맞는 제품이 없어요", ui.ppOnly ? `<p><button class="btn" type="button" data-act="pp-only-off">선택한 것만 보기 끄기</button></p>` : ""); return; }
     const ppBar = bulkBar("pp", ` · 판매처 ${bkSel("pp", "bid", brands().map(b => [b.id, b.name]), "판매처")} ${bkSel("pp", "f", [["sale", "판매가"], ["regular", "정상가"], ["both", "정상가 · 판매가"], ["shipping", "배송비"], ["regen", "정상가만 다시 계산"], ["stop", "판매 안 함으로"]], "항목")} ${bkSel("pp", "op", OPS, "계산")} ${bkIn("pp", "val", "금액 또는 %")}
       <button class="btn sm primary" type="button" data-act="pp-apply">선택한 줄에 넣기</button>
       <label class="switch"><input type="checkbox" id="pp-only" ${ui.ppOnly ? "checked" : ""}> 선택한 것만 보기</label>`, "개", true);
-    host.innerHTML = ppBar + `<p class="summary">제품 <b>${list.length}</b>개 · ${autoRegularOn() ? `판매가를 넣으면 정상가가 할인율 ${regDiscount()}% 기준으로 자동으로 채워져요(뒷자리 800 · 900). ` : ""}고친 칸은 노란색, <b>임시저장</b>한 칸은 빨간 글씨예요. <b>저장</b>을 눌러야 가격표에 반영되고 검정으로 돌아와요. 정상가 · 판매가를 모두 비우면 그 판매처에서는 판매 안 함이 돼요.</p>` + ledgerHTML(list, true);
+    host.innerHTML = ppBar + `<p class="summary">제품 <b>${list.length}</b>개 · ${autoRegularOn() ? `판매가를 넣으면 정상가가 할인율 ${regDiscount()}% 기준으로 자동으로 채워져요(뒷자리 800 · 900). ` : ""}고친 칸은 노란색, <b>임시저장</b>한 칸은 빨간 글씨예요. <b>저장</b>을 눌러야 가격표에 반영되고 검정으로 돌아와요. 정상가 · 판매가를 모두 비우면 그 판매처에서는 판매 안 함이 돼요. 상품명 옆 표시는 시즌 달력 기준이에요: <span class="sb end">곧 종료</span> 이번 달이 마지막 · <span class="sb soon">곧 시작</span> 다음 달부터 · <span class="sb off">시즌오프</span> 비시즌(회색 줄).</p>` + ledgerHTML(list, true);
   }
   // ---------- 판매 관리 · 사이트 반영 ----------
   // 판매가 수정에서 저장하면 제품 × 판매처마다 syncs 문서가 생겨요. 그 판매처에서 판매중인 채널(채널 등록)마다
@@ -1316,8 +1332,9 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
     await db.doc("syncs/" + (cur ? cur.id : rid("s"))).set(cur ? { ...body, createdAt: cur.createdAt || cur.at } : { ...body, createdAt: now });
   }
   function updateSyncBadges() {
-    const n = S.canWrite ? openSyncs().length : 0;
-    $$(".nbadge-sales, .sync-count").forEach(el => { el.textContent = n ? String(n) : ""; el.hidden = !n; });
+    const n = S.canWrite ? openSyncs().length : 0, sn = S.canWrite ? seasonTodoCount() : 0;
+    const put = (sel, v) => $$(sel).forEach(el => { el.textContent = v ? String(v) : ""; el.hidden = !v; });
+    put(".sync-count", n); put(".season-count", sn); put(".nbadge-sales", n + sn);
   }
   function renderSync() {
     const host = $("#y-table");
@@ -1386,23 +1403,25 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
     const bs = brands().filter(b => !ui.hidden.has(b.id)).map(b => [b, brandChannels(b)]).filter(([, cs]) => cs.length);
     if (!bs.length) { host.innerHTML = emptyHTML("보여 줄 채널이 없어요", `<p>기타 설정에서 판매처마다 채널(스마트스토어 · 쿠팡 등)을 추가하거나, 위 판매처 버튼을 켜 주세요.</p>`); return; }
     const st = ui.lstate ?? "all";
-    const list = filtered().filter(p => st === "all" || bs.some(([b, cs]) => cs.some(c => lCur(p, b.id, c.name) === st)));
+    const base = filtered().filter(p => st === "all" || bs.some(([b, cs]) => cs.some(c => lCur(p, b.id, c.name) === st)));
+    const ssf = $("#l-season"); if (ssf) ssf.innerHTML = segHTML(seasonSeg(base), ui.sseason, "sseason");
+    const list = base.filter(p => seasonMatch(p, ui.sseason));
     if (!list.length) { host.innerHTML = emptyHTML("조건에 맞는 제품이 없어요", ""); return; }
     const w = S.canWrite;
     const badge = s => `<span class="lsb ${s || "none"}">${s ? LST[s] : "–"}</span>`;
-    let h = `<p class="summary">제품 <b>${list.length}</b>개 · ${badge("on")} 판매중 ${badge("stop")} 판매중지 ${badge("")} 미등록 · ${w ? "칸을 누를 때마다 미등록 → 판매중 → 판매중지 → 미등록으로 바뀌어요. 바꾼 칸은 노란 테두리, <b>임시저장</b>한 칸은 빨간 테두리이고 <b>저장</b>을 눌러야 반영돼요. 바탕이 회색인 칸은 가격표에서 그 판매처 판매 안 함인 제품이에요." : ""}</p>`;
+    let h = `<p class="summary">제품 <b>${list.length}</b>개 · ${badge("on")} 판매중 ${badge("stop")} 판매중지 ${badge("")} 미등록 · ${w ? "칸을 누를 때마다 미등록 → 판매중 → 판매중지 → 미등록으로 바뀌어요. 바꾼 칸은 노란 테두리, <b>임시저장</b>한 칸은 빨간 테두리이고 <b>저장</b>을 눌러야 반영돼요. 바탕이 회색인 칸은 가격표에서 그 판매처 판매 안 함인 제품이에요." : ""} 맨 오른쪽 <b>시즌 할 일</b>: 시즌오프인데 판매중인 채널이 있거나, 곧 시작인데 판매중지로 묶여 있으면 알려 줘요.</p>`;
     h += `<div class="tablewrap"><table class="led lst" data-freeze="1"><thead><tr>
       ${w ? selTh("ls", list.map(p => p.id), 2) : ""}<th rowspan="2">상품명</th><th rowspan="2">품종</th><th rowspan="2">구분</th><th rowspan="2">등급</th><th rowspan="2">중량</th><th rowspan="2">수량</th><th rowspan="2">출고 마감</th>`;
     bs.forEach(([b, cs]) => { h += `<th class="brand bstart" colspan="${cs.length}">${esc(b.name)}</th>`; });
-    h += `</tr><tr>`;
+    h += `<th rowspan="2" class="bstart" title="시즌과 채널 상태가 안 맞는 제품">시즌 할 일</th></tr><tr>`;
     bs.forEach(([b, cs]) => cs.forEach((c, j) => {
       const on = list.filter(p => lCur(p, b.id, c.name) === "on").length, stop = list.filter(p => lCur(p, b.id, c.name) === "stop").length;
       h += `<th class="chh${j === 0 ? " bstart" : ""}">${esc(c.name)}<br><span class="hint">${[on ? `판매 ${on}` : "", stop ? `중지 ${stop}` : ""].filter(Boolean).join(" · ") || "–"}</span></th>`;
     }));
     h += `</tr></thead><tbody>`;
     groupOf(list).forEach(g => g.items.forEach((p, i) => {
-      h += `<tr class="${i === 0 ? (g.catSpan ? "cstart" : "gstart") : ""}${selSet("ls").has(p.id) ? " picked" : ""}">${w ? selTd("ls", p.id) : ""}
-        ${i === 0 ? catCell(g) + nameCell(g, p) + `<td class="gcell ${typeClass(p.type)}" rowspan="${g.items.length}">${esc(p.type)}</td>` : ""}
+      h += `<tr class="${i === 0 ? (g.catSpan ? "cstart" : "gstart") : ""}${selSet("ls").has(p.id) ? " picked" : ""}${seasonOf(p).st === "off" ? " offr" : ""}">${w ? selTd("ls", p.id) : ""}
+        ${i === 0 ? catCell(g) + nameCell(g, p, undefined, seasonBadge(p)) + `<td class="gcell ${typeClass(p.type)}" rowspan="${g.items.length}">${esc(p.type)}</td>` : ""}
         <td class="c">${esc(p.grade)}</td><td class="c">${esc(p.weight)}</td><td class="c">${esc(p.count)}</td>${cutCell(p)}`;
       bs.forEach(([b, cs]) => {
         const sold = isSold((p.prices || {})[b.id]);
@@ -1415,6 +1434,10 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
             : badge(s)}</td>`;
         });
       });
+      const td = seasonTodo(p, lCur);
+      h += `<td class="c bstart">${!td ? "" : td.kind === "done" ? `<span class="sdone">✓ 정리됨</span>`
+        : td.kind === "warn" ? `<span class="stodo warn">판매중 ${td.n}곳 → 내려야 해요${w ? ` <button class="btn sm" type="button" data-act="season-stop" data-id="${esc(p.id)}">모두 판매중지</button>` : ""}</span>`
+        : `<span class="stodo go">${seasonOf(p).next}월 시작 → 다시 올릴 준비${w ? ` <button class="btn sm" type="button" data-act="season-start" data-id="${esc(p.id)}">모두 판매중</button>` : ""}</span>`}</td>`;
       h += `</tr>`;
     }));
     h += `</tbody></table></div>`;
@@ -1852,6 +1875,63 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
   const stCls = st => st === "main" ? " on" : st === "sell" ? " sell" : "";
   const mpickHTML = (scope, arr) => `<span class="mpick">${MONTHS.map(m => `<button type="button" class="mp${stCls(arr[m - 1])}" data-mpick="${scope}" data-m="${m}" title="${m}월: ${arr[m - 1] === "main" ? "주력" : arr[m - 1] === "sell" ? "일반 판매" : "비시즌"} · 눌러서 바꾸기">${m}</button>`).join("")}</span>`;
   const SEASON_LEGEND = `<span class="legend"><span class="mp on"></span>주력 <span class="mp sell"></span>일반 판매 <span class="mp"></span>비시즌</span>`;
+  // ---------- 시즌 상태 (판매 관리 표시) ----------
+  // 시즌 달력(주력 · 일반 = 판매, 빈 달 = 비시즌)과 오늘 날짜로 자동 계산해요.
+  // seasonNow = { mode: "off" | "on", from: "YYYY-MM-DD", memo } 는 올해만 달라질 때 쓰는 수동 값이고,
+  // from 뒤로 달력이 처음 바뀌는 달(시즌 시작 · 끝)이 오면 저절로 끝나서 다시 달력대로 돌아가요.
+  const ymOf = s => { const m = String(s || "").match(/^(\d{4})-(\d{2})/); return m ? +m[1] * 12 + (+m[2] - 1) : null; };
+  function snActive(p, d) {
+    const sn = p && p.seasonNow; if (!sn || (sn.mode !== "off" && sn.mode !== "on")) return null;
+    d = d || today(); if (sn.from && String(sn.from) > d) return null;
+    const arr = monthsOf(p), onYm = ym => !!arr[((ym % 12) + 12) % 12];
+    const f = ymOf(sn.from) ?? ymOf(d), now = ymOf(d);
+    for (let ym = f + 1; ym <= now; ym++) if (onYm(ym) !== onYm(ym - 1)) return null;
+    return sn;
+  }
+  const snRaw = p => { const a = snActive(p); return a ? `${a.mode === "off" ? "시즌오프" : "판매중"} (수동${a.from ? " · " + a.from : ""}${a.memo ? " · " + a.memo : ""})` : null; };
+  function seasonOf(p) {
+    const d = today(), arr = monthsOf(p), m = +d.slice(5, 7);
+    const on = mm => !!arr[((mm - 1) % 12 + 12) % 12];
+    const has = arr.some(Boolean), all = arr.every(Boolean);
+    const nextStart = () => { for (let k = 1; k <= 12; k++) { const mm = m + k; if (on(mm) && !on(mm - 1)) return ((mm - 1) % 12) + 1; } return null; };
+    const sn = snActive(p, d);
+    if (sn) return { st: sn.mode === "off" ? "off" : "on", manual: sn.mode, from: sn.from || "", memo: sn.memo || "", next: sn.mode === "off" && has && !all ? nextStart() : null };
+    if (!has) return { st: "", next: null };
+    if (on(m)) return { st: !all && !on(m + 1) ? "end" : "on", last: m };
+    return { st: on(m + 1) ? "soon" : "off", next: on(m + 1) ? ((m % 12) + 1) : nextStart() };
+  }
+  const SEASON_SEG = [["all", "전체"], ["sell", "판매 시즌"], ["end", "곧 종료"], ["off", "시즌오프"], ["soon", "곧 시작"]];
+  const seasonMatch = (p, f) => { if (!f || f === "all") return true; const s = seasonOf(p).st; return f === "sell" ? s === "on" || s === "end" || s === "" : s === f; };
+  const seasonSeg = list => SEASON_SEG.map(([v, t]) => [v, v === "all" ? t : `${t} ${list.filter(p => seasonMatch(p, v)).length}`]);
+  function seasonBadge(p) {
+    const s = seasonOf(p), tip = esc("시즌 달력: " + (seasonText(p) || "없음") + " · 제품별 스펙에서 고쳐요");
+    const md = x => x ? `${+x.slice(5, 7)}/${+x.slice(8, 10)}` : "";
+    if (s.manual === "off") return `<span class="sb off" title="${tip}">시즌오프 · 수동</span><span class="snmemo">${esc([s.from ? md(s.from) + "부터" : "", s.memo].filter(Boolean).join(" · "))}</span>`;
+    if (s.manual === "on") return `<span class="sb man" title="${tip}">판매중 · 수동</span>${s.memo ? `<span class="snmemo">${esc(s.memo)}</span>` : ""}`;
+    if (s.st === "end") return `<span class="sb end" title="${tip}">곧 종료 · ${s.last}월까지</span>`;
+    if (s.st === "soon") return `<span class="sb soon" title="${tip}">곧 시작 · ${s.next}월부터</span>`;
+    if (s.st === "off") return `<span class="sb off" title="${tip}">시즌오프${s.next ? ` · ${s.next}월 재개` : ""}</span>`;
+    return "";
+  }
+  // 채널 등록 할 일: 시즌오프인데 판매중인 채널 / 곧 시작인데 판매중지로만 묶인 채널
+  function seasonTodo(p, get) {
+    const s = seasonOf(p).st; if (s !== "off" && s !== "soon") return null;
+    const cells = []; brands().forEach(b => brandChannels(b).forEach(c => cells.push([b.id, c.name, get(p, b.id, c.name)])));
+    const on = cells.filter(x => x[2] === "on"), stop = cells.filter(x => x[2] === "stop");
+    if (s === "off") return on.length ? { kind: "warn", n: on.length } : (stop.length ? { kind: "done" } : null);
+    return !on.length && stop.length ? { kind: "go", n: stop.length } : null;
+  }
+  const seasonTodoCount = () => products().filter(p => { const t = seasonTodo(p, lStored); return t && t.kind !== "done"; }).length;
+  function seasonFix(pid, kind) {
+    const p = S.products.find(x => x.id === pid); if (!p) return;
+    let n = 0;
+    brands().forEach(b => brandChannels(b).forEach(c => {
+      const cur = lCur(p, b.id, c.name);
+      if (kind === "stop" && cur === "on") { lSet(p, b.id, c.name, "stop"); n++; }
+      if (kind === "start" && cur === "stop") { lSet(p, b.id, c.name, "on"); n++; }
+    }));
+    renderView(); toast(`${n}칸을 ${kind === "stop" ? "판매중지" : "판매중"}으로 바꿨어요 · 저장을 눌러야 반영돼요`);
+  }
   // 스펙은 상품명 + 구분 단위로 한 줄 (중량 · 수량만 다른 제품은 원산지 · 브릭스 · 시즌이 같아요)
   const SPEC_FIELDS = [["origin", "원산지"], ["brix", "브릭스"], ["seasonKey", "시즌"], ["onlineDate", "온라인 첫 등록일"], ["specNote", "스펙 메모"]];
   const specKey = p => (p.name || "") + "|" + (p.type || "");
@@ -2578,6 +2658,15 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
           <label class="field" id="ed-cutd-wrap"><span>며칠 뒤 출고</span><input id="ed-cutd" type="text" inputmode="numeric" value="${esc(p.cutoff && p.cutoff.unit === "day" ? String(num(p.cutoff.value) ?? "") : "")}" placeholder="예: 2"></label>
         </div><p class="hint" id="ed-cuthint"></p></fieldset>
 
+        <fieldset><legend>이번 시즌</legend><div class="grid">
+          <label class="field"><span>시즌 상태</span><select id="ed-sn">
+            <option value=""${snActive(p) ? "" : " selected"}>달력대로 (자동)</option>
+            <option value="off"${(snActive(p) || {}).mode === "off" ? " selected" : ""}>지금 시즌오프</option>
+            <option value="on"${(snActive(p) || {}).mode === "on" ? " selected" : ""}>지금 판매중</option></select></label>
+          <label class="field" id="ed-snf-wrap"><span>언제부터</span><input id="ed-snf" type="date" value="${esc((snActive(p) || {}).from || today())}"></label>
+          <label class="field wide" id="ed-snm-wrap"><span>메모</span><input id="ed-snm" type="text" value="${esc((snActive(p) || {}).memo || "")}" placeholder="예: 올해 물량 끝, 내년 6월 재개"></label>
+        </div><p class="hint" id="ed-snhint"></p></fieldset>
+
         <fieldset><legend>단가</legend>
           <div class="grid"><label class="field"><span class="req">상품 단가 (원)</span><input id="ed-cost" type="text" inputmode="numeric" value="${esc(won(p.unitCost))}" placeholder="예: 16,500"></label></div>
           <p class="hint" style="margin:10px 0 0">부자재(원가)는 <b>부자재 관리</b>, 판매처별 정상가 · 판매가 · 배송비는 <b>판매가 수정</b>에서 고쳐요.</p>
@@ -2600,7 +2689,14 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
       ${isNew ? "" : `<h3>이 제품의 변동 기록</h3><div class="histmini" id="ed-hist">${miniHist(src.id, "product")}</div>`}`;
     ed.src = src && !copy ? src : null; ed.copyOf = copy ? src : null;
     openDrawer(html);
-    syncVendorRow(); renderEdMats(); updateTotals();
+    syncVendorRow(); renderEdMats(); updateTotals(); syncSn();
+  }
+  function syncSn() {
+    const sel = $("#ed-sn"); if (!sel) return;
+    $("#ed-snf-wrap").hidden = $("#ed-snm-wrap").hidden = !sel.value;
+    const cal = seasonText({ seasonMonths: ed.months }) || "없음";
+    const sib = ed.src ? products().filter(x => x.id !== ed.src.id && catOf(x) === catOf(ed.src) && x.name === ed.src.name).length : 0;
+    $("#ed-snhint").textContent = `시즌 달력: ${cal} (제품별 스펙에서 고쳐요). 수확이 일찍 끝나거나 늦어지면 달력은 두고 여기서만 바꿔요. 다음 시즌 시작 · 끝 달이 오면 저절로 "달력대로"로 돌아가요.${sib ? ` 같은 품종 규격 ${sib}개에도 함께 적용돼요.` : ""}`;
   }
   function syncCut() {
     const u = $("#ed-cutu"); if (!u) return;
@@ -2675,7 +2771,8 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
       cutoff: (() => { const u = $("#ed-cutu").value; return u === "hour" && normTime($("#ed-cuth").value) ? { unit: "hour", value: normTime($("#ed-cuth").value) } : u === "day" && num($("#ed-cutd").value) != null ? { unit: "day", value: num($("#ed-cutd").value) } : null; })(),
       mode, vendorSel: $("#ed-vendor").value, vendorNew: v("ed-vnew"), unitCost: num($("#ed-cost").value),
       matsByBrand: Object.fromEntries(Object.entries(ed.mats).map(([bid, arr]) => [bid, arr.filter(m => m.id).map(m => ({ id: m.id, qty: num(m.qty) ?? 1 }))])),
-      prices, note: ($("#ed-note").value || "").trim(), date: $("#ed-date").value || today(), memo: v("ed-memo")
+      prices, note: ($("#ed-note").value || "").trim(), date: $("#ed-date").value || today(), memo: v("ed-memo"),
+      seasonNow: $("#ed-sn").value ? { mode: $("#ed-sn").value, from: $("#ed-snf").value || today(), memo: v("ed-snm") } : null
     };
   }
   const matSummary = arr => (arr || []).length ? arr.map(m => { const mm = matById(m.id); return (mm ? mm.name : "?") + " ×" + m.qty; }).join(", ") : null;
@@ -2692,6 +2789,7 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
     [["category", "상품명(분류)"], ["name", "품종"], ["type", "구분"], ["grade", "등급"], ["weight", "중량"], ["count", "수량"], ["origin", "원산지"], ["brix", "브릭스"]].forEach(([k, t]) => push("info", t, prev[k] || null, next[k] || null));
     if (seasonText(prev) !== seasonText(next)) push("info", "시즌", seasonText(prev) || null, seasonText(next) || null);
     if ("cutoff" in next && cutRaw(prev.cutoff) !== cutRaw(next.cutoff)) push("info", "출고 마감", cutRaw(prev.cutoff), cutRaw(next.cutoff));
+    if ("seasonNow" in next) push("info", "이번 시즌", snRaw(prev), snRaw(next));
     const pm = prev.mode === "self" ? "self" : "vendor";
     if (pm !== next.mode) push("vendor", "발송 방식", pm === "self" ? "자체 포장" : "업체 발송", next.mode === "self" ? "자체 포장" : "업체 발송");
     if (next.mode === "vendor" && (pm !== "vendor" || prev.vendorId !== next.vendorId)) push("vendor", "업체", pm === "vendor" ? vendorName(prev.vendorId) || null : null, vendorName(next.vendorId));
@@ -2730,7 +2828,7 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
       }
       const prices = {};
       Object.keys(n.prices).forEach(k => { const o = { ...n.prices[k] }; delete o.__empty; prices[k] = o; });
-      const body = { name: n.name, category: n.category, type: n.type, grade: n.grade, weight: n.weight, count: n.count, origin: n.origin, brix: n.brix, seasonMonths: n.seasonMonths, seasonFrom: null, seasonTo: null, mode: n.mode, vendorId, unitCost: n.unitCost, matsByBrand: n.matsByBrand, note: n.note, cutoff: n.cutoff };
+      const body = { name: n.name, category: n.category, type: n.type, grade: n.grade, weight: n.weight, count: n.count, origin: n.origin, brix: n.brix, seasonMonths: n.seasonMonths, seasonFrom: null, seasonTo: null, mode: n.mode, vendorId, unitCost: n.unitCost, matsByBrand: n.matsByBrand, note: n.note, cutoff: n.cutoff, seasonNow: n.seasonNow };
       const now = new Date().toISOString();
       if (ed.id) {
         const prev = S.products.find(p => p.id === ed.id);
@@ -2754,6 +2852,10 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
         await addHist([{ kind: "create", targetId: id, label: lbl, field: "제품 등록", from: null, to: `단가 ${won(n.unitCost)}원 · ${n.mode === "self" ? "자체 포장" : "업체 발송(" + vendorName(vendorId) + ")"}`, date: n.date, memo: n.memo }]);
         toast("제품을 등록했어요");
       }
+      // 이번 시즌(수동)은 품종 단위: 같은 상품명 · 품종의 다른 규격에도 맞춰요 (그 칸만 합쳐 저장)
+      const nr = snRaw({ ...body });
+      for (const x of products().filter(x => x.id !== ed.id && catOf(x) === catOf(body) && x.name === n.name && snRaw(x) !== nr))
+        await db.doc("products/" + x.id).update({ seasonNow: n.seasonNow, updatedAt: now });
       closeDrawer();
     });
     if (btn.isConnected) btn.disabled = false;
@@ -2829,9 +2931,10 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
 
   // ---------- events ----------
   document.addEventListener("click", async e => {
-    const seg = e.target.closest("[data-ptype],[data-pmode],[data-plmode],[data-hkind],[data-brand],[data-dbrand],[data-hview],[data-htype],[data-mgb],[data-mgtype],[data-mtab],[data-stype],[data-dview],[data-dfield],[data-snow],[data-evtype],[data-evsunit],[data-evsstatus],[data-lstate],[data-ystate]");
+    const seg = e.target.closest("[data-ptype],[data-pmode],[data-plmode],[data-hkind],[data-brand],[data-dbrand],[data-hview],[data-htype],[data-mgb],[data-mgtype],[data-mtab],[data-stype],[data-dview],[data-dfield],[data-snow],[data-evtype],[data-evsunit],[data-evsstatus],[data-lstate],[data-ystate],[data-sseason]");
     if (seg) {
-      if (seg.dataset.ystate) ui.ystate = seg.dataset.ystate;
+      if (seg.dataset.sseason) ui.sseason = seg.dataset.sseason;
+      else if (seg.dataset.ystate) ui.ystate = seg.dataset.ystate;
       else if (seg.dataset.lstate !== undefined) ui.lstate = seg.dataset.lstate;
       else if (seg.dataset.ptype) ui.ptype = seg.dataset.ptype;
       else if (seg.dataset.pmode) ui.pmode = seg.dataset.pmode;
@@ -2947,6 +3050,8 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
       case "sync-del": if (!armed(b, "한 번 더 누르면 지움")) break; await guard(() => db.doc("syncs/" + b.dataset.id).delete(), "지웠어요"); break;
       case "who-next": { const es = editors(); const w = es[(es.indexOf(who()) + 1) % es.length]; lsSet("pb.who", w); updateAuthUI(); toast(`이제 "${w}"(으)로 고쳐요`); break; }
       case "lst-cycle": cycleListing(b.dataset.k); break;
+      case "season-stop": seasonFix(b.dataset.id, "stop"); break;
+      case "season-start": seasonFix(b.dataset.id, "start"); break;
       case "regen-regular": regenRegular(); break;
       case "adjust-temp-clear": if (!armed(b, "한 번 더 누르면 임시저장 지움")) break; if (await guard(() => db.doc("drafts/adjust").set({ cells: {}, memo: "", updatedAt: new Date().toISOString() }), "임시저장을 지웠어요")) { S.adjTemp = { cells: {} }; renderView(); } break;
       case "chan-add": {
@@ -3073,6 +3178,7 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
     }
     if (t.name === "ed-mode" || t.id === "ed-vendor") { syncVendorRow(); return; }
     if (t.id === "ed-cutu" || t.id === "ed-cuth" || t.id === "ed-cutd") { syncCut(); return; }
+    if (t.id === "ed-sn") { syncSn(); return; }
     if (t.id === "h-target") { ui.htarget = t.value; renderView(); return; }
     if (t.dataset.mi !== undefined) { ed.mats[ed.mb][+t.dataset.mi].id = t.value; renderEdMats(); updateTotals(); return; }
     if (t.dataset.sold) {
