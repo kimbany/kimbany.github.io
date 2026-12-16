@@ -169,6 +169,9 @@ button.lsb { cursor: pointer; }
 .stodo.go { background: color-mix(in srgb, #3D63DD 10%, var(--surface)); color: #3557C7; border-color: color-mix(in srgb, #3D63DD 40%, transparent); }
 .stodo .btn { padding: 1px 8px; font-size: 11.5px; min-height: 0; }
 .sdone { color: var(--down); font-size: 12px; font-weight: 600; }
+.lsb.season { background: color-mix(in srgb, #7A5AF8 13%, var(--surface)); color: #6246C9; border-color: color-mix(in srgb, #7A5AF8 45%, transparent); }
+.lsb.drop { background: var(--surface-2); color: var(--muted); border-color: var(--line-strong); text-decoration: line-through; }
+.sb.lseason { background: color-mix(in srgb, #7A5AF8 13%, var(--surface)); color: #6246C9; border-color: color-mix(in srgb, #7A5AF8 45%, transparent); }
 .lsb.none { background: var(--surface); color: var(--muted); border: 1px dashed var(--line-strong); font-weight: 500; }
 summary .lsb, .summary .lsb { min-width: 0; height: 20px; font-size: 11px; margin: 0 2px; }
 .led.lst td.ck.off { background: var(--na); }
@@ -1223,10 +1226,10 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
     groupOf(list).forEach(g => {
       const n = g.items.length;
       g.items.forEach((p, i) => {
-        h += `<tr class="${i === 0 ? (g.catSpan ? "cstart" : "gstart") : ""}${selSet("pp").has(p.id) ? " picked" : ""}${editable && seasonOf(p).st === "off" ? " offr" : ""}">`;
+        h += `<tr class="${i === 0 ? (g.catSpan ? "cstart" : "gstart") : ""}${selSet("pp").has(p.id) ? " picked" : ""}${editable && ["off", "stop", "drop"].includes(seasonOf(p).st) ? " offr" : ""}">`;
         if (S.canWrite) h += selTd("pp", p.id);
-        if (i === 0) h += catCell(g) + nameCell(g, p, undefined, editable ? seasonBadge(p) : "") + `<td class="gcell ${typeClass(p.type)}" rowspan="${n}">${esc(p.type)}</td>` + vendCell(p, n);
-        h += `<td class="c">${esc(p.grade)}</td><td class="c">${esc(p.weight)}</td><td class="c">${esc(p.count)}</td>` + (editable ? cutCell(p) : "");
+        if (i === 0) h += catCell(g) + nameCell(g, p, undefined, editable ? groupBadge(g, p) : "") + `<td class="gcell ${typeClass(p.type)}" rowspan="${n}">${esc(p.type)}</td>` + vendCell(p, n);
+        h += `<td class="c">${esc(p.grade)}${editable ? rowBadge(g, p) : ""}</td><td class="c">${esc(p.weight)}</td><td class="c">${esc(p.count)}</td>` + (editable ? cutCell(p) : "");
         // 원가 = 단가 + 그 판매처 부자재 전부(포장재 + 테이프 · 인건비 · 택배비, 자체 발송). 판매처마다 다르면 줄을 나눠 보여요
         const prOf = b => editable ? curPrice(p, b.id) : ((p.prices || {})[b.id] || {});
         const oc = bsAll.filter(b => isSold(prOf(b)) || listCost(matsFor(p, b.id))).map(b => [b, origCost(p, b.id), courierFor(p, prOf(b))]);
@@ -1304,7 +1307,7 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
     const ppBar = bulkBar("pp", ` · 판매처 ${bkSel("pp", "bid", brands().map(b => [b.id, b.name]), "판매처")} ${bkSel("pp", "f", [["sale", "판매가"], ["regular", "정상가"], ["both", "정상가 · 판매가"], ["shipping", "배송비"], ["regen", "정상가만 다시 계산"], ["stop", "판매 안 함으로"]], "항목")} ${bkSel("pp", "op", OPS, "계산")} ${bkIn("pp", "val", "금액 또는 %")}
       <button class="btn sm primary" type="button" data-act="pp-apply">선택한 줄에 넣기</button>
       <label class="switch"><input type="checkbox" id="pp-only" ${ui.ppOnly ? "checked" : ""}> 선택한 것만 보기</label>`, "개", true);
-    host.innerHTML = ppBar + `<p class="summary">제품 <b>${list.length}</b>개 · ${autoRegularOn() ? `판매가를 넣으면 정상가가 할인율 ${regDiscount()}% 기준으로 자동으로 채워져요(뒷자리 800 · 900). ` : ""}고친 칸은 노란색, <b>임시저장</b>한 칸은 빨간 글씨예요. <b>저장</b>을 눌러야 가격표에 반영되고 검정으로 돌아와요. 정상가 · 판매가를 모두 비우면 그 판매처에서는 판매 안 함이 돼요. 상품명 옆 표시는 시즌 달력 기준이에요: <span class="sb end">곧 종료</span> 이번 달이 마지막 · <span class="sb soon">곧 시작</span> 다음 달부터 · <span class="sb off">시즌오프</span> 비시즌(회색 줄).</p>` + ledgerHTML(list, true);
+    host.innerHTML = ppBar + `<p class="summary">제품 <b>${list.length}</b>개 · ${autoRegularOn() ? `판매가를 넣으면 정상가가 할인율 ${regDiscount()}% 기준으로 자동으로 채워져요(뒷자리 800 · 900). ` : ""}고친 칸은 노란색, <b>임시저장</b>한 칸은 빨간 글씨예요. <b>저장</b>을 눌러야 가격표에 반영되고 검정으로 돌아와요. 정상가 · 판매가를 모두 비우면 그 판매처에서는 판매 안 함이 돼요. 상품명 옆 표시는 시즌 달력 기준이에요: <span class="sb end">곧 종료</span> 이번 달이 마지막 · <span class="sb soon">곧 시작</span> 다음 달부터 · <span class="sb off">시즌오프</span> 비시즌(회색 줄). 채널 등록에 판매중인 채널이 없고 <span class="sb lseason">시즌종료</span> · 판매중지 · 취급중지로 둔 제품은 달력 대신 그 상태를 보여요.</p>` + ledgerHTML(list, true);
   }
   // ---------- 판매 관리 · 사이트 반영 ----------
   // 판매가 수정에서 저장하면 제품 × 판매처마다 syncs 문서가 생겨요. 그 판매처에서 판매중인 채널(채널 등록)마다
@@ -1376,12 +1379,14 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
   }
 
   // ---------- 판매 관리 · 채널 등록 ----------
-  // 제품 문서의 listings = { 판매처id: { 채널이름: 값 } }. 값: true = 판매중, "stop" = 판매중지, false · 없음 = 미등록.
-  // 임시저장은 drafts/listing (cells: { "제품|판매처|채널": "on" | "stop" | "" }).
+  // 제품 문서의 listings = { 판매처id: { 채널이름: 값 } }.
+  // 값: true = 판매중, "season" = 시즌종료(계절이 지남), "stop" = 판매중지, "drop" = 취급중지(판매 안 함), false · 없음 = 미등록.
+  // 임시저장은 drafts/listing (cells: { "제품|판매처|채널": "on" | "season" | "stop" | "drop" | "" }).
   ui.ldrafts = {};
-  const LST = { on: "판매중", stop: "판매중지", "": "미등록" };
-  const LST_NEXT = { "": "on", on: "stop", stop: "" };
-  const lNorm = v => v === true || v === "on" ? "on" : v === "stop" ? "stop" : "";
+  const LST = { on: "판매중", season: "시즌종료", stop: "판매중지", drop: "취급중지", "": "미등록" };
+  const LST_ORDER = ["on", "season", "stop", "drop", ""];
+  const LST_NEXT = { "": "on", on: "season", season: "stop", stop: "drop", drop: "" };
+  const lNorm = v => v === true || v === "on" ? "on" : v === "season" || v === "stop" || v === "drop" ? v : "";
   const lKey = (pid, bid, ch) => pid + "|" + bid + "|" + ch;
   const lSplit = k => { const a = k.split("|"); return [a[0], a[1], a.slice(2).join("|")]; };
   const lTemp = () => (S.listTemp && S.listTemp.cells) || {};
@@ -1395,7 +1400,7 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
   function renderListing() {
     renderFilters("l");
     const q = $("#l-q"); if (q && document.activeElement !== q) q.value = ui.pq;
-    const sf = $("#l-state"); if (sf) sf.innerHTML = segHTML([["all", "전체"], ["on", "판매중 있는 줄"], ["stop", "판매중지 있는 줄"], ["", "미등록 있는 줄"]], ui.lstate ?? "all", "lstate");
+    const sf = $("#l-state"); if (sf) sf.innerHTML = segHTML([["all", "전체"], ...LST_ORDER.map(k => [k, LST[k]])], ui.lstate ?? "all", "lstate");
     const host = $("#l-table");
     updateListingBar();
     if (!S.connected) { host.innerHTML = loadingOr(""); return; }
@@ -1409,20 +1414,21 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
     if (!list.length) { host.innerHTML = emptyHTML("조건에 맞는 제품이 없어요", ""); return; }
     const w = S.canWrite;
     const badge = s => `<span class="lsb ${s || "none"}">${s ? LST[s] : "–"}</span>`;
-    let h = `<p class="summary">제품 <b>${list.length}</b>개 · ${badge("on")} 판매중 ${badge("stop")} 판매중지 ${badge("")} 미등록 · ${w ? "칸을 누를 때마다 미등록 → 판매중 → 판매중지 → 미등록으로 바뀌어요. 바꾼 칸은 노란 테두리, <b>임시저장</b>한 칸은 빨간 테두리이고 <b>저장</b>을 눌러야 반영돼요. 바탕이 회색인 칸은 가격표에서 그 판매처 판매 안 함인 제품이에요." : ""} 맨 오른쪽 <b>시즌 할 일</b>: 시즌오프인데 판매중인 채널이 있거나, 곧 시작인데 판매중지로 묶여 있으면 알려 줘요.</p>`;
+    let h = `<p class="summary">제품 <b>${list.length}</b>개 · ${LST_ORDER.map(k => badge(k) + " " + LST[k]).join(" ")} · 위 상태 버튼은 그 상태가 하나라도 있는 줄만 보여요 · ${w ? "칸을 누를 때마다 미등록 → 판매중 → 시즌종료 → 판매중지 → 취급중지 → 미등록으로 바뀌어요. 바꾼 칸은 노란 테두리, <b>임시저장</b>한 칸은 빨간 테두리이고 <b>저장</b>을 눌러야 반영돼요. 바탕이 회색인 칸은 가격표에서 그 판매처 판매 안 함인 제품이에요." : ""} 맨 오른쪽 <b>시즌 할 일</b>: 시즌 달력으로 시즌오프인데 판매중인 채널이 있거나, 곧 시작인데 시즌종료 · 판매중지로 묶여 있으면 알려 줘요.</p>`;
     h += `<div class="tablewrap"><table class="led lst" data-freeze="1"><thead><tr>
       ${w ? selTh("ls", list.map(p => p.id), 2) : ""}<th rowspan="2">상품명</th><th rowspan="2">품종</th><th rowspan="2">구분</th><th rowspan="2">등급</th><th rowspan="2">중량</th><th rowspan="2">수량</th><th rowspan="2">출고 마감</th>`;
     bs.forEach(([b, cs]) => { h += `<th class="brand bstart" colspan="${cs.length}">${esc(b.name)}</th>`; });
     h += `<th rowspan="2" class="bstart" title="시즌과 채널 상태가 안 맞는 제품">시즌 할 일</th></tr><tr>`;
     bs.forEach(([b, cs]) => cs.forEach((c, j) => {
-      const on = list.filter(p => lCur(p, b.id, c.name) === "on").length, stop = list.filter(p => lCur(p, b.id, c.name) === "stop").length;
-      h += `<th class="chh${j === 0 ? " bstart" : ""}">${esc(c.name)}<br><span class="hint">${[on ? `판매 ${on}` : "", stop ? `중지 ${stop}` : ""].filter(Boolean).join(" · ") || "–"}</span></th>`;
+      const cnt = k => list.filter(p => lCur(p, b.id, c.name) === k).length;
+      const on = cnt("on"), sea = cnt("season"), stop = cnt("stop");
+      h += `<th class="chh${j === 0 ? " bstart" : ""}">${esc(c.name)}<br><span class="hint">${[on ? `판매 ${on}` : "", sea ? `시즌종료 ${sea}` : "", stop ? `중지 ${stop}` : ""].filter(Boolean).join(" · ") || "–"}</span></th>`;
     }));
     h += `</tr></thead><tbody>`;
     groupOf(list).forEach(g => g.items.forEach((p, i) => {
-      h += `<tr class="${i === 0 ? (g.catSpan ? "cstart" : "gstart") : ""}${selSet("ls").has(p.id) ? " picked" : ""}${seasonOf(p).st === "off" ? " offr" : ""}">${w ? selTd("ls", p.id) : ""}
-        ${i === 0 ? catCell(g) + nameCell(g, p, undefined, seasonBadge(p)) + `<td class="gcell ${typeClass(p.type)}" rowspan="${g.items.length}">${esc(p.type)}</td>` : ""}
-        <td class="c">${esc(p.grade)}</td><td class="c">${esc(p.weight)}</td><td class="c">${esc(p.count)}</td>${cutCell(p)}`;
+      h += `<tr class="${i === 0 ? (g.catSpan ? "cstart" : "gstart") : ""}${selSet("ls").has(p.id) ? " picked" : ""}${["off", "stop", "drop"].includes(seasonOf(p).st) ? " offr" : ""}">${w ? selTd("ls", p.id) : ""}
+        ${i === 0 ? catCell(g) + nameCell(g, p, undefined, groupBadge(g, p)) + `<td class="gcell ${typeClass(p.type)}" rowspan="${g.items.length}">${esc(p.type)}</td>` : ""}
+        <td class="c">${esc(p.grade)}${rowBadge(g, p)}</td><td class="c">${esc(p.weight)}</td><td class="c">${esc(p.count)}</td>${cutCell(p)}`;
       bs.forEach(([b, cs]) => {
         const sold = isSold((p.prices || {})[b.id]);
         cs.forEach((c, j) => {
@@ -1436,13 +1442,13 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
       });
       const td = seasonTodo(p, lCur);
       h += `<td class="c bstart">${!td ? "" : td.kind === "done" ? `<span class="sdone">✓ 정리됨</span>`
-        : td.kind === "warn" ? `<span class="stodo warn">판매중 ${td.n}곳 → 내려야 해요${w ? ` <button class="btn sm" type="button" data-act="season-stop" data-id="${esc(p.id)}">모두 판매중지</button>` : ""}</span>`
+        : td.kind === "warn" ? `<span class="stodo warn">판매중 ${td.n}곳 → 내려야 해요${w ? ` <button class="btn sm" type="button" data-act="season-stop" data-id="${esc(p.id)}">모두 시즌종료</button>` : ""}</span>`
         : `<span class="stodo go">${seasonOf(p).next}월 시작 → 다시 올릴 준비${w ? ` <button class="btn sm" type="button" data-act="season-start" data-id="${esc(p.id)}">모두 판매중</button>` : ""}</span>`}</td>`;
       h += `</tr>`;
     }));
     h += `</tbody></table></div>`;
     const chOpts = []; bs.forEach(([b, cs]) => { chOpts.push([b.id + "|*", b.name + " · 모든 채널"]); cs.forEach(c => chOpts.push([b.id + "|" + c.name, b.name + " · " + c.name])); });
-    host.innerHTML = bulkBar("ls", ` · ${bkSel("ls", "ch", chOpts, "채널")} ${bkSel("ls", "st", [["on", "판매중으로"], ["stop", "판매중지로"], ["", "미등록으로"]], "상태")}
+    host.innerHTML = bulkBar("ls", ` · ${bkSel("ls", "ch", chOpts, "채널")} ${bkSel("ls", "st", LST_ORDER.map(k => [k, LST[k] + (k === "on" ? "으로" : "로")]), "상태")}
       <button class="btn sm primary" type="button" data-act="ls-apply">선택한 줄에 넣기</button>`, "개", true) + h;
   }
   function cycleListing(k) {
@@ -1457,7 +1463,7 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
     const chans = ch === "*" ? brandChannels(b).map(c => c.name) : [ch];
     let n = 0;
     selSet("ls").forEach(pid => { const p = S.products.find(x => x.id === pid); if (!p) return; chans.forEach(c => { lSet(p, bid, c, val); n++; }); });
-    renderView(); toast(`${n}칸을 ${LST[val]}으로 바꿨어요 · 저장을 눌러야 반영돼요`);
+    renderView(); toast(`${n}칸을 ${LST[val]}${val === "on" ? "으로" : "로"} 바꿨어요 · 저장을 눌러야 반영돼요`);
   }
   function updateListingBar() {
     const n = Object.keys(ui.ldrafts).length, t = Object.keys(lTemp()).length;
@@ -1480,8 +1486,8 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
   }
   async function saveListing(btn) {
     const cells = lPending(), byP = {};
-    // 저장 값: 판매중 = true (예전 체크와 같음), 판매중지 = "stop", 미등록 = false
-    Object.entries(cells).forEach(([k, v]) => { const [pid, bid, ch] = lSplit(k); ((byP[pid] = byP[pid] || {})[bid] = byP[pid][bid] || {})[ch] = v === "on" ? true : v === "stop" ? "stop" : false; });
+    // 저장 값: 판매중 = true (예전 체크와 같음), 시즌종료 = "season", 판매중지 = "stop", 취급중지 = "drop", 미등록 = false
+    Object.entries(cells).forEach(([k, v]) => { const [pid, bid, ch] = lSplit(k); ((byP[pid] = byP[pid] || {})[bid] = byP[pid][bid] || {})[ch] = v === "on" ? true : v || false; });
     btn.disabled = true;
     const now = new Date().toISOString();
     const ok = await guard(async () => {
@@ -1514,13 +1520,14 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
     }
     const pr = curPrice(p, bid), sold = isSold(pr), c = sold ? calcMargin(p, pr, 0, bid) : null;
     const id = p.id + "|" + bid;
-    const mc = document.querySelector(`[data-mc="${CSS.escape(id)}"]`), mr = document.querySelector(`[data-mr="${CSS.escape(id)}"]`);
+    const tb = $("#a-table"); // 판매가 수정 표에서만 (가격표 화면에도 같은 칸이 있어요)
+    const mc = tb.querySelector(`[data-mc="${CSS.escape(id)}"]`), mr = tb.querySelector(`[data-mr="${CSS.escape(id)}"]`);
     if (mc) { mc.className = sold ? "num" : "na"; mc.innerHTML = sold ? mHTML(c) : "–"; }
     if (mr) { mr.className = sold ? "num" : "na"; mr.innerHTML = sold ? rHTML(c) : "–"; }
     $$(`[data-pid="${CSS.escape(p.id)}"][data-bid="${CSS.escape(bid)}"]`).forEach(x => x.closest("td").classList.toggle("na", !sold));
     const b = S.brands.find(x => x.id === bid);
     if (b) brandChannels(b).forEach((ch, j) => {
-      const td = document.querySelector(`[data-ch="${CSS.escape(id + "|" + j)}"]`); if (!td) return;
+      const td = tb.querySelector(`[data-ch="${CSS.escape(id + "|" + j)}"]`); if (!td) return;
       const cc = sold ? calcMargin(p, pr, num(ch.fee) || 0, bid) : null;
       td.className = (sold ? "ch" : "na") + (j === 0 ? " bstart" : ""); td.innerHTML = sold ? chHTML(cc) : "–";
     });
@@ -1889,7 +1896,7 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
     return sn;
   }
   const snRaw = p => { const a = snActive(p); return a ? `${a.mode === "off" ? "시즌오프" : "판매중"} (수동${a.from ? " · " + a.from : ""}${a.memo ? " · " + a.memo : ""})` : null; };
-  function seasonOf(p) {
+  function calSeason(p) {
     const d = today(), arr = monthsOf(p), m = +d.slice(5, 7);
     const on = mm => !!arr[((mm - 1) % 12 + 12) % 12];
     const has = arr.some(Boolean), all = arr.every(Boolean);
@@ -1900,12 +1907,34 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
     if (on(m)) return { st: !all && !on(m + 1) ? "end" : "on", last: m };
     return { st: on(m + 1) ? "soon" : "off", next: on(m + 1) ? ((m % 12) + 1) : nextStart() };
   }
-  const SEASON_SEG = [["all", "전체"], ["sell", "판매 시즌"], ["end", "곧 종료"], ["off", "시즌오프"], ["soon", "곧 시작"]];
+  // 달력에서 다음 시즌이 시작하는 달 (이번 달 다음부터)
+  function calNextStart(p) {
+    const arr = monthsOf(p), m = +today().slice(5, 7), on = mm => !!arr[((mm - 1) % 12 + 12) % 12];
+    if (!arr.some(Boolean) || arr.every(Boolean)) return null;
+    for (let k = 1; k <= 12; k++) { const mm = m + k; if (on(mm) && !on(mm - 1)) return ((mm - 1) % 12) + 1; }
+    return null;
+  }
+  // 판매 관리 표시: 수동(이번 시즌) > 채널 등록 > 시즌 달력.
+  // 채널 등록에 판매중인 채널이 하나도 없고 시즌종료 · 판매중지 · 취급중지가 있으면 달력보다 그 상태를 보여요.
+  function seasonOf(p) {
+    const s = calSeason(p); if (s.manual) return s;
+    const v = []; brands().forEach(b => brandChannels(b).forEach(c => v.push(lStored(p, b.id, c.name))));
+    if (v.includes("on")) return s;
+    const pick = ["season", "stop", "drop"].find(x => v.includes(x));
+    if (!pick) return s;
+    return { st: pick === "season" ? "off" : pick, lst: pick, next: pick === "season" ? calNextStart(p) : null };
+  }
+  const SEASON_SEG = [["all", "전체"], ["sell", "판매 시즌"], ["end", "곧 종료"], ["off", "시즌오프 · 종료"], ["soon", "곧 시작"], ["stop", "판매중지"], ["drop", "취급중지"]];
   const seasonMatch = (p, f) => { if (!f || f === "all") return true; const s = seasonOf(p).st; return f === "sell" ? s === "on" || s === "end" || s === "" : s === f; };
   const seasonSeg = list => SEASON_SEG.map(([v, t]) => [v, v === "all" ? t : `${t} ${list.filter(p => seasonMatch(p, v)).length}`]);
-  function seasonBadge(p) {
-    const s = seasonOf(p), tip = esc("시즌 달력: " + (seasonText(p) || "없음") + " · 제품별 스펙에서 고쳐요");
+  function seasonBadge(p, s) {
+    s = s || seasonOf(p);
+    const tip = esc("시즌 달력: " + (seasonText(p) || "없음") + " · 제품별 스펙에서 고쳐요");
     const md = x => x ? `${+x.slice(5, 7)}/${+x.slice(8, 10)}` : "";
+    const ltip = esc("채널 등록에서 " + LST[s.lst] + "(으)로 둔 제품이에요 (판매중 채널 없음) · " + "시즌 달력: " + (seasonText(p) || "없음"));
+    if (s.lst === "season") return `<span class="sb lseason" title="${ltip}">시즌종료${s.next ? ` · ${s.next}월 재개` : ""}</span>`;
+    if (s.lst === "stop") return `<span class="sb end" title="${ltip}">판매중지</span>`;
+    if (s.lst === "drop") return `<span class="sb off" title="${ltip}">취급중지</span>`;
     if (s.manual === "off") return `<span class="sb off" title="${tip}">시즌오프 · 수동</span><span class="snmemo">${esc([s.from ? md(s.from) + "부터" : "", s.memo].filter(Boolean).join(" · "))}</span>`;
     if (s.manual === "on") return `<span class="sb man" title="${tip}">판매중 · 수동</span>${s.memo ? `<span class="snmemo">${esc(s.memo)}</span>` : ""}`;
     if (s.st === "end") return `<span class="sb end" title="${tip}">곧 종료 · ${s.last}월까지</span>`;
@@ -1913,13 +1942,16 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
     if (s.st === "off") return `<span class="sb off" title="${tip}">시즌오프${s.next ? ` · ${s.next}월 재개` : ""}</span>`;
     return "";
   }
-  // 채널 등록 할 일: 시즌오프인데 판매중인 채널 / 곧 시작인데 판매중지로만 묶인 채널
+  // 상품명 칸(품종 묶음)에는 묶음이 모두 같을 때만 그 표시를, 규격마다 다르면 달력 표시를 두고 다른 규격 줄에 따로 붙여요
+  const groupBadge = (g, p) => { const xs = (g.nameItems || [p]).map(x => seasonBadge(x)); return xs.every(x => x === xs[0]) ? xs[0] : seasonBadge(p, calSeason(p)); };
+  const rowBadge = (g, p) => { const xs = (g.nameItems || [p]).map(x => seasonBadge(x)); if (xs.every(x => x === xs[0])) return ""; const b = seasonBadge(p); return b === seasonBadge(p, calSeason(p)) ? "" : b; };
+  // 채널 등록 할 일 (시즌 달력 기준): 시즌오프인데 판매중인 채널 / 곧 시작인데 시즌종료 · 판매중지로만 묶인 채널
   function seasonTodo(p, get) {
-    const s = seasonOf(p).st; if (s !== "off" && s !== "soon") return null;
+    const s = calSeason(p).st; if (s !== "off" && s !== "soon") return null;
     const cells = []; brands().forEach(b => brandChannels(b).forEach(c => cells.push([b.id, c.name, get(p, b.id, c.name)])));
-    const on = cells.filter(x => x[2] === "on"), stop = cells.filter(x => x[2] === "stop");
-    if (s === "off") return on.length ? { kind: "warn", n: on.length } : (stop.length ? { kind: "done" } : null);
-    return !on.length && stop.length ? { kind: "go", n: stop.length } : null;
+    const on = cells.filter(x => x[2] === "on"), rest = cells.filter(x => x[2] === "season" || x[2] === "stop");
+    if (s === "off") return on.length ? { kind: "warn", n: on.length } : (rest.length || cells.some(x => x[2] === "drop") ? { kind: "done" } : null);
+    return !on.length && rest.length ? { kind: "go", n: rest.length } : null;
   }
   const seasonTodoCount = () => products().filter(p => { const t = seasonTodo(p, lStored); return t && t.kind !== "done"; }).length;
   function seasonFix(pid, kind) {
@@ -1927,10 +1959,10 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
     let n = 0;
     brands().forEach(b => brandChannels(b).forEach(c => {
       const cur = lCur(p, b.id, c.name);
-      if (kind === "stop" && cur === "on") { lSet(p, b.id, c.name, "stop"); n++; }
-      if (kind === "start" && cur === "stop") { lSet(p, b.id, c.name, "on"); n++; }
+      if (kind === "stop" && cur === "on") { lSet(p, b.id, c.name, "season"); n++; }
+      if (kind === "start" && (cur === "season" || cur === "stop")) { lSet(p, b.id, c.name, "on"); n++; }
     }));
-    renderView(); toast(`${n}칸을 ${kind === "stop" ? "판매중지" : "판매중"}으로 바꿨어요 · 저장을 눌러야 반영돼요`);
+    renderView(); toast(`${n}칸을 ${kind === "stop" ? "시즌종료로" : "판매중으로"} 바꿨어요 · 저장을 눌러야 반영돼요`);
   }
   // 스펙은 상품명 + 구분 단위로 한 줄 (중량 · 수량만 다른 제품은 원산지 · 브릭스 · 시즌이 같아요)
   const SPEC_FIELDS = [["origin", "원산지"], ["brix", "브릭스"], ["seasonKey", "시즌"], ["onlineDate", "온라인 첫 등록일"], ["specNote", "스펙 메모"]];
