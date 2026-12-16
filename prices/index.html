@@ -169,6 +169,8 @@ button.lsb { cursor: pointer; }
 .stodo.go { background: color-mix(in srgb, #3D63DD 10%, var(--surface)); color: #3557C7; border-color: color-mix(in srgb, #3D63DD 40%, transparent); }
 .stodo .btn { padding: 1px 8px; font-size: 11.5px; min-height: 0; }
 .sdone { color: var(--down); font-size: 12px; font-weight: 600; }
+.lsb.mini { display: flex; width: fit-content; min-width: 0; height: 17px; padding: 0 5px; font-size: 10.5px; margin: 0 0 3px auto; }
+.led td.unl > span:not(.lsb) { opacity: .45; }
 .lsb.none { background: var(--surface); color: var(--muted); border: 1px dashed var(--line-strong); font-weight: 500; }
 summary .lsb, .summary .lsb { min-width: 0; height: 20px; font-size: 11px; margin: 0 2px; }
 .led.lst td.ck.off { background: var(--na); }
@@ -452,7 +454,7 @@ body.ro .w { display: none !important; }
       <div class="seg" id="a-season" role="group" aria-label="시즌"></div>
       <span class="grow"></span>
       <button class="btn w" type="button" data-act="regen-regular" id="a-regen" title="보이는 줄 · 켜 둔 판매처의 정상가를 판매가 기준으로 다시 계산해요">정상가 다시 계산 (판매가 기준)</button>
-      <label class="switch"><input type="checkbox" id="a-chan"> 채널별 마진</label>
+      <label class="switch" title="채널마다 채널 등록 상태(판매중 · 중지 · 미등록)와 수수료 뺀 마진"><input type="checkbox" id="a-chan"> 채널별 현황 · 마진</label>
     </div>
     <div class="toolbar">
       <span class="hint">판매처</span>
@@ -790,6 +792,14 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
   const mHTML = c => c == null ? "" : `<span class="${c.m >= 0 ? "pos" : "neg"}">${won(c.m)}</span>`;
   const rHTML = c => c == null ? "" : `<span class="${c.m >= 0 ? "pos" : "neg"}">${c.r.toFixed(1)}%</span>`;
   const chHTML = c => c == null ? "" : `<span class="${c.m >= 0 ? "pos" : "neg"}">${won(c.m)}</span><span class="pct">(${c.r.toFixed(1)}%)</span>`;
+  // 판매가 수정의 채널 칸: 위에 채널 등록 상태(판매중 · 중지 · 미등록), 아래에 채널 마진. 미등록이면 마진을 흐리게
+  const LST_MINI = { on: "판매중", stop: "중지", "": "미등록" };
+  const chTd = (p, b, ch, j, sold, c, withSt) => {
+    const st = withSt ? lStored(p, b.id, ch.name) : null;
+    const cls = (sold ? "ch" : "na") + (j === 0 ? " bstart" : "") + (withSt && !st ? " unl" : "");
+    const badge = withSt ? `<span class="lsb mini ${st || "none"}" title="채널 등록: ${esc(LST[st])}">${LST_MINI[st]}</span>` : "";
+    return [cls, badge + (sold ? chHTML(c) : "<span>–</span>")];
+  };
   // ---------- 출고 마감 ----------
   // 제품 cutoff = { unit: "hour", value: "11:00" } (그 시각까지 들어온 주문 당일 출고) 또는 { unit: "day", value: 2 } (2일 뒤 출고). 없으면 기본.
   // 기본: 자체 발송 = 우리 마감(기타 설정, 12:00) / 업체 발송 = 업체 출고시간. 우리 마감보다 늦은 시간은 우리 마감으로 보여요.
@@ -1270,7 +1280,8 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
           const sold = isSold(pr);
           brandChannels(b).forEach((ch, j) => {
             const c = sold ? calcMargin(p, pr, num(ch.fee) || 0, b.id) : null;
-            h += `<td class="${sold ? "ch" : "na"}${j === 0 ? " bstart" : ""}" data-ch="${esc(p.id + "|" + b.id + "|" + j)}">${sold ? chHTML(c) : "–"}</td>`;
+            const [cls, inner] = chTd(p, b, ch, j, sold, c, editable);
+            h += `<td class="${cls}" data-ch="${esc(p.id + "|" + b.id + "|" + j)}">${inner}</td>`;
           });
         });
         h += `</tr>`;
@@ -1304,7 +1315,7 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
     const ppBar = bulkBar("pp", ` · 판매처 ${bkSel("pp", "bid", brands().map(b => [b.id, b.name]), "판매처")} ${bkSel("pp", "f", [["sale", "판매가"], ["regular", "정상가"], ["both", "정상가 · 판매가"], ["shipping", "배송비"], ["regen", "정상가만 다시 계산"], ["stop", "판매 안 함으로"]], "항목")} ${bkSel("pp", "op", OPS, "계산")} ${bkIn("pp", "val", "금액 또는 %")}
       <button class="btn sm primary" type="button" data-act="pp-apply">선택한 줄에 넣기</button>
       <label class="switch"><input type="checkbox" id="pp-only" ${ui.ppOnly ? "checked" : ""}> 선택한 것만 보기</label>`, "개", true);
-    host.innerHTML = ppBar + `<p class="summary">제품 <b>${list.length}</b>개 · ${autoRegularOn() ? `판매가를 넣으면 정상가가 할인율 ${regDiscount()}% 기준으로 자동으로 채워져요(뒷자리 800 · 900). ` : ""}고친 칸은 노란색, <b>임시저장</b>한 칸은 빨간 글씨예요. <b>저장</b>을 눌러야 가격표에 반영되고 검정으로 돌아와요. 정상가 · 판매가를 모두 비우면 그 판매처에서는 판매 안 함이 돼요. 상품명 옆 표시는 시즌 달력 기준이에요: <span class="sb end">곧 종료</span> 이번 달이 마지막 · <span class="sb soon">곧 시작</span> 다음 달부터 · <span class="sb off">시즌오프</span> 비시즌(회색 줄).</p>` + ledgerHTML(list, true);
+    host.innerHTML = ppBar + `<p class="summary">제품 <b>${list.length}</b>개 · ${autoRegularOn() ? `판매가를 넣으면 정상가가 할인율 ${regDiscount()}% 기준으로 자동으로 채워져요(뒷자리 800 · 900). ` : ""}고친 칸은 노란색, <b>임시저장</b>한 칸은 빨간 글씨예요. <b>저장</b>을 눌러야 가격표에 반영되고 검정으로 돌아와요. 정상가 · 판매가를 모두 비우면 그 판매처에서는 판매 안 함이 돼요. ${ui.chan ? `채널 칸 위쪽은 채널 등록 상태예요(<span class="lsb on">판매중</span> <span class="lsb stop">중지</span> <span class="lsb none">미등록</span>, 미등록이면 마진을 흐리게). ` : `<b>채널별 현황 · 마진</b>을 켜면 채널마다 채널 등록 상태가 보여요. `}상품명 옆 표시는 시즌 달력 기준이에요: <span class="sb end">곧 종료</span> 이번 달이 마지막 · <span class="sb soon">곧 시작</span> 다음 달부터 · <span class="sb off">시즌오프</span> 비시즌(회색 줄).</p>` + ledgerHTML(list, true);
   }
   // ---------- 판매 관리 · 사이트 반영 ----------
   // 판매가 수정에서 저장하면 제품 × 판매처마다 syncs 문서가 생겨요. 그 판매처에서 판매중인 채널(채널 등록)마다
@@ -1514,15 +1525,16 @@ const PB_SEED = {"brands":{"b-gyul":{"name":"귤타민","sort":20},"b-kakao":{"n
     }
     const pr = curPrice(p, bid), sold = isSold(pr), c = sold ? calcMargin(p, pr, 0, bid) : null;
     const id = p.id + "|" + bid;
-    const mc = document.querySelector(`[data-mc="${CSS.escape(id)}"]`), mr = document.querySelector(`[data-mr="${CSS.escape(id)}"]`);
+    const tb = $("#a-table"); // 판매가 수정 표에서만 (가격표 화면에도 같은 칸이 있어요)
+    const mc = tb.querySelector(`[data-mc="${CSS.escape(id)}"]`), mr = tb.querySelector(`[data-mr="${CSS.escape(id)}"]`);
     if (mc) { mc.className = sold ? "num" : "na"; mc.innerHTML = sold ? mHTML(c) : "–"; }
     if (mr) { mr.className = sold ? "num" : "na"; mr.innerHTML = sold ? rHTML(c) : "–"; }
     $$(`[data-pid="${CSS.escape(p.id)}"][data-bid="${CSS.escape(bid)}"]`).forEach(x => x.closest("td").classList.toggle("na", !sold));
     const b = S.brands.find(x => x.id === bid);
     if (b) brandChannels(b).forEach((ch, j) => {
-      const td = document.querySelector(`[data-ch="${CSS.escape(id + "|" + j)}"]`); if (!td) return;
+      const td = tb.querySelector(`[data-ch="${CSS.escape(id + "|" + j)}"]`); if (!td) return;
       const cc = sold ? calcMargin(p, pr, num(ch.fee) || 0, bid) : null;
-      td.className = (sold ? "ch" : "na") + (j === 0 ? " bstart" : ""); td.innerHTML = sold ? chHTML(cc) : "–";
+      const [cls, inner] = chTd(p, b, ch, j, sold, cc, true); td.className = cls; td.innerHTML = inner;
     });
     updateAdjustBar();
   }
