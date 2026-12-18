@@ -6,14 +6,19 @@ export interface FieldDef {
   key: string;
   label: string;
   required: boolean;
-  type: "date" | "text" | "money" | "int" | "decimal";
+  /** period: 하루(2026-11-18) 또는 기간(2026-11-18~2026-12-17) */
+  type: "date" | "period" | "text" | "money" | "int" | "decimal";
   aliases: string[];
 }
 export interface ReportTypeDef {
-  key: "STORE_DAILY" | "SA_CAMPAIGN_DAILY" | "GFA_CAMPAIGN_DAILY";
+  key: "STORE_DAILY" | "STORE_CHANNEL" | "SA_CAMPAIGN_DAILY" | "GFA_CAMPAIGN_DAILY";
   label: string;
   easy: string;
   fields: FieldDef[];
+  /** 같은 행으로 볼 칸들 (기본: 날짜 + 캠페인) */
+  keyFields?: string[];
+  /** '전체' · '합계' 줄도 저장 (경로별 파일의 '전체' 줄은 그 기간의 합계라 꼭 필요) */
+  keepTotalRows?: boolean;
 }
 
 const date: FieldDef = { key: "date", label: "날짜", required: true, type: "date", aliases: ["날짜", "일자", "일별", "기간", "date", "통계일", "결제일"] };
@@ -32,6 +37,22 @@ export const REPORT_TYPES: ReportTypeDef[] = [
       { key: "quantity", label: "판매수량", required: false, type: "int", aliases: ["결제상품수량", "판매수량", "수량"] },
       { key: "visits", label: "방문수(유입수)", required: false, type: "int", aliases: ["유입수", "방문수", "방문자수", "세션수"] },
       { key: "sellerDiscount", label: "판매자 할인", required: false, type: "money", aliases: ["판매자할인", "판매자 할인", "상점할인"] },
+    ],
+  },
+  {
+    key: "STORE_CHANNEL",
+    label: "스마트스토어 유입 경로별 (방문 · 구매)",
+    easy: "스마트스토어 판매자센터 › 통계 › 마케팅 분석 › 유입 경로별에서 내려받은 표. 날짜를 '일별'로 받으면 어떤 기간이든 비교할 수 있고, 기간 합계 파일도 그 기간 그대로 비교에 써요",
+    keyFields: ["date", "path1", "path2", "path3"],
+    keepTotalRows: true,
+    fields: [
+      { key: "date", label: "날짜 · 기간", required: true, type: "period", aliases: ["날짜", "기간", "일자"] },
+      { key: "path1", label: "경로(1단계)", required: true, type: "text", aliases: ["경로(1단계)", "경로1", "유입경로"] },
+      { key: "path2", label: "경로(2단계)", required: false, type: "text", aliases: ["경로(2단계)", "경로2"] },
+      { key: "path3", label: "경로(3단계)", required: false, type: "text", aliases: ["경로(3단계)", "경로3"] },
+      { key: "visits", label: "방문수", required: true, type: "int", aliases: ["방문수", "유입수", "방문고객수", "방문자수", "세션수"] },
+      { key: "payments", label: "결제건수", required: false, type: "int", aliases: ["상품결제건수", "결제건수", "결제고객수", "결제수"] },
+      { key: "sales", label: "판매금액", required: false, type: "money", aliases: ["판매금액(총)", "판매금액", "결제금액"] },
     ],
   },
   ...(["SA", "GFA"] as const).map(

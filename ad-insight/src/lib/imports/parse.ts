@@ -64,7 +64,21 @@ export function parseNumber(raw: string): string | null {
   return /^-?\d+(\.\d+)?$/.test(s) ? s : null;
 }
 
+/** "2026-11-18" → "2026-11-18", "2026-11-18~2026-12-17" → "2026-11-18~2026-12-17" (시작 ≤ 끝) */
+export function parsePeriod(raw: string): string | null {
+  const parts = raw.split("~").map((x) => x.trim());
+  if (parts.length > 2) return null;
+  const ds = parts.map(parseDate);
+  if (ds.some((d) => !d)) return null;
+  if (ds.length === 1 || ds[0] === ds[1]) return ds[0];
+  return ds[0]! <= ds[1]! ? `${ds[0]}~${ds[1]}` : null;
+}
+
 function convert(f: FieldDef, raw: string): { ok: true; v: string } | { ok: false; msg: string } {
+  if (f.type === "period") {
+    const d = parsePeriod(raw);
+    return d ? { ok: true, v: d } : { ok: false, msg: `${f.label} '${raw}'을(를) 날짜나 기간으로 읽을 수 없어요` };
+  }
   if (f.type === "date") {
     const d = parseDate(raw);
     return d ? { ok: true, v: d } : { ok: false, msg: `${f.label} '${raw}'을(를) 날짜로 읽을 수 없어요` };
@@ -93,7 +107,7 @@ export function parseRows(rows: Row[], def: ReportTypeDef, mapping: Record<strin
     const rowNo = i + 2; // 1행은 제목줄
     const cells = Object.values(r).map((v) => String(v ?? "").trim());
     if (cells.every((c) => c === "")) return;
-    if (cells.some((c) => TOTAL_ROW.test(c))) {
+    if (!def.keepTotalRows && cells.some((c) => TOTAL_ROW.test(c))) {
       skipped++;
       return;
     }
@@ -116,15 +130,17 @@ export function parseRows(rows: Row[], def: ReportTypeDef, mapping: Record<strin
       }
       if (c.v !== "") values[f.key] = c.v;
     }
-    const key = `${values.date}|${values.campaign ?? ""}`;
+    const keyFields = def.keyFields ?? ["date", "campaign"];
+    const key = keyFields.map((k) => values[k] ?? "").join("|");
     if (seen.has(key)) {
-      errors.push({ rowNo, message: `같은 날짜${values.campaign ? " · 캠페인" : ""} 행이 두 번 있어요 (${key.replace("|", " ")})` });
+      const what = def.keyFields ? "날짜 · 경로" : `날짜${values.campaign ? " · 캠페인" : ""}`;
+      errors.push({ rowNo, message: `같은 ${what} 행이 두 번 있어요 (${key.split("|").filter(Boolean).join(" ")})` });
       return;
     }
     seen.add(key);
     out.push({ rowNo, values });
   });
-  const dates = out.map((r) => r.values.date).sort();
+  const dates = out.flatMap((r) => r.values.date.split("~")).sort();
   return { rows: out, errors, periodStart: dates[0] ?? null, periodEnd: dates.at(-1) ?? null, skipped };
 }
 
@@ -168,9 +184,12 @@ export function pickChannelTotals(
 export function typeMismatch(headers: string[], defKey: string): string | null {
   const hasCampaign = headers.some((h) => h.includes("캠페인"));
   const looksGfa = headers.some((h) => /CPM|구매완료 수|광고수익률/.test(h));
-  if (defKey === "STORE_DAILY" && hasCampaign)
+  const store = defKey === "STORE_DAILY" || defKey === "STORE_CHANNEL";
+  if (defKey === "STORE_CHANNEL" && !headers.some((h) => PATH_COL.test(h.trim())))
+    return "이 파일에는 '경로' 칸이 없어 유입 경로별 파일이 아닌 것 같아요. 날짜별 방문수 · 매출 파일이면 종류를 '스마트스토어 일별 매출'로 바꿔 주세요.";
+  if (store && hasCampaign)
     return "이 파일에는 '캠페인' 칸이 있어 광고 보고서로 보여요. 매출로 저장하면 광고 숫자가 가게 매출로 잘못 들어가요. 종류를 '검색광고' 또는 'GFA 캠페인 일별 보고서'로 바꿔 주세요.";
-  if (defKey !== "STORE_DAILY" && !hasCampaign)
+  if (!store && !hasCampaign)
     return "이 파일에는 '캠페인' 칸이 없어 광고 보고서가 아닌 것 같아요. 스마트스토어 매출 파일이면 종류를 '스마트스토어 일별 매출'로 바꿔 주세요.";
   if (defKey === "SA_CAMPAIGN_DAILY" && looksGfa)
     return "이 파일은 GFA(디스플레이 · ADVoost) 리포트로 보여요. 종류를 'GFA 캠페인 일별 보고서'로 바꿔 주세요.";

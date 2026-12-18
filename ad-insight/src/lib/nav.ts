@@ -34,7 +34,7 @@ export const NAV: NavGroup[] = [
   ] },
   { title: "고객 · 이벤트", items: [
     { no: "11", href: "/events", label: "이벤트 분석", icon: CalendarRange, status: "ready" },
-    { no: "10", href: "/traffic", label: "고객 및 유입", icon: Users, status: "planned" },
+    { no: "10", href: "/traffic", label: "고객 및 유입", icon: Users, status: "partial" },
     { no: "13", href: "/competitors", label: "경쟁사 분석", icon: Swords, status: "planned" },
   ] },
   { title: "보고서 · 관리", items: [

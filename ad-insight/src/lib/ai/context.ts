@@ -5,6 +5,7 @@ import { campaignsBelowRoas } from "@/lib/calc/event";
 import { loadVerificationFacts } from "@/lib/data/event-facts";
 import { type DateRange, compareRange, daysBetween } from "@/lib/data/period";
 import { type FunnelPeriod, diagnoseFunnel } from "@/lib/analysis/funnel";
+import { compareChannels } from "@/lib/data/channels";
 import { getPeriodSummary } from "@/lib/data/summary";
 import { prisma } from "@/lib/db/client";
 
@@ -55,11 +56,31 @@ export async function buildAiContext(brandIds: string[], range: DateRange) {
     return { label, start: r.start, end: r.end, days: daysBetween(r), sa, store: { visits: s(x.store.visits.value), payments: s(x.store.paymentCount.value), gross: s(x.store.grossSales.value) } };
   };
   const funnel = diagnoseFunnel(await snap(preR, ev ? "행사 전" : "이전 기간"), await snap(postR, ev ? "행사 중" : "선택 기간"));
+  // 유입 경로별 비교 (업로드한 스마트스토어 통계가 있을 때만)
+  const channels = (
+    await Promise.all(
+      brands.map(async (b) => {
+        const c = await compareChannels(b.id, postR, preR);
+        if (c.state === "empty") return null;
+        if (c.state === "missing") return { brand: b.name, ok: false as const, missingDays: c.cur.ok ? [] : c.cur.missingDays.slice(0, 10) };
+        return {
+          brand: b.name,
+          ok: true as const,
+          range: { start: c.cur.start, end: c.cur.end },
+          compare: c.prev?.ok ? { start: c.prev.start, end: c.prev.end } : null,
+          summary: c.analysis.summary,
+          findings: c.analysis.findings.map((f) => ({ level: f.level, title: f.title, checked: f.checked, conclusion: f.conclusion })),
+          criteria: c.analysis.criteria,
+        };
+      }),
+    )
+  ).filter((x) => x !== null);
 
   return {
     period: range,
     connections,
     funnel,
+    channels,
     brands: brands.map((b) => b.name),
     summary: {
       grossSales: s(sum.store.grossSales.value),

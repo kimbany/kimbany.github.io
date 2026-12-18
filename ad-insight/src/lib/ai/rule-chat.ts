@@ -9,6 +9,10 @@ type Ctx = {
   period: { start: string; end: string };
   connections?: { commerce: boolean; searchAd: boolean; gfa: boolean; visits: boolean };
   funnel?: FunnelResult;
+  channels?: (
+    | { brand: string; ok: true; range: { start: string; end: string }; compare: { start: string; end: string } | null; summary: string; findings: { level: string; title: string; checked: string; conclusion: string }[]; criteria: string[] }
+    | { brand: string; ok: false; missingDays: string[] }
+  )[];
   summary: { grossSales: string | null; netSales: string | null; adSpend: string | null; adRevenueSimpleSum: string | null; adCostRatioPct: string | null; mer: string | null };
   brandsDetail: ({
     brand: string;
@@ -75,23 +79,37 @@ export function ruleAnswer(question: string, ctx: Ctx): ChatAnswer {
     };
   }
   // 광고 문제인지 상세페이지 · 가게 문제인지 (단계별 진단) — '행사' 보다 먼저 본다
-  if (ctx.funnel && has(q, "상세페이지", "상세", "전환율", "문제인지", "어디서", "어느단계", "단계", "퍼널", "광고의문제", "광고문제", "광고탓", "클릭률")) {
+  if (ctx.funnel && has(q, "상세페이지", "상세", "전환율", "문제인지", "어디서", "어느단계", "단계", "퍼널", "광고의문제", "광고문제", "광고탓", "클릭률", "유입", "경로", "채널")) {
     const f = ctx.funnel;
     const rows = f.stages.filter((x) => x.pre !== null || x.post !== null);
+    const ch = (ctx.channels ?? []).filter((c): c is Extract<NonNullable<Ctx["channels"]>[number], { ok: true }> => c.ok);
+    const chMissing = (ctx.channels ?? []).filter((c) => !c.ok);
+    const chProblems = ch.flatMap((c) => c.findings.filter((x) => x.level === "bad" || x.level === "warn").map((x) => `[${c.brand}] ${x.title} — ${x.conclusion}`));
+    const chText = ch.length
+      ? ` 유입 경로별로 보면: ${ch.map((c) => `${c.brand} ${c.summary}`).join(" ")}`
+      : "";
+    const needs = f.needed.filter((n) => !(ch.length && n.what.includes("유입 경로별")));
     return {
       ...base,
-      answer: `${f.pre.label}(${f.pre.start}~${f.pre.end})과 ${f.post.label}(${f.post.start}~${f.post.end})을 노출 → 클릭 → 방문 → 구매 단계로 나눠 비교했어요. ${f.conclusion}${f.findings.length > 1 ? " " + f.findings.slice(1).join(" ") : ""}`,
+      answer: `${f.pre.label}(${f.pre.start}~${f.pre.end})과 ${f.post.label}(${f.post.start}~${f.post.end})을 노출 → 클릭 → 방문 → 구매 단계로 나눠 비교했어요. ${f.conclusion}${f.findings.length > 1 ? " " + f.findings.slice(1).join(" ") : ""}${chText}`,
       checked: [
         `${f.pre.label} ${f.pre.start}~${f.pre.end} vs ${f.post.label} ${f.post.start}~${f.post.end} (하루 평균 · 비율)`,
         "광고 쪽: 검색광고 노출 · 클릭률 · 클릭당 비용 · 광고 전환율 · ROAS",
         "가게 쪽: 스토어 방문수 · 구매전환율(결제건수 ÷ 방문수) · 건당 결제금액",
+        ...(ch.length ? ["유입 경로별: 경로마다 방문수 · 구매전환율 · 결제 1건당 금액 (스마트스토어 통계 업로드)"] : []),
       ],
-      criteria: f.criteria,
-      conclusion: `판정: ${f.verdict}. ${f.conclusion}`,
-      facts: rows.map((x) => `[${x.side}] ${x.label}: ${x.pre ?? "숫자 없음"} → ${x.post ?? "숫자 없음"}${x.change !== null ? ` (${x.change > 0 ? "+" : ""}${x.change}%)` : ""}`),
-      hypotheses: f.findings,
-      neededData: f.needed.map((n) => `${n.what} — 왜: ${n.why} — 채우는 법: ${n.how}${n.supported ? "" : " (지금은 사이트에서 받을 수 없어요)"}`),
-      links: [{ label: "검색광고 SA", href: "/sa" }, { label: "데이터 관리 (방문수 업로드)", href: "/data" }, { label: "이벤트 분석", href: "/events" }],
+      criteria: [...f.criteria, ...(ch[0]?.criteria ?? [])],
+      conclusion: `판정: ${f.verdict}. ${f.conclusion}${ch.length ? ` 유입 경로별: ${ch.map((c) => c.summary).join(" ")}` : ""}`,
+      facts: [
+        ...rows.map((x) => `[${x.side}] ${x.label}: ${x.pre ?? "숫자 없음"} → ${x.post ?? "숫자 없음"}${x.change !== null ? ` (${x.change > 0 ? "+" : ""}${x.change}%)` : ""}`),
+        ...ch.flatMap((c) => c.findings.slice(0, 5).map((x) => `[${c.brand} 유입] ${x.checked}`)),
+      ],
+      hypotheses: [...f.findings, ...chProblems],
+      neededData: [
+        ...chMissing.map((c) => `${c.brand} 유입 경로별 표 — 빠진 날: ${c.missingDays.join(", ")} — 채우는 법: 스마트스토어 통계 › 유입 경로별 (일별)을 데이터 관리에서 '스마트스토어 유입 경로별'로 올려 주세요`),
+        ...needs.map((n) => `${n.what} — 왜: ${n.why} — 채우는 법: ${n.how}${n.supported ? "" : " (지금은 사이트에서 받을 수 없어요)"}`),
+      ],
+      links: [{ label: "고객 및 유입 (경로별 비교)", href: "/traffic" }, { label: "검색광고 SA", href: "/sa" }, { label: "데이터 관리 (업로드)", href: "/data" }, { label: "이벤트 분석", href: "/events" }],
     };
   }
   if (has(q, "행사", "이벤트", "전후", "홀리데이", "세일")) {

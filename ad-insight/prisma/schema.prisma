@@ -576,6 +576,28 @@ model CommerceProductOrder {
   @@index([brandId, orderDay])
 }
 
+/// 스토어 유입 경로별 방문 · 구매 (스마트스토어 통계 업로드). 하루(periodStart = periodEnd) 또는 기간 합계 줄을 그대로 보관한다.
+/// 경로가 모두 '전체'인 줄이 그 기간의 전체 합계. 기간 합계를 날짜별로 나누지 않는다.
+model StoreChannelStat {
+  id          String   @id @default(cuid())
+  brandId     String
+  periodStart DateTime @db.Date
+  periodEnd   DateTime @db.Date
+  /// SESSION(방문수 · 상품결제건수) / CUSTOMER(방문고객수 · 결제고객수)
+  basis       String
+  path1       String
+  path2       String
+  path3       String
+  visits      Int
+  payments    Int?
+  sales       Decimal? @db.Decimal(16, 2)
+  importId    String?
+  collectedAt DateTime @default(now())
+
+  @@unique([brandId, periodStart, periodEnd, basis, path1, path2, path3])
+  @@index([brandId, periodStart])
+}
+
 /// 스토어 일별 통계 (실측 일별 값만. 기간 합계는 PeriodStat 에)
 model StoreDailyStat {
   id             String   @id @default(cuid())

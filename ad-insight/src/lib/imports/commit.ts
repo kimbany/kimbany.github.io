@@ -68,6 +68,28 @@ export async function commitImport(p: {
         });
       }),
     );
+  } else if (p.def.key === "STORE_CHANNEL") {
+    // 방문 칸 이름에 '고객'이 있으면 고객 수 기준(방문고객수 · 결제고객수), 아니면 방문 횟수 기준
+    const basis = /고객/.test(p.mapping.visits ?? "") ? "CUSTOMER" : "SESSION";
+    await prisma.$transaction(
+      p.rows.map(({ values: v }) => {
+        const [start, end = start] = v.date.split("~");
+        const path = (x?: string) => (x && x.trim() ? x.trim().slice(0, 100) : "-");
+        const where = { brandId: p.brandId, periodStart: new Date(start), periodEnd: new Date(end), basis, path1: path(v.path1), path2: path(v.path2), path3: path(v.path3) };
+        const data = {
+          visits: Number(v.visits),
+          payments: v.payments !== undefined ? Number(v.payments) : null,
+          sales: v.sales ?? null,
+          importId: imp.id,
+          collectedAt: now,
+        };
+        return prisma.storeChannelStat.upsert({
+          where: { brandId_periodStart_periodEnd_basis_path1_path2_path3: where },
+          update: data,
+          create: { ...where, ...data },
+        });
+      }),
+    );
   } else {
     const platform = p.def.key === "SA_CAMPAIGN_DAILY" ? "NAVER_SA" : "NAVER_GFA";
     const acc = await uploadAccount(p.brandId, platform);
@@ -109,6 +131,7 @@ export async function cancelImport(id: string) {
   await prisma.$transaction([
     prisma.storeDailyStat.deleteMany({ where: { importId: id } }),
     prisma.adDailyStat.deleteMany({ where: { importId: id } }),
+    prisma.storeChannelStat.deleteMany({ where: { importId: id } }),
     prisma.dataImport.update({ where: { id }, data: { status: "CANCELLED", cancelledAt: new Date() } }),
   ]);
 }

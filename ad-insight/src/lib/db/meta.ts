@@ -2704,6 +2704,110 @@ export const MODELS: Record<string, ModelMeta> = {
     },
     "uniques": []
   },
+  "StoreChannelStat": {
+    "name": "StoreChannelStat",
+    "idField": "id",
+    "fields": {
+      "id": {
+        "type": "String",
+        "list": false,
+        "optional": false,
+        "kind": "scalar",
+        "default": {
+          "fn": "cuid"
+        }
+      },
+      "brandId": {
+        "type": "String",
+        "list": false,
+        "optional": false,
+        "kind": "scalar"
+      },
+      "periodStart": {
+        "type": "DateTime",
+        "list": false,
+        "optional": false,
+        "kind": "scalar",
+        "dateOnly": true
+      },
+      "periodEnd": {
+        "type": "DateTime",
+        "list": false,
+        "optional": false,
+        "kind": "scalar",
+        "dateOnly": true
+      },
+      "basis": {
+        "type": "String",
+        "list": false,
+        "optional": false,
+        "kind": "scalar"
+      },
+      "path1": {
+        "type": "String",
+        "list": false,
+        "optional": false,
+        "kind": "scalar"
+      },
+      "path2": {
+        "type": "String",
+        "list": false,
+        "optional": false,
+        "kind": "scalar"
+      },
+      "path3": {
+        "type": "String",
+        "list": false,
+        "optional": false,
+        "kind": "scalar"
+      },
+      "visits": {
+        "type": "Int",
+        "list": false,
+        "optional": false,
+        "kind": "scalar"
+      },
+      "payments": {
+        "type": "Int",
+        "list": false,
+        "optional": true,
+        "kind": "scalar"
+      },
+      "sales": {
+        "type": "Decimal",
+        "list": false,
+        "optional": true,
+        "kind": "scalar",
+        "scale": 2
+      },
+      "importId": {
+        "type": "String",
+        "list": false,
+        "optional": true,
+        "kind": "scalar"
+      },
+      "collectedAt": {
+        "type": "DateTime",
+        "list": false,
+        "optional": false,
+        "kind": "scalar",
+        "default": {
+          "fn": "now"
+        }
+      }
+    },
+    "uniques": [
+      [
+        "brandId",
+        "periodStart",
+        "periodEnd",
+        "basis",
+        "path1",
+        "path2",
+        "path3"
+      ]
+    ]
+  },
   "StoreDailyStat": {
     "name": "StoreDailyStat",
     "idField": "id",

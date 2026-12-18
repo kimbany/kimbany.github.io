@@ -10,7 +10,7 @@ import { reportType } from "@/lib/imports/report-types";
 
 const schema = z.object({
   brandId: z.string().min(1).max(64),
-  reportType: z.enum(["STORE_DAILY", "SA_CAMPAIGN_DAILY", "GFA_CAMPAIGN_DAILY"]),
+  reportType: z.enum(["STORE_DAILY", "STORE_CHANNEL", "SA_CAMPAIGN_DAILY", "GFA_CAMPAIGN_DAILY"]),
   step: z.enum(["preview", "commit"]),
   mapping: z.string().max(5000).optional(),
 });
@@ -37,7 +37,8 @@ export const POST = withErrors(async (req: Request) => {
     : null;
 
   const hash = fileHash(buf);
-  const dup = await prisma.dataImport.findFirst({ where: { brandId: f.brandId, fileHash: hash, status: "ACTIVE" } });
+  // 같은 파일이라도 종류가 다르면 따로 올릴 수 있다 (예: 경로별 파일을 일별 매출 · 유입 경로별 두 가지로)
+  const dup = await prisma.dataImport.findFirst({ where: { brandId: f.brandId, fileHash: hash, reportType: def.key, status: "ACTIVE" } });
   const mapping = f.mapping ? z.record(z.string(), z.string().max(200)).parse(JSON.parse(f.mapping)) : autoMap(t.headers, def);
   for (const col of Object.values(mapping)) if (col && !t.headers.includes(col)) return NextResponse.json({ error: `'${col}' 칸이 파일에 없어요.` }, { status: 400 });
   const parsed = parseRows(t.rows, def, mapping);
