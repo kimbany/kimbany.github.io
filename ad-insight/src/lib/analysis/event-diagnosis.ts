@@ -109,10 +109,10 @@ export function diagnoseEvent(f: VerificationFacts): EventDiagnosis | null {
     question: "구매는 늘었는데 매출은 왜 그만큼 안 늘었나요? 싼 옵션에 몰렸나요?",
     answer:
       rpp !== null && rpp < 0
-        ? `결제 건수는 ${percent(n(c.paymentCountChange), 1, true)}인데 건당 금액은 ${percent(rpp, 1, true)}예요. 할인가로 팔렸거나 싼 옵션 · 소용량이 많이 팔렸을 가능성이 있어요. 상품별 성과 화면에서 옵션별로 몇 개 팔렸는지 보면 확인할 수 있어요.`
+        ? `결제 건수는 ${percent(n(c.paymentCountChange), 1, true)}인데 건당 금액은 ${percent(rpp, 1, true)}예요. 할인가로 팔렸거나 싼 옵션 · 소용량이 많이 팔렸을 가능성이 있어요. 아래 '옵션별 판매 변화' 표에서 어떤 옵션이 많이 팔렸는지 확인할 수 있어요.`
         : "건당 금액이 줄지 않았어요.",
     confidence: rpp !== null ? "추정" : "데이터 부족",
-    needed: rpp !== null && rpp < 0 ? [{ what: "옵션별로 몇 개 팔렸는지 (행사 전 vs 행사 기간)", where: "상품별 성과 화면에서 같은 기간을 골라 비교 (주문 데이터는 자동으로 들어와요)", href: "/products" }] : undefined,
+    needed: rpp !== null && rpp < 0 ? [{ what: "옵션별로 몇 개 팔렸는지 (행사 전 vs 행사 기간)", where: "이 화면 아래 '옵션별 판매 변화' 표 (스마트스토어 주문으로 자동 계산)", href: "#options" }] : undefined,
     evidence: [`건당 매출 ${won(n(c.revenuePerPaymentPre))} → ${won(n(c.revenuePerPaymentPost))}`],
   });
 

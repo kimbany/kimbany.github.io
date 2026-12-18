@@ -7,6 +7,7 @@ import { dailyAverageGrowth } from "@/lib/calc/event";
 import { prisma } from "@/lib/db/client";
 import { effectiveWindow, eventDataGaps, loadVerificationFacts, type EventWindow } from "@/lib/data/event-facts";
 import { addDays, daysBetween, seoulToday } from "@/lib/data/period";
+import { optionComparison } from "@/lib/data/option-compare";
 import { activeSources } from "@/lib/data/mode";
 import { percent, pp, rangeLabel, times, won } from "@/lib/format";
 import { getScope } from "@/lib/scope";
@@ -32,6 +33,7 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
   const dayList = (xs: string[]) => (xs.length > 5 ? `${xs.slice(0, 5).map(md).join(", ")} 등 ${xs.length}일` : xs.map(md).join(", "));
   const iso = (d: Date) => d.toISOString().slice(0, 10);
   const diag = facts ? diagnoseEvent(facts) : null;
+  const options = selected && c ? await optionComparison(selected.brandId, { start: c.pre.start, end: c.pre.end }, { start: c.post.start, end: c.post.end }) : [];
 
   const rows: { label: string; pre: string; post: string; change: string; tone?: "good" | "bad" }[] = c
     ? [
@@ -176,6 +178,51 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
               ) : null}
             </Card>
           </div>
+
+          {options.length ? (
+            <Card id="options">
+              <CardHeader
+                title="옵션별 판매 변화"
+                desc={`행사 전 ${rangeLabel(c!.pre.start, c!.pre.end)} vs 행사 ${rangeLabel(c!.post.start, c!.post.end)} · 하루 평균 · 스마트스토어 주문 기준 (취소 · 반품 제외)`}
+              />
+              <div className="overflow-x-auto">
+                <table className="w-full text-[13px]">
+                  <thead className="text-[12px] text-muted">
+                    <tr className="border-b border-line">
+                      <th className="px-4 py-2 text-left font-medium">상품</th>
+                      <th className="px-2 py-2 text-left font-medium">옵션</th>
+                      <th className="px-2 py-2 text-right font-medium">행사 전 하루 판매 개수</th>
+                      <th className="px-2 py-2 text-right font-medium">행사 중 하루 판매 개수</th>
+                      <th className="px-2 py-2 text-right font-medium">늘어난 개수</th>
+                      <th className="px-2 py-2 text-right font-medium">1개당 금액 (전 → 중)</th>
+                      <th className="px-4 py-2 text-right font-medium">행사 중 하루 매출</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {options.slice(0, 20).map((o) => (
+                      <tr key={o.product + o.option} className="border-b border-line last:border-0">
+                        <td className="max-w-[280px] truncate px-4 py-2" title={o.product}>{o.product}</td>
+                        <td className="px-2 py-2">{o.option}</td>
+                        <td className="num px-2 py-2 text-right">{o.preQtyPerDay}</td>
+                        <td className="num px-2 py-2 text-right">{o.postQtyPerDay}</td>
+                        <td className={`num px-2 py-2 text-right ${(o.qtyChangePerDay ?? 0) > 0 ? "text-good" : (o.qtyChangePerDay ?? 0) < 0 ? "text-bad" : ""}`}>
+                          {o.qtyChangePerDay !== null && o.qtyChangePerDay > 0 ? "+" : ""}
+                          {o.qtyChangePerDay}
+                        </td>
+                        <td className="num px-2 py-2 text-right">
+                          {o.prePricePerUnit !== null ? won(o.prePricePerUnit) : "-"} → {o.postPricePerUnit !== null ? won(o.postPricePerUnit) : "-"}
+                        </td>
+                        <td className="num px-4 py-2 text-right">{won(o.postSalesPerDay)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="border-t border-line px-4 py-2 text-[12px] text-muted">
+                늘어난 개수가 많은 순서예요{options.length > 20 ? ` (${options.length}개 중 위 20개)` : ""}. 1개당 금액이 싼 옵션이 많이 늘었으면 &lsquo;싼 옵션에 몰렸다&rsquo;고 볼 수 있고, 같은 옵션의 1개당 금액이 줄었으면 할인 때문이에요.
+              </p>
+            </Card>
+          ) : null}
 
           <div className="grid gap-4 lg:grid-cols-2">
             <Card>
