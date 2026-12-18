@@ -89,7 +89,7 @@ export default async function DashboardPage() {
     cur.derived.adRevenueSimpleSum.value && cur.store.grossSales.value && cur.derived.adRevenueSimpleSum.value.gt(cur.store.grossSales.value);
 
   // 긴급 확인 항목 · 상품 움직임 (브랜드별 이벤트 데이터가 있으면)
-  const facts = (await Promise.all(brandIds.map((b) => loadVerificationFacts(b)))).filter((f): f is NonNullable<typeof f> => f !== null);
+  const facts = (await Promise.all(brandIds.map((b) => loadVerificationFacts(b, undefined, filters.range)))).filter((f): f is NonNullable<typeof f> => f !== null);
   const watch = facts.flatMap((f) => verifyAgencyReport("", f).mustWatch.map((w) => ({ ...w, brand: f.brandName })));
   const movers = facts
     .flatMap((f) =>

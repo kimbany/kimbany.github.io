@@ -16,7 +16,7 @@ export async function runAlerts(brandIds: string[], range: DateRange) {
       out.push({ brandId, created: 0, needsData: [{ kind: "ALL", label: "모든 알림", need: "이 브랜드의 매출 · 광고 데이터" }] });
       continue;
     }
-    const facts = await loadVerificationFacts(brandId);
+    const facts = await loadVerificationFacts(brandId, undefined, range);
     const rules = await prisma.alertRule.findMany({ where: { brandId } });
     const failedSyncJobs = await prisma.syncJob.count({ where: { brandId, status: "FAILED", finishedAt: { gte: new Date(Date.now() - 2 * 86400_000) } } });
     const r = evaluateAlerts(

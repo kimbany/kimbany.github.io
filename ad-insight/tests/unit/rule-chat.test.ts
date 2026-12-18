@@ -47,3 +47,18 @@ describe("규칙 답변: 무엇을 · 어떤 기준으로 확인했는지", () =
     }
   });
 });
+
+describe("규칙 답변: 행사 등록 없이 기간 숫자만 있어도", () => {
+  it("매출 대비 광고비 · 광고 매출 부풀림을 근거와 함께 답한다", () => {
+    const a = ruleAnswer("왜 안 좋아?", {
+      period: { start: "2026-12-11", end: "2026-12-17" },
+      summary: { grossSales: "3000000", netSales: "2800000", adSpend: "1500000", adRevenueSimpleSum: "4000000", adCostRatioPct: "53.6", mer: "1.87" },
+      dataSource: "연동 · 업로드 데이터",
+      brandsDetail: [{ brand: "귤타민", mustWatch: [], campaigns: [], lowCampaigns: [], lowCampaignSpend: "0", eventDiagnosis: [], costRegistered: false }],
+    });
+    expect(a.answer).toContain("30%");
+    expect(a.answer).toContain("부풀려");
+    expect(a.facts.join(" ")).toContain("1,500,000원");
+    expect(a.checked[0]).toContain("2026-12-11");
+  });
+});

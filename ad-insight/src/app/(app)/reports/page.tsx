@@ -35,7 +35,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const range = rangeFor(t, filters.today);
   const prevRange = compareRange(range, "previous")!;
   const [cur, prev] = await Promise.all([getPeriodSummary(brandIds, range), getPeriodSummary(brandIds, prevRange)]);
-  const facts = (await Promise.all(brandIds.map((b) => loadVerificationFacts(b)))).filter((f): f is NonNullable<typeof f> => f !== null);
+  const facts = (await Promise.all(brandIds.map((b) => loadVerificationFacts(b, undefined, range)))).filter((f): f is NonNullable<typeof f> => f !== null);
   const watch = facts.flatMap((f) => verifyAgencyReport("", f).mustWatch.map((w) => ({ ...w, brand: f.brandName })));
   const low = facts.flatMap((f) => campaignsBelowRoas(f.campaigns).campaigns.map((c) => ({ brand: f.brandName, ...c })));
 

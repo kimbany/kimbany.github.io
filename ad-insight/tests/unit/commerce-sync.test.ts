@@ -4,6 +4,9 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 vi.stubEnv("DB_BACKEND", "memory");
 vi.stubEnv("CREDENTIAL_ENCRYPTION_KEY", Buffer.alloc(32, 7).toString("base64"));
 vi.stubEnv("APP_TODAY", "2026-12-14");
+// 작업 예약은 실제 오늘 날짜(seoulToday)를 쓰므로 시계를 고정한다
+vi.useFakeTimers({ toFake: ["Date"] });
+vi.setSystemTime(new Date("2026-12-14T03:00:00Z"));
 
 const raw = (id: string, date: string, amount: number, status = "PAYED") => ({
   productOrder: { productOrderId: id, productOrderStatus: status, productName: "귤", productOption: "3kg", quantity: 1, totalPaymentAmount: amount, sellerBurdenDiscountAmount: 0 },

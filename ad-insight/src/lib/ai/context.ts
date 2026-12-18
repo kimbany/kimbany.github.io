@@ -15,7 +15,7 @@ export async function buildAiContext(brandIds: string[], range: DateRange) {
   const sum = await getPeriodSummary(brandIds, range);
   const perBrand = await Promise.all(
     brandIds.map(async (id) => {
-      const f = await loadVerificationFacts(id);
+      const f = await loadVerificationFacts(id, undefined, range);
       if (!f) return null;
       const v = verifyAgencyReport("", f);
       const d = diagnoseEvent(f);

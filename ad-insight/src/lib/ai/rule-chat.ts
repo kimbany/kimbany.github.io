@@ -108,18 +108,35 @@ export function ruleAnswer(question: string, ctx: Ctx): ChatAnswer {
       links: [{ label: "통합 대시보드", href: "/dashboard" }],
     };
   }
-  // 기본: 왜 안 좋은지 / 오늘 요약
+  // 기본: 왜 안 좋은지 / 오늘 요약 — 기간 숫자 + 규칙에 걸린 '꼭 볼 것'
   const watch = b.flatMap((x) => x.mustWatch.map((w) => ({ ...w, brand: x.brand })));
+  const sm = ctx.summary;
+  const ratio = sm.adCostRatioPct !== null ? Number(sm.adCostRatioPct) : null;
+  const adOver = sm.adRevenueSimpleSum !== null && sm.grossSales !== null && Number(sm.adRevenueSimpleSum) > Number(sm.grossSales);
+  const facts = [
+    sm.netSales !== null ? `순매출 ${won(sm.netSales)}` : null,
+    sm.adSpend !== null ? `총 광고비 ${won(sm.adSpend)}` : null,
+    ratio !== null ? `순매출 중 광고비 ${percent(ratio)}` : null,
+    sm.mer !== null ? `MER(순매출 ÷ 광고비) ${sm.mer}배` : null,
+    sm.adRevenueSimpleSum !== null && sm.grossSales !== null ? `광고 전환매출 합계 ${won(sm.adRevenueSimpleSum)} vs 실제 총매출 ${won(sm.grossSales)}` : null,
+    ...watch.slice(0, 3).flatMap((w) => w.evidence.slice(0, 1)),
+  ].filter((x): x is string => x !== null);
+  const findings = [
+    ratio !== null && ratio > 30 ? `매출 대비 광고비가 ${percent(ratio)}로 기준(30%)보다 높아요. 원가 · 택배비를 빼면 남는 게 거의 없을 수 있어요.` : null,
+    adOver ? "광고 쪽이 말하는 매출(검색광고 + GFA)이 실제 가게 매출보다 커요. 같은 주문을 두 광고가 각자 셌을 수 있어 광고 성과가 부풀려 보일 수 있어요." : null,
+    ...watch.slice(0, 2).map((w) => `${w.title}: ${w.easy}`),
+  ].filter((x): x is string => x !== null);
   return {
     ...base,
-    answer: `지금 가장 먼저 볼 것은 ${watch
-      .slice(0, 3)
-      .map((w) => `'${w.title}'`)
-      .join(", ")}이에요. ${watch[0]?.easy ?? ""}`,
-    checked: [`${period} 매출 · 광고비`, "캠페인별 광고비 · ROAS", "광고 전환매출 합계 vs 실제 매출"],
-    criteria: ["ROAS 100% 미만 캠페인, 광고 매출이 실제 매출보다 큰지, 매출 대비 광고비 비율 같은 규칙으로 '꼭 볼 것'을 골라요"],
-    conclusion: watch.length ? `가장 먼저 '${watch[0].title}'을(를) 확인하세요.` : "지금 규칙에 걸린 문제는 없어요.",
-    facts: watch.slice(0, 4).flatMap((w) => w.evidence.slice(0, 1)),
+    answer: findings.length ? findings.join(" ") : "이 기간에는 규칙에 걸린 문제가 없어요.",
+    checked: [`${period} 순매출(스마트스토어) · 총 광고비(검색광고 + GFA)`, `${period} 검색광고 캠페인별 광고비 · ROAS`, `${period} 광고 전환매출 합계 vs 실제 총매출`],
+    criteria: [
+      "매출 대비 광고비 30% 초과면 높음 (과일처럼 원가가 큰 상품 기준)",
+      "광고 전환매출 합계가 실제 총매출보다 크면 중복으로 셌을 가능성",
+      "ROAS 100% 미만 캠페인 = 광고비만큼도 못 판 광고",
+    ],
+    conclusion: findings.length ? `먼저 볼 것은 ${findings.length}가지예요: ${findings.map((f) => f.split(/[.:]/)[0]).join(" / ")}.` : "지금 규칙에 걸린 문제는 없어요.",
+    facts,
     hypotheses: ["노출 → 클릭 → 방문 → 구매 단계 중 어디서 빠지는지는 검색광고 API 와 스마트스토어 방문 데이터를 연결하면 더 정확히 볼 수 있어요."],
     links: [{ label: "통합 대시보드", href: "/dashboard" }, { label: "검색광고 캠페인", href: "/sa" }],
   };

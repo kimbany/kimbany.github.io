@@ -85,7 +85,11 @@ export async function loadCampaignPerf(brandId: string, start: string, end: stri
   }));
 }
 
-export async function loadVerificationFacts(brandId: string, window?: Partial<EventWindow>): Promise<VerificationFacts | null> {
+/**
+ * 행사(이벤트) 비교 기간이 있으면 행사 전 · 후를 비교하는 사실 묶음.
+ * 없으면 fallbackRange(화면에서 고른 기간)의 캠페인 성과만 담는다 (전 · 후 비교는 null).
+ */
+export async function loadVerificationFacts(brandId: string, window?: Partial<EventWindow>, fallbackRange?: { start: string; end: string }): Promise<VerificationFacts | null> {
   const brand = await prisma.brand.findUnique({ where: { id: brandId } });
   if (!brand) return null;
   const promo = await prisma.promotion.findFirst({
@@ -93,7 +97,7 @@ export async function loadVerificationFacts(brandId: string, window?: Partial<Ev
     orderBy: { startDate: "desc" },
   });
   const cfg = { ...((promo?.comparison ?? {}) as Partial<EventWindow>), ...window } as EventWindow;
-  if (!cfg.preStart || !cfg.postStart) return null;
+  if (!cfg.preStart || !cfg.postStart) return fallbackRange ? rangeFacts(brand.name, brandId, fallbackRange) : null;
 
   const comparison = await loadEventComparison(brandId, cfg);
   const campaignStart = cfg.preStart;
@@ -145,5 +149,26 @@ export async function loadVerificationFacts(brandId: string, window?: Partial<Ev
     hasInventoryData: inventoryCount > 0,
     hasOffCampaignData: offCampaigns > 0,
     isDemo: appMode() === "demo" && promo?.source === "DEMO",
+  };
+}
+
+/** 행사 기간 없이, 고른 기간의 캠페인 성과만으로 만드는 사실 묶음 */
+async function rangeFacts(brandName: string, brandId: string, range: { start: string; end: string }): Promise<VerificationFacts | null> {
+  const campaigns = await loadCampaignPerf(brandId, range.start, range.end);
+  const costCount = await prisma.productCostHistory.count({ where: { option: { product: { brandId } } } });
+  return {
+    brandName,
+    comparison: null,
+    campaigns,
+    campaignPeriod: range,
+    products: [],
+    dailySales: [],
+    changes: [],
+    marginRate: null,
+    costRegistered: costCount > 0,
+    exampleMarginRate: 0.3,
+    hasInventoryData: false,
+    hasOffCampaignData: false,
+    isDemo: false,
   };
 }
