@@ -2,11 +2,13 @@
  * AI 키가 없을 때의 규칙 기반 답변. 계산된 사실(context)만으로 답한다.
  */
 import type { ChatAnswer } from "./chat-schema";
+import type { FunnelResult } from "@/lib/analysis/funnel";
 import { percent, won } from "@/lib/format";
 
 type Ctx = {
   period: { start: string; end: string };
   connections?: { commerce: boolean; searchAd: boolean; gfa: boolean; visits: boolean };
+  funnel?: FunnelResult;
   summary: { grossSales: string | null; netSales: string | null; adSpend: string | null; adRevenueSimpleSum: string | null; adCostRatioPct: string | null; mer: string | null };
   brandsDetail: ({
     brand: string;
@@ -72,6 +74,26 @@ export function ruleAnswer(question: string, ctx: Ctx): ChatAnswer {
       links: [{ label: "광고비 시뮬레이션", href: "/simulation" }, { label: "수익성 분석", href: "/profitability" }],
     };
   }
+  // 광고 문제인지 상세페이지 · 가게 문제인지 (단계별 진단) — '행사' 보다 먼저 본다
+  if (ctx.funnel && has(q, "상세페이지", "상세", "전환율", "문제인지", "어디서", "어느단계", "단계", "퍼널", "광고의문제", "광고문제", "광고탓", "클릭률")) {
+    const f = ctx.funnel;
+    const rows = f.stages.filter((x) => x.pre !== null || x.post !== null);
+    return {
+      ...base,
+      answer: `${f.pre.label}(${f.pre.start}~${f.pre.end})과 ${f.post.label}(${f.post.start}~${f.post.end})을 노출 → 클릭 → 방문 → 구매 단계로 나눠 비교했어요. ${f.conclusion}${f.findings.length > 1 ? " " + f.findings.slice(1).join(" ") : ""}`,
+      checked: [
+        `${f.pre.label} ${f.pre.start}~${f.pre.end} vs ${f.post.label} ${f.post.start}~${f.post.end} (하루 평균 · 비율)`,
+        "광고 쪽: 검색광고 노출 · 클릭률 · 클릭당 비용 · 광고 전환율 · ROAS",
+        "가게 쪽: 스토어 방문수 · 구매전환율(결제건수 ÷ 방문수) · 건당 결제금액",
+      ],
+      criteria: f.criteria,
+      conclusion: `판정: ${f.verdict}. ${f.conclusion}`,
+      facts: rows.map((x) => `[${x.side}] ${x.label}: ${x.pre ?? "숫자 없음"} → ${x.post ?? "숫자 없음"}${x.change !== null ? ` (${x.change > 0 ? "+" : ""}${x.change}%)` : ""}`),
+      hypotheses: f.findings,
+      neededData: f.needed.map((n) => `${n.what} — 왜: ${n.why} — 채우는 법: ${n.how}${n.supported ? "" : " (지금은 사이트에서 받을 수 없어요)"}`),
+      links: [{ label: "검색광고 SA", href: "/sa" }, { label: "데이터 관리 (방문수 업로드)", href: "/data" }, { label: "이벤트 분석", href: "/events" }],
+    };
+  }
   if (has(q, "행사", "이벤트", "전후", "홀리데이", "세일")) {
     const d = b.flatMap((x) => x.eventDiagnosis);
     return {
@@ -83,7 +105,7 @@ export function ruleAnswer(question: string, ctx: Ctx): ChatAnswer {
       facts: d.filter((x) => x.confidence === "확인된 사실").map((x) => x.a),
       estimates: d.filter((x) => x.confidence === "추정").map((x) => x.a),
       hypotheses: d.filter((x) => x.confidence === "가설").map((x) => x.a),
-      neededData: [...new Set([...neededData, ...d.flatMap((x) => x.needed ?? [])])],
+      neededData: dedupeNeeds([...d.flatMap((x) => x.needed ?? []), ...neededData]),
       links: [{ label: "이벤트 분석", href: "/events" }],
     };
   }
@@ -154,4 +176,11 @@ export function ruleAnswer(question: string, ctx: Ctx): ChatAnswer {
     ],
     links: [{ label: "통합 대시보드", href: "/dashboard" }, { label: "검색광고 캠페인", href: "/sa" }],
   };
+}
+
+/** '상품 원가 …' 처럼 같은 데이터를 여러 번 적지 않도록, 앞머리(— 또는 ( 앞)가 같으면 처음 것만 남긴다 */
+function dedupeNeeds(xs: string[]) {
+  const head = (x: string) => x.split(/ —| \(/)[0].replace(/\s+/g, "").replace(/\(.*$/, "").slice(0, 6);
+  const seen = new Set<string>();
+  return xs.filter((x) => (seen.has(head(x)) ? false : (seen.add(head(x)), true)));
 }

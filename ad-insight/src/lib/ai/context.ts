@@ -3,7 +3,8 @@ import { verifyAgencyReport } from "@/lib/agency/verify";
 import { diagnoseEvent } from "@/lib/analysis/event-diagnosis";
 import { campaignsBelowRoas } from "@/lib/calc/event";
 import { loadVerificationFacts } from "@/lib/data/event-facts";
-import type { DateRange } from "@/lib/data/period";
+import { type DateRange, compareRange, daysBetween } from "@/lib/data/period";
+import { type FunnelPeriod, diagnoseFunnel } from "@/lib/analysis/funnel";
 import { getPeriodSummary } from "@/lib/data/summary";
 import { prisma } from "@/lib/db/client";
 
@@ -21,7 +22,9 @@ export async function buildAiContext(brandIds: string[], range: DateRange) {
       const d = diagnoseEvent(f);
       return {
         brand: f.brandName,
-        event: f.comparison ? { pre: f.comparison.pre.label, post: f.comparison.post.label } : null,
+        event: f.comparison
+          ? { pre: f.comparison.pre.label, post: f.comparison.post.label, preRange: { start: f.comparison.pre.start, end: f.comparison.pre.end }, postRange: { start: f.comparison.post.start, end: f.comparison.post.end } }
+          : null,
         mustWatch: v.mustWatch.map((w) => ({ title: w.title, easy: w.easy, evidence: w.evidence })),
         campaigns: f.campaigns.map((c) => ({ name: c.name, spend: s(c.spend as never), roas: s(c.roas as never) })),
         lowCampaigns: campaignsBelowRoas(f.campaigns).campaigns.map((c) => c.name),
@@ -40,9 +43,23 @@ export async function buildAiContext(brandIds: string[], range: DateRange) {
     gfa: sum.gfa.spend.value !== null,
     visits: sum.store.visits.value !== null,
   };
+  // 단계별 진단: 행사가 있으면 행사 전 vs 행사 중, 없으면 고른 기간 vs 바로 앞 같은 길이 기간
+  const ev = perBrand.find((b) => b?.event)?.event;
+  const preR = ev ? ev.preRange : compareRange(range, "previous")!;
+  const postR = ev ? ev.postRange : range;
+  const snap = async (r: DateRange, label: string): Promise<FunnelPeriod> => {
+    const x = await getPeriodSummary(brandIds, r);
+    const sa = x.sa.impressions.value !== null && x.sa.clicks.value !== null && x.sa.spend.value !== null
+      ? { impressions: x.sa.impressions.value.toString(), clicks: x.sa.clicks.value.toString(), spend: x.sa.spend.value.toString(), conversions: (x.sa.conversions.value ?? 0).toString(), revenue: (x.sa.conversionRevenue.value ?? 0).toString() }
+      : null;
+    return { label, start: r.start, end: r.end, days: daysBetween(r), sa, store: { visits: s(x.store.visits.value), payments: s(x.store.paymentCount.value), gross: s(x.store.grossSales.value) } };
+  };
+  const funnel = diagnoseFunnel(await snap(preR, ev ? "행사 전" : "이전 기간"), await snap(postR, ev ? "행사 중" : "선택 기간"));
+
   return {
     period: range,
     connections,
+    funnel,
     brands: brands.map((b) => b.name),
     summary: {
       grossSales: s(sum.store.grossSales.value),
