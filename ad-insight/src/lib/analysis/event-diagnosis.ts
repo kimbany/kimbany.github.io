@@ -4,6 +4,7 @@
  */
 import { dailyAverageGrowth } from "../calc/event";
 import type { VerificationFacts } from "../agency/verify";
+import { addDays } from "../data/period";
 import { percent, won } from "../format";
 
 export type Confidence = "확인된 사실" | "추정" | "가설" | "데이터 부족";
@@ -13,6 +14,8 @@ export interface DiagnosisAnswer {
   answer: string;
   confidence: Confidence;
   evidence: string[];
+  /** '데이터 부족' · '추정'일 때 더 정확히 답하려면 필요한 데이터 (무엇 · 어디서 · 언제) */
+  needed?: { what: string; where: string; href?: string }[];
 }
 
 export type EventOutcome = "매출 및 이익 동반 증가" | "매출 증가 및 이익 감소" | "신규 고객 확보 효과" | "광고 의존도 상승" | "할인 효과 미흡" | "추가 데이터 필요";
@@ -20,9 +23,14 @@ export type EventOutcome = "매출 및 이익 동반 증가" | "매출 증가 �
 export interface EventDiagnosis {
   answers: DiagnosisAnswer[];
   outcomes: EventOutcome[];
+  /** 결과 분류마다 왜 그렇게 분류했는지 */
+  outcomeReasons: Partial<Record<EventOutcome, string>>;
   provisional: boolean;
   provisionalReasons: string[];
 }
+
+const md = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
+const COST_NEED = { what: "상품 원가 (과일 매입가) · 포장비 · 택배비", where: "상품 원가 관리 화면에서 상품 옵션마다 등록", href: "/costs" };
 
 const n = (c: { ok: boolean; value?: { toNumber(): number } }) => (c.ok && c.value ? c.value.toNumber() : null);
 
@@ -65,6 +73,15 @@ export function diagnoseEvent(f: VerificationFacts): EventDiagnosis | null {
         ? `가능성이 커요. 행사 시작 전 3일이 이미 그 전 주보다 하루 평균 ${percent(trendPre.g, 0, true)} 높았어요. 행사 전에 주력상품 추가 같은 변화가 있었고, 12월은 과일 선물 시즌이에요. 행사 효과는 늘어난 매출의 일부로 보는 게 안전해요.`
         : "행사 전 흐름을 비교할 데이터가 부족해요.",
     confidence: trendPre ? "추정" : "데이터 부족",
+    needed: trendPre
+      ? undefined
+      : [
+          {
+            what: f.baseline ? `행사 전 평소 기간(${md(f.baseline.start)}~${md(f.baseline.end)})의 날짜별 매출` : "행사 전 평소 기간의 날짜별 매출",
+            where: "스마트스토어 주문은 지난 60일까지 자동으로 들어와요. 그보다 이전이면 데이터 관리에서 스마트스토어 일별 매출 파일 업로드",
+            href: "/data",
+          },
+        ],
     evidence: trendPre ? [`평소 하루 ${won(trendPre.ba)} → 행사 직전 하루 ${won(trendPre.pa)}`, ...f.changes.filter((x) => x.date < c.post.start).map((x) => `${x.date} ${x.description}`)] : [],
   });
 
@@ -80,7 +97,11 @@ export function diagnoseEvent(f: VerificationFacts): EventDiagnosis | null {
     question: "할인을 늘린 만큼 이익이 더 남았나요?",
     answer: `할인(하루 ${won(c.sellerDiscountIncrease, { sign: true })})과 광고비(하루 ${won(adInc, { sign: true })})로 하루 ${won(c.extraCostIncrease)}을 더 썼고, 순매출은 하루 ${won(Number(c.post.netSales) - Number(c.pre.netSales), { sign: true })} 늘었어요. 늘어난 순매출에서 과일 원가 · 포장 · 배송비를 빼면 남는 게 더 쓴 돈보다 적을 수 있어요. 원가를 등록하면 정확히 계산돼요.`,
     confidence: f.marginRate === null ? "데이터 부족" : "추정",
-    evidence: [],
+    evidence: [
+      `더 쓴 돈: 할인 하루 ${won(c.sellerDiscountIncrease, { sign: true })} + 광고비 하루 ${won(adInc, { sign: true })}`,
+      `늘어난 순매출: 하루 ${won(Number(c.post.netSales) - Number(c.pre.netSales), { sign: true })}`,
+    ],
+    needed: f.marginRate === null ? [{ ...COST_NEED, what: `${COST_NEED.what} — 늘어난 순매출에서 이것들을 빼야 '실제로 더 남은 돈'이 나와요` }] : undefined,
   });
 
   const rpp = n(c.revenuePerPaymentChange);
@@ -88,9 +109,10 @@ export function diagnoseEvent(f: VerificationFacts): EventDiagnosis | null {
     question: "구매는 늘었는데 매출은 왜 그만큼 안 늘었나요? 싼 옵션에 몰렸나요?",
     answer:
       rpp !== null && rpp < 0
-        ? `결제 건수는 ${percent(n(c.paymentCountChange), 1, true)}인데 건당 금액은 ${percent(rpp, 1, true)}예요. 할인가로 팔렸거나 싼 옵션 · 소용량이 많이 팔렸을 가능성이 있어요. 옵션별 주문 데이터(커머스 API)가 있으면 확정할 수 있어요.`
+        ? `결제 건수는 ${percent(n(c.paymentCountChange), 1, true)}인데 건당 금액은 ${percent(rpp, 1, true)}예요. 할인가로 팔렸거나 싼 옵션 · 소용량이 많이 팔렸을 가능성이 있어요. 상품별 성과 화면에서 옵션별로 몇 개 팔렸는지 보면 확인할 수 있어요.`
         : "건당 금액이 줄지 않았어요.",
     confidence: rpp !== null ? "추정" : "데이터 부족",
+    needed: rpp !== null && rpp < 0 ? [{ what: "옵션별로 몇 개 팔렸는지 (행사 전 vs 행사 기간)", where: "상품별 성과 화면에서 같은 기간을 골라 비교 (주문 데이터는 자동으로 들어와요)", href: "/products" }] : undefined,
     evidence: [`건당 매출 ${won(n(c.revenuePerPaymentPre))} → ${won(n(c.revenuePerPaymentPost))}`],
   });
 
@@ -125,6 +147,17 @@ export function diagnoseEvent(f: VerificationFacts): EventDiagnosis | null {
     answer: "행사 종료 후 데이터가 쌓이면 알려 드릴게요. 지금 판단으로는 원가를 등록해 이익을 확인한 뒤, 광고비 낭비 캠페인을 정리한 상태에서 다시 해 보는 걸 권해요.",
     confidence: "데이터 부족",
     evidence: [],
+    needed: [
+      (() => {
+        const end = f.eventEnd ?? c.post.end;
+        const ready = addDays(end, c.post.days + 1);
+        return {
+          what: `행사가 끝난 뒤(${md(addDays(end, 1))}부터) ${c.post.days}일 동안의 매출 — 행사 전 · 행사 기간과 같은 길이로 비교해요`,
+          where: `따로 할 일은 없어요. 매시 자동 수집으로 쌓이고, ${md(ready)}부터 판단할 수 있어요`,
+        };
+      })(),
+      ...(f.marginRate === null ? [{ ...COST_NEED, what: `${COST_NEED.what} — '다시 할 가치'는 매출이 아니라 남은 돈으로 판단해야 해요` }] : []),
+    ],
   });
 
   const outcomes: EventOutcome[] = [];
@@ -133,6 +166,11 @@ export function diagnoseEvent(f: VerificationFacts): EventDiagnosis | null {
   if (ratio !== null && preRatio !== null && ratio > preRatio) outcomes.push("광고 의존도 상승");
   if (rpp !== null && rpp < -5 && (net ?? 0) < (gross ?? 0)) outcomes.push("할인 효과 미흡");
   if (f.marginRate === null) outcomes.push("추가 데이터 필요");
+  const outcomeReasons: Partial<Record<EventOutcome, string>> = {
+    "광고 의존도 상승": `순매출 중 광고비 비율이 ${percent(preRatio)} → ${percent(ratio)}로 올랐어요.`,
+    "할인 효과 미흡": `건당 매출이 ${percent(rpp, 1, true)} 줄었고, 순매출 증가(${percent(net, 1, true)})가 총매출 증가(${percent(gross, 1, true)})보다 작아요.`,
+    "추가 데이터 필요": "상품 원가 · 포장비 · 택배비가 없어 행사로 실제 이익이 늘었는지 줄었는지 판단하지 못했어요. 상품 원가 관리에서 등록하면 이 분류가 '이익 증가' 또는 '이익 감소'로 바뀌어요.",
+  };
 
-  return { answers, outcomes, provisional: provisionalReasons.length > 0, provisionalReasons };
+  return { answers, outcomes, outcomeReasons, provisional: provisionalReasons.length > 0, provisionalReasons };
 }

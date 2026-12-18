@@ -84,3 +84,20 @@ describe("대행사 검증: 무엇을 · 어떤 기준으로 확인했는지", (
     for (const c of r.checks) expect(c.criterion).not.toBe("");
   });
 });
+
+describe("이벤트 진단: '데이터 부족'이면 무엇이 필요한지 알려 준다", () => {
+  const d = diagnoseEvent({ ...demoVerificationFacts(), eventEnd: "2026-12-25" })!;
+  it("데이터 부족 답마다 필요한 데이터(무엇 · 어디서)가 있다", () => {
+    for (const a of d.answers.filter((x) => x.confidence === "데이터 부족")) {
+      expect(a.needed?.length, a.question).toBeGreaterThan(0);
+      for (const x of a.needed!) expect(x.where).not.toBe("");
+    }
+    const keep = d.answers.find((a) => a.question.includes("유지"))!;
+    expect(keep.needed![0].what).toContain("12/26");
+    const profit = d.answers.find((a) => a.question.includes("이익"))!;
+    expect(profit.needed![0].href).toBe("/costs");
+  });
+  it("결과 분류마다 이유가 있다", () => {
+    for (const o of d.outcomes) expect(d.outcomeReasons[o]).toBeTruthy();
+  });
+});

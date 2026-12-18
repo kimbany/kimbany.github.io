@@ -56,6 +56,8 @@ export interface VerificationFacts {
   comparison: EventComparison | null;
   campaigns: CampaignPerf[];
   campaignPeriod?: { start: string; end: string };
+  /** 행사의 원래 종료일 (진행 중이면 비교 기간보다 뒤) */
+  eventEnd?: string;
   products: ProductFact[];
   dailySales: { date: string; value: number }[];
   /** 행사 직전 기간보다 앞선 평소 기간 (행사 전부터 매출이 오르고 있었는지 확인용) */

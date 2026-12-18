@@ -26,7 +26,7 @@ export async function buildAiContext(brandIds: string[], range: DateRange) {
         campaigns: f.campaigns.map((c) => ({ name: c.name, spend: s(c.spend as never), roas: s(c.roas as never) })),
         lowCampaigns: campaignsBelowRoas(f.campaigns).campaigns.map((c) => c.name),
         lowCampaignSpend: campaignsBelowRoas(f.campaigns).spendSum.toString(),
-        eventDiagnosis: d?.answers.map((a) => ({ q: a.question, a: a.answer, confidence: a.confidence })) ?? [],
+        eventDiagnosis: d?.answers.map((a) => ({ q: a.question, a: a.answer, confidence: a.confidence, needed: (a.needed ?? []).map((x) => `${x.what} (${x.where})`) })) ?? [],
         products: f.products,
         costRegistered: !!f.costRegistered,
       };

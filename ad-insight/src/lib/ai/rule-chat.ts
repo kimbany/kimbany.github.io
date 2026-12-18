@@ -14,7 +14,7 @@ type Ctx = {
     campaigns: { name: string; spend: string | null; roas: string | null }[];
     lowCampaigns: string[];
     lowCampaignSpend: string;
-    eventDiagnosis: { q: string; a: string; confidence: string }[];
+    eventDiagnosis: { q: string; a: string; confidence: string; needed?: string[] }[];
     costRegistered: boolean;
   } | null)[];
   dataSource: string;
@@ -83,6 +83,7 @@ export function ruleAnswer(question: string, ctx: Ctx): ChatAnswer {
       facts: d.filter((x) => x.confidence === "확인된 사실").map((x) => x.a),
       estimates: d.filter((x) => x.confidence === "추정").map((x) => x.a),
       hypotheses: d.filter((x) => x.confidence === "가설").map((x) => x.a),
+      neededData: [...new Set([...neededData, ...d.flatMap((x) => x.needed ?? [])])],
       links: [{ label: "이벤트 분석", href: "/events" }],
     };
   }

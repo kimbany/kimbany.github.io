@@ -161,6 +161,7 @@ export async function loadVerificationFacts(brandId: string, window?: Partial<Ev
     comparison,
     campaigns,
     campaignPeriod: { start: campaignStart, end: campaignEnd },
+    eventEnd: raw.postEnd,
     products,
     dailySales: daily.map((d) => ({ date: iso(d.statDate), value: Number(d.grossSales) })),
     baseline: cfg.baselineStart && cfg.baselineEnd ? { start: cfg.baselineStart, end: cfg.baselineEnd } : undefined,

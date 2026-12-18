@@ -141,14 +141,36 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
                     {a.evidence.map((e) => (
                       <p key={e} className="text-[12px] text-muted">· {e}</p>
                     ))}
+                    {a.needed?.length ? (
+                      <div className="mt-2 rounded-md bg-subtle px-3 py-2 text-[12px]">
+                        <p className="font-semibold">더 정확히 답하려면 필요한 데이터</p>
+                        {a.needed.map((x) => (
+                          <p key={x.what} className="mt-1">
+                            · <b>{x.what}</b>
+                            <br />
+                            <span className="text-muted">
+                              어디서: {x.where}
+                              {x.href ? (
+                                <>
+                                  {" "}
+                                  <a href={x.href} className="text-primary underline">바로 가기 →</a>
+                                </>
+                              ) : null}
+                            </span>
+                          </p>
+                        ))}
+                      </div>
+                    ) : null}
                   </li>
                 ))}
               </ul>
               {diag?.outcomes.length ? (
-                <div className="flex flex-wrap gap-1.5 border-t border-line px-4 py-3">
-                  <span className="text-[12px] text-muted">결과 분류:</span>
+                <div className="space-y-1.5 border-t border-line px-4 py-3">
+                  <span className="text-[12px] text-muted">결과 분류</span>
                   {diag.outcomes.map((o) => (
-                    <Badge key={o} tone="warn">{o}</Badge>
+                    <p key={o} className="text-[12px]">
+                      <Badge tone="warn">{o}</Badge> <span className="text-muted">{diag.outcomeReasons[o]}</span>
+                    </p>
                   ))}
                 </div>
               ) : null}
