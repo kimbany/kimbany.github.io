@@ -1,10 +1,12 @@
 import { Badge, Card, CardHeader, EasyNote, Empty, PageHeader } from "@/components/ui/primitives";
+import { DeleteEvent } from "@/components/events/delete-event";
 import { EventForm } from "@/components/events/event-form";
 import { diagnoseEvent } from "@/lib/analysis/event-diagnosis";
 import type { Calc } from "@/lib/calc/decimal";
 import { dailyAverageGrowth } from "@/lib/calc/event";
 import { prisma } from "@/lib/db/client";
-import { loadVerificationFacts, type EventWindow } from "@/lib/data/event-facts";
+import { effectiveWindow, eventDataGaps, loadVerificationFacts, type EventWindow } from "@/lib/data/event-facts";
+import { addDays, daysBetween, seoulToday } from "@/lib/data/period";
 import { activeSources } from "@/lib/data/mode";
 import { percent, pp, rangeLabel, times, won } from "@/lib/format";
 import { getScope } from "@/lib/scope";
@@ -23,6 +25,12 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
   const selected = promos.find((p) => p.id === id) ?? promos[0];
   const facts = selected ? await loadVerificationFacts(selected.brandId, selected.comparison as Partial<EventWindow>) : null;
   const c = facts?.comparison ?? null;
+  const win = selected ? (selected.comparison as unknown as EventWindow) : null;
+  const eff = win?.preStart ? effectiveWindow(win) : null;
+  const gaps = selected && win?.preStart && !c ? await eventDataGaps(selected.brandId, win) : null;
+  const md = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
+  const dayList = (xs: string[]) => (xs.length > 5 ? `${xs.slice(0, 5).map(md).join(", ")} 등 ${xs.length}일` : xs.map(md).join(", "));
+  const iso = (d: Date) => d.toISOString().slice(0, 10);
   const diag = facts ? diagnoseEvent(facts) : null;
 
   const rows: { label: string; pre: string; post: string; change: string; tone?: "good" | "bad" }[] = c
@@ -54,9 +62,32 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
         ))}
       </div>
 
+      {selected && eff ? (
+        <p className="text-[12px] text-muted">
+          비교 기간: 행사 전 {rangeLabel(win!.preStart, win!.preEnd)} vs 행사 {rangeLabel(eff.window.postStart, eff.window.postEnd)}
+          {eff.clipped && !eff.notStarted ? ` — 행사가 ${md(eff.originalEnd)}까지라 아직 진행 중이에요. 숫자가 나온 어제까지만 비교해요.` : ""}
+        </p>
+      ) : null}
       {!selected || !c ? (
         <Card>
-          <Empty title="분석할 이벤트 데이터가 없어요" desc="아래에서 이벤트를 등록하고, 해당 기간 매출 데이터가 들어오면 자동으로 비교해요." />
+          {!selected ? (
+            <Empty title="등록한 이벤트가 없어요" desc="아래에서 이벤트를 등록하면 행사 전과 하루 평균으로 비교해요." />
+          ) : gaps?.notStarted ? (
+            <Empty title="행사가 아직 시작 전이에요" desc="행사 첫날이 지나면 다음 날부터 비교해요." />
+          ) : (
+            <Empty
+              title="이 기간 매출 숫자가 비어 있어 비교하지 못했어요"
+              desc={[
+                gaps?.pre.length ? `행사 전: ${dayList(gaps.pre)} 매출이 없어요.` : null,
+                gaps?.post.length ? `행사 기간: ${dayList(gaps.post)} 매출이 없어요.` : null,
+                [...(gaps?.pre ?? []), ...(gaps?.post ?? [])].some((d) => d < addDays(process.env.APP_TODAY ?? seoulToday(), -60))
+                  ? "스마트스토어 주문은 지난 60일까지만 자동으로 가져와요. 더 이전 날짜는 데이터 관리에서 스마트스토어 일별 매출 파일을 올려 주세요."
+                  : "최근 날짜라면 매시 자동 수집을 기다리거나, 데이터 관리에서 수집 작업이 실패하지 않았는지 확인해 주세요.",
+              ]
+                .filter(Boolean)
+                .join(" ")}
+            />
+          )}
         </Card>
       ) : (
         <>
@@ -165,8 +196,31 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
         </>
       )}
 
+      {selected && selected.source !== "DEMO" ? (
+        <Card>
+          <CardHeader title={`'${selected.name}' 고치기`} desc="날짜 · 비교 일수를 바꾸면 비교가 다시 계산돼요" right={<DeleteEvent id={selected.id} name={selected.name} />} />
+          <div className="p-4">
+            <EventForm
+              key={selected.id}
+              brands={brands.filter((b) => brandIds.includes(b.id)).map((b) => ({ id: b.id, name: b.name }))}
+              initial={{
+                id: selected.id,
+                brandId: selected.brandId,
+                name: selected.name,
+                startDate: iso(selected.startDate),
+                endDate: selected.endDate ? iso(selected.endDate) : iso(selected.startDate),
+                preDays: win?.preStart ? daysBetween({ start: win.preStart, end: win.preEnd }) : 7,
+                targetSales: selected.targetSales?.toString(),
+                sellerDiscount: selected.sellerDiscount?.toString(),
+                extraAdSpend: selected.extraAdSpend?.toString(),
+                memo: selected.memo ?? undefined,
+              }}
+            />
+          </div>
+        </Card>
+      ) : null}
       <Card>
-        <CardHeader title="이벤트 등록" desc="등록하면 행사 전 같은 일수와 자동으로 비교해요" />
+        <CardHeader title="새 이벤트 등록" desc="등록하면 행사 전 같은 일수와 자동으로 비교해요" />
         <div className="p-4">
           <EventForm brands={brands.filter((b) => brandIds.includes(b.id)).map((b) => ({ id: b.id, name: b.name }))} />
         </div>

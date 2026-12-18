@@ -175,7 +175,8 @@ export async function getPeriodSummary(brandIds: string[], range: DateRange): Pr
   });
 
   const storeMissingDays = Object.fromEntries(
-    STORE_KEYS.map((k) => [k, dayList.filter((d) => included.some((b) => storeVal(b, d, k) === null))]),
+    // 데이터가 있는 브랜드 기준. 모든 브랜드가 빠졌으면(하루라도 매출이 비어서) 고른 브랜드 전체 기준
+    STORE_KEYS.map((k) => [k, dayList.filter((d) => (included.length ? included : brandIds).some((b) => storeVal(b, d, k) === null))]),
   ) as Record<StoreKey, string[]>;
 
   return { range, days, store, sa, gfa, derived, series, lastCollectedAt, usedDemo, missingBrandIds: brandIds.filter((b) => !hasData.has(b)), storeMissingDays };

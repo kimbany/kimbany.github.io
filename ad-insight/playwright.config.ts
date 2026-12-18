@@ -17,5 +17,7 @@ export default defineConfig({
     url: `http://localhost:${PORT}/api/health`,
     reuseExistingServer: true,
     timeout: 120_000,
+    // 데모 시드는 2026-12-13 까지라 '오늘'을 고정해야 날짜가 지나도 같은 결과가 나온다
+    env: { ...(process.env as Record<string, string>), APP_TODAY: process.env.APP_TODAY ?? "2026-12-14" },
   },
 });

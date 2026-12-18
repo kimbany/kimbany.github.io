@@ -5,7 +5,7 @@ import { type CampaignPerf, type PeriodDailyAverage, compareEvent } from "@/lib/
 import type { VerificationFacts } from "@/lib/agency/verify";
 import { shortDate } from "@/lib/format";
 import { activeSources, appMode } from "./mode";
-import { daysBetween } from "./period";
+import { addDays, daysBetween, seoulToday } from "./period";
 import { getPeriodSummary } from "./summary";
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
@@ -52,6 +52,27 @@ async function periodAverage(brandId: string, start: string, end: string, label:
   };
 }
 
+/**
+ * 행사가 아직 진행 중이면 '행사 후'를 어제까지로 줄인다 (오늘 · 앞으로의 날짜는 숫자가 없으므로).
+ * 행사가 아직 시작 전이면 notStarted.
+ */
+export function effectiveWindow(w: EventWindow, today = process.env.APP_TODAY ?? seoulToday()) {
+  const yesterday = addDays(today, -1);
+  const clipped = w.postEnd > yesterday;
+  return { window: { ...w, postEnd: clipped ? yesterday : w.postEnd }, clipped, notStarted: w.postStart > yesterday, originalEnd: w.postEnd };
+}
+
+/** 비교가 안 될 때, 행사 전 · 후 각각 매출 숫자가 빠진 날짜 */
+export async function eventDataGaps(brandId: string, w: EventWindow) {
+  const eff = effectiveWindow(w);
+  if (eff.notStarted) return { notStarted: true, pre: [] as string[], post: [] as string[] };
+  const [pre, post] = await Promise.all([
+    getPeriodSummary([brandId], { start: w.preStart, end: w.preEnd }),
+    getPeriodSummary([brandId], { start: eff.window.postStart, end: eff.window.postEnd }),
+  ]);
+  return { notStarted: false, pre: pre.storeMissingDays.grossSales, post: post.storeMissingDays.grossSales };
+}
+
 export async function loadEventComparison(brandId: string, w: EventWindow) {
   const pre = await periodAverage(brandId, w.preStart, w.preEnd, `행사 전 (${shortDate(w.preStart)}~${shortDate(w.preEnd)}) 일평균`);
   const post = await periodAverage(brandId, w.postStart, w.postEnd, `행사 후 (${shortDate(w.postStart)}~${shortDate(w.postEnd)}) 일평균`);
@@ -96,8 +117,11 @@ export async function loadVerificationFacts(brandId: string, window?: Partial<Ev
     where: { brandId, source: { in: activeSources() } },
     orderBy: { startDate: "desc" },
   });
-  const cfg = { ...((promo?.comparison ?? {}) as Partial<EventWindow>), ...window } as EventWindow;
-  if (!cfg.preStart || !cfg.postStart) return fallbackRange ? rangeFacts(brand.name, brandId, fallbackRange) : null;
+  const raw = { ...((promo?.comparison ?? {}) as Partial<EventWindow>), ...window } as EventWindow;
+  if (!raw.preStart || !raw.postStart) return fallbackRange ? rangeFacts(brand.name, brandId, fallbackRange) : null;
+  const eff = effectiveWindow(raw);
+  if (eff.notStarted) return fallbackRange ? rangeFacts(brand.name, brandId, fallbackRange) : null;
+  const cfg = eff.window;
 
   const comparison = await loadEventComparison(brandId, cfg);
   const campaignStart = cfg.preStart;
