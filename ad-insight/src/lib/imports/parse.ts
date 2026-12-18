@@ -128,6 +128,42 @@ export function parseRows(rows: Row[], def: ReportTypeDef, mapping: Record<strin
   return { rows: out, errors, periodStart: dates[0] ?? null, periodEnd: dates.at(-1) ?? null, skipped };
 }
 
+const PATH_COL = /^경로/;
+const RANGE_DATE = /~/;
+
+/**
+ * 스마트스토어 '유입 경로별' 파일 정리. 날짜마다 '전체' 줄(모든 경로 합) 하나와 경로별 줄이 여러 개 있다.
+ * 일별 매출에는 '전체' 줄만 쓴다. 경로별 줄과 기간 합계 줄(날짜에 '~')은 빈 줄로 바꿔 건너뛴다
+ * (줄 번호가 원본과 같게 남도록 지우지 않는다). 경로 칸은 빼서 '전체' 글자가 합계 줄로 오해받지 않게 한다.
+ * 경로 칸이 없는 파일이면 null.
+ */
+export function pickChannelTotals(
+  headers: string[],
+  rows: Row[],
+): { headers: string[]; rows: Row[]; channelRows: number; rangeRows: number; dailyRows: number } | null {
+  const pathCols = headers.filter((h) => PATH_COL.test(h.trim()));
+  if (!pathCols.length) return null;
+  const dateCol = headers.find((h) => /날짜|일자|기간/.test(h));
+  let channelRows = 0;
+  let rangeRows = 0;
+  let dailyRows = 0;
+  const out = rows.map((r) => {
+    const isTotal = pathCols.every((c) => String(r[c] ?? "").trim() === "전체");
+    const isRange = dateCol ? RANGE_DATE.test(String(r[dateCol] ?? "")) : false;
+    if (!isTotal) {
+      if (Object.values(r).some((v) => String(v ?? "").trim() !== "")) channelRows++;
+      return {} as Row;
+    }
+    if (isRange) {
+      rangeRows++;
+      return {} as Row;
+    }
+    dailyRows++;
+    return Object.fromEntries(Object.entries(r).filter(([k]) => !pathCols.includes(k)));
+  });
+  return { headers: headers.filter((h) => !pathCols.includes(h)), rows: out, channelRows, rangeRows, dailyRows };
+}
+
 /** 고른 보고서 종류가 파일 내용과 맞지 않아 보이면 쉬운 말로 알려 준다 (예: 광고 보고서를 매출로 올리려 할 때) */
 export function typeMismatch(headers: string[], defKey: string): string | null {
   const hasCampaign = headers.some((h) => h.includes("캠페인"));

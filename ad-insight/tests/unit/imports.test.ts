@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { autoMap, parseDate, parseNumber, parseRows } from "@/lib/imports/parse";
+import { autoMap, parseDate, parseNumber, parseRows, pickChannelTotals } from "@/lib/imports/parse";
 import { reportType } from "@/lib/imports/report-types";
 
 const sa = reportType("SA_CAMPAIGN_DAILY")!;
@@ -86,5 +86,40 @@ describe("스토어 파일: 방문수만 있어도 된다", () => {
     expect(ok.errors).toEqual([]);
     expect(ok.rows[0].values.visits).toBe("120");
     expect(parseRows(rows, store, { date: "날짜" }).errors[0].message).toContain("숫자 칸");
+  });
+});
+
+describe("유입 경로별 파일", () => {
+  const headers = ["날짜", "경로(1단계)", "경로(2단계)", "경로(3단계)", "방문수", "상품결제건수"];
+  const row = (d: string, a: string, b: string, c: string, v: string, p: string) =>
+    ({ 날짜: d, "경로(1단계)": a, "경로(2단계)": b, "경로(3단계)": c, 방문수: v, 상품결제건수: p });
+
+  it("날짜별 '전체' 줄만 남기고 경로별 줄 · 기간 합계 줄은 건너뛴다", () => {
+    const rows = [
+      row("2026-11-18~2026-12-17", "전체", "전체", "전체", "7433", "230"),
+      row("2026-11-18", "전체", "전체", "전체", "224", "9"),
+      row("2026-11-18", "네이버 광고", "검색 광고", "쇼핑검색광고", "108", "3"),
+      row("2026-11-18", "직유입", "-", "-", "20", "0"),
+      row("2026-11-19", "네이버 광고", "검색 광고", "쇼핑검색광고", "90", "1"),
+      row("2026-11-19", "전체", "전체", "전체", "180", "4"),
+    ];
+    const ch = pickChannelTotals(headers, rows)!;
+    expect(ch).toMatchObject({ dailyRows: 2, channelRows: 3, rangeRows: 1 });
+    expect(ch.headers).toEqual(["날짜", "방문수", "상품결제건수"]);
+    const def = reportType("STORE_DAILY")!;
+    const r = parseRows(ch.rows, def, { date: "날짜", visits: "방문수" });
+    expect(r.errors).toEqual([]);
+    expect(r.skipped).toBe(0);
+    expect(r.rows.map((x) => [x.values.date, x.values.visits])).toEqual([["2026-11-18", "224"], ["2026-11-19", "180"]]);
+    expect(r.rows.map((x) => x.rowNo)).toEqual([3, 7]); // 원본 줄 번호 유지
+  });
+
+  it("기간 합계만 있는 파일은 일별 줄이 0개", () => {
+    const ch = pickChannelTotals(headers, [row("2026-12-03~2026-12-09", "전체", "전체", "전체", "1158", "41")])!;
+    expect(ch.dailyRows).toBe(0);
+  });
+
+  it("경로 칸이 없으면 손대지 않는다", () => {
+    expect(pickChannelTotals(["날짜", "방문수"], [{ 날짜: "2026-11-18", 방문수: "1" }])).toBeNull();
   });
 });
