@@ -32,8 +32,17 @@ export async function buildAiContext(brandIds: string[], range: DateRange) {
       };
     }),
   );
+  // 실제 연결 상태 (답변의 '더 필요한 데이터'를 지어내지 않도록)
+  const creds = await prisma.apiCredential.findMany({ where: { brandId: { in: brandIds }, lastTestOk: true } });
+  const connections = {
+    commerce: creds.some((c) => c.kind === "NAVER_COMMERCE"),
+    searchAd: creds.some((c) => c.kind === "NAVER_SEARCHAD"),
+    gfa: sum.gfa.spend.value !== null,
+    visits: sum.store.visits.value !== null,
+  };
   return {
     period: range,
+    connections,
     brands: brands.map((b) => b.name),
     summary: {
       grossSales: s(sum.store.grossSales.value),

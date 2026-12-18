@@ -111,12 +111,12 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
         </div>
       )}
       <Card>
-        <CardHeader title="아직 판단할 수 없는 알림" desc="이 알림들은 필요한 데이터가 연결되면 동작해요. 없는 데이터로 '정상'이라고 하지 않아요." />
+        <CardHeader title="아직 판단할 수 없는 알림" desc="데이터가 없거나 규칙이 아직 준비 중인 알림이에요. 확인하지 않은 것을 '정상'이라고 하지 않아요." />
         <ul className="divide-y divide-line text-[13px]">
           {needs.map((n) => (
             <li key={n.kind} className="flex flex-wrap justify-between gap-2 px-4 py-2">
               <span>{n.label}</span>
-              <span className="text-muted">필요: {n.need}</span>
+              <span className="text-muted">{n.need}</span>
             </li>
           ))}
         </ul>

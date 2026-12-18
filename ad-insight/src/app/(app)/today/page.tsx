@@ -59,7 +59,7 @@ export default async function TodayPage() {
       </Card>
       <Card>
         <CardHeader title="시간대별 흐름" />
-        <p className="p-4 text-[13px] text-muted">시간대별 광고비 · 매출은 검색광고 API(시간대 통계)와 커머스 API 를 연결하면 보여요. 지금은 연결 전이라 보여 드리지 않아요.</p>
+        <p className="p-4 text-[13px] text-muted">시간대별 광고비 · 매출은 아직 준비 중이에요. 지금은 하루 단위 숫자만 가져와요.</p>
       </Card>
     </div>
   );

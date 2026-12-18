@@ -53,15 +53,15 @@ export interface NewAlert {
 }
 
 const NEEDS: Record<string, string> = {
-  CVR_DROP: "일별 방문 · 결제 데이터 (스마트스토어 통계 업로드 또는 커머스 API)",
-  CPC_SPIKE: "일별 검색광고 클릭 데이터 (검색광고 API 연결)",
-  CTR_DROP: "일별 검색광고 노출 · 클릭 데이터 (검색광고 API 연결)",
-  SOLDOUT_AD_SPEND: "상품 재고 · 판매 상태 (커머스 API 상품 조회)",
+  CVR_DROP: "결제건수(커머스 API)와 방문수(통계 파일)는 들어와요. 이 알림 규칙은 아직 만들지 않았어요",
+  CPC_SPIKE: "검색광고 클릭 숫자는 들어와요. 이 알림 규칙은 아직 만들지 않았어요",
+  CTR_DROP: "검색광고 노출 · 클릭 숫자는 들어와요. 이 알림 규칙은 아직 만들지 않았어요",
+  SOLDOUT_AD_SPEND: "상품 재고 · 품절 상태 (지금은 주문만 가져오고 재고는 안 가져와요)",
   MAIN_PRODUCT_AD_OFF: "광고 소재별 상품 연결 정보 (검색광고 API)",
-  LOW_STOCK: "상품 재고 (커머스 API 상품 조회)",
+  LOW_STOCK: "상품 재고 (지금은 주문만 가져오고 재고는 안 가져와요)",
   BUDGET_EARLY_EXHAUST: "시간대별 광고비 (검색광고 API 시간대 통계)",
-  DISCOUNT_AFTER_EVENT: "상품 할인 일정 (커머스 API 상품 조회)",
-  REFUND_SPIKE: "상품별 취소 · 환불 (커머스 API 주문 조회)",
+  DISCOUNT_AFTER_EVENT: "상품 할인 일정 (아직 가져오지 않아요)",
+  REFUND_SPIKE: "상품별 취소 · 환불 숫자는 주문으로 들어와요. 이 알림 규칙은 아직 만들지 않았어요",
 };
 
 function avg(xs: (number | null)[]) {

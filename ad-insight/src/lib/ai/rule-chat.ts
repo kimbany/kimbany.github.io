@@ -6,6 +6,7 @@ import { percent, won } from "@/lib/format";
 
 type Ctx = {
   period: { start: string; end: string };
+  connections?: { commerce: boolean; searchAd: boolean; gfa: boolean; visits: boolean };
   summary: { grossSales: string | null; netSales: string | null; adSpend: string | null; adRevenueSimpleSum: string | null; adCostRatioPct: string | null; mer: string | null };
   brandsDetail: ({
     brand: string;
@@ -24,7 +25,15 @@ const has = (q: string, ...words: string[]) => words.some((w) => q.includes(w));
 export function ruleAnswer(question: string, ctx: Ctx): ChatAnswer {
   const q = question.replace(/\s+/g, "");
   const b = ctx.brandsDetail.filter((x): x is NonNullable<typeof x> => x !== null);
-  const neededData = b.some((x) => !x.costRegistered) ? ["상품 원가 (상품 원가 관리 화면)", "주문 · 옵션 상세 (스마트스토어 커머스 API 연결)"] : [];
+  // 실제로 빠진 것만 '더 필요한 데이터'에 적는다
+  const cn = ctx.connections;
+  const neededData = [
+    b.some((x) => !x.costRegistered) ? "상품 원가 (상품 원가 관리 화면)" : null,
+    cn && !cn.commerce ? "주문 · 옵션 상세 (설정에서 스마트스토어 커머스 API 연결)" : null,
+    cn && !cn.searchAd ? "검색광고 숫자 (설정에서 검색광고 API 연결)" : null,
+    cn && !cn.gfa ? "GFA 광고비 (데이터 관리에서 GFA 보고서 업로드)" : null,
+    cn && !cn.visits ? "이 기간 방문수 (데이터 관리에서 스마트스토어 통계 파일 업로드)" : null,
+  ].filter((x): x is string => x !== null);
   const period = `${ctx.period.start} ~ ${ctx.period.end}`;
   const base: ChatAnswer = { answer: "", checked: [], criteria: [], conclusion: "", facts: [], estimates: [], hypotheses: [], neededData, links: [] };
   if (!b.length) {
@@ -137,7 +146,11 @@ export function ruleAnswer(question: string, ctx: Ctx): ChatAnswer {
     ],
     conclusion: findings.length ? `먼저 볼 것은 ${findings.length}가지예요: ${findings.map((f) => f.split(/[.:]/)[0]).join(" / ")}.` : "지금 규칙에 걸린 문제는 없어요.",
     facts,
-    hypotheses: ["노출 → 클릭 → 방문 → 구매 단계 중 어디서 빠지는지는 검색광고 API 와 스마트스토어 방문 데이터를 연결하면 더 정확히 볼 수 있어요."],
+    hypotheses: [
+      cn && cn.searchAd && cn.visits
+        ? "노출 → 클릭 → 방문 → 구매 중 어디서 손님이 빠지는지는 검색광고 SA 화면(클릭률 · 클릭당 비용)과 대시보드 구매전환율을 함께 보면 짐작할 수 있어요. 단계별로 정확히 이어 붙인 분석은 아직 이 답변에 없어요."
+        : "노출 → 클릭 → 방문 → 구매 중 어디서 빠지는지는 검색광고 숫자와 스마트스토어 방문수가 모두 있어야 볼 수 있어요.",
+    ],
     links: [{ label: "통합 대시보드", href: "/dashboard" }, { label: "검색광고 캠페인", href: "/sa" }],
   };
 }

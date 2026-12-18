@@ -62,3 +62,17 @@ describe("규칙 답변: 행사 등록 없이 기간 숫자만 있어도", () =>
     expect(a.checked[0]).toContain("2026-12-11");
   });
 });
+
+describe("규칙 답변: 더 필요한 데이터는 실제로 빠진 것만", () => {
+  const detail = [{ brand: "귤타민", mustWatch: [], campaigns: [], lowCampaigns: [], lowCampaignSpend: "0", eventDiagnosis: [], costRegistered: false }];
+  const summary = { grossSales: "1", netSales: "1", adSpend: "1", adRevenueSimpleSum: "1", adCostRatioPct: "10", mer: "10" };
+  it("커머스 API 가 연결돼 있으면 연결하라고 하지 않는다", () => {
+    const a = ruleAnswer("왜?", { period: { start: "2026-12-11", end: "2026-12-17" }, summary, dataSource: "", brandsDetail: detail, connections: { commerce: true, searchAd: true, gfa: true, visits: true } });
+    expect(a.neededData).toEqual(["상품 원가 (상품 원가 관리 화면)"]);
+  });
+  it("빠진 연결은 알려 준다", () => {
+    const a = ruleAnswer("왜?", { period: { start: "2026-12-11", end: "2026-12-17" }, summary, dataSource: "", brandsDetail: detail, connections: { commerce: false, searchAd: true, gfa: true, visits: false } });
+    expect(a.neededData.join(" ")).toContain("커머스 API");
+    expect(a.neededData.join(" ")).toContain("방문수");
+  });
+});
