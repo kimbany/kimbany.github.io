@@ -32,14 +32,24 @@ export function AgencyForm({ brands, defaultBrand, periodDefaults, sampleText }:
     fd.set("title", title);
     fd.set("text", text);
     for (const k of ["preStart", "preEnd", "postStart", "postEnd"]) fd.set(k, val(k));
-    if (file) fd.set("file", file);
+    if (file) {
+      // 파일을 먼저 메모리로 읽어 둔다. 엑셀에서 열려 있거나 고른 뒤 수정된 파일은 브라우저가 보내다가 바로 끊기 때문.
+      try {
+        const bytes = await file.arrayBuffer();
+        fd.set("file", new Blob([bytes], { type: file.type || "application/octet-stream" }), file.name);
+      } catch {
+        setError("파일을 읽지 못했어요. 엑셀에서 이 파일이 열려 있으면 닫고, 파일을 '빼기'로 뺀 뒤 다시 골라 주세요.");
+        setBusy(false);
+        return;
+      }
+    }
     const started = Date.now();
     try {
-      const res = await fetch("/api/agency/verify", { method: "POST", body: fd }).catch(() => {
+      const res = await fetch("/api/report-check", { method: "POST", body: fd }).catch(() => {
         const sec = Math.round((Date.now() - started) / 1000);
         throw new Error(
           `서버와 연결이 끊겼어요 (누르고 ${sec}초 뒤). '검증 기록'에 결과가 새로 생겼는지 먼저 봐 주세요. 없으면 잠시 뒤 다시 눌러 주시고, 또 끊기면 이 문구(초 포함)를 알려 주세요.` +
-            (sec < 3 ? " 금방 끊겼다면 광고 차단 프로그램(애드블록 등)이 막았을 수 있어요. 이 사이트에서는 꺼 주세요." : ""),
+            (sec < 3 ? " 금방 끊겼다면 엑셀에서 파일이 열려 있는지 확인하고 파일을 다시 골라 주세요. 광고 차단 프로그램(애드블록 등)을 쓰면 이 사이트에서는 꺼 주세요." : ""),
         );
       });
       const j = await res.json().catch(() => ({ error: `서버 응답을 읽지 못했어요 (${res.status}). 잠시 뒤 다시 시도해 주세요.` }));
