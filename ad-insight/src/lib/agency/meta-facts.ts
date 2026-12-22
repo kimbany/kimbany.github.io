@@ -33,7 +33,7 @@ export async function loadMetaFacts(brandId: string, rep: MetaReport): Promise<M
             clicks: add(mine, "clicks"),
             days: new Set(rows.map((r) => iso(r.statDate))).size,
             // 한 줄이라도 나눠진 숫자가 없으면 합계를 내지 않는다 (빠진 날을 0 으로 치지 않게)
-            split: mine.length && mine.every((r) => r.clickConversions !== null && r.viewConversions !== null)
+            split: mine.length && mine.every((r) => r.clickConversions != null && r.viewConversions != null)
               ? { clickPurchases: add(mine, "clickConversions"), clickValue: add(mine, "clickRevenue"), viewPurchases: add(mine, "viewConversions"), viewValue: add(mine, "viewRevenue") }
               : null,
           }

@@ -269,8 +269,8 @@ export async function scheduleJobs(now = new Date()) {
 async function scheduleBackfill(c: { id: string; brandId: string }, kind: string) {
   const total = Number(process.env.BACKFILL_DAYS ?? 60);
   const today = seoulToday();
-  // 메타는 '클릭 · 조회 구매'를 받기 시작하면서 지난 기간을 한 번 더 받는다 (backfill2)
-  const marker = `${kind}:${c.id}:${kind === "META_STATS" ? "backfill2" : "backfill"}`;
+  // 메타는 '클릭 · 조회 구매'를 받기 시작하면서 지난 기간을 한 번 더 받는다 (backfill3: 구매 0건인 날 처리를 고친 뒤)
+  const marker = `${kind}:${c.id}:${kind === "META_STATS" ? "backfill3" : "backfill"}`;
   if (await prisma.syncJob.findFirst({ where: { dedupeKey: `${marker}:0` } })) return 0;
   let n = 0;
   for (let i = 0; i * 15 < total; i++) {

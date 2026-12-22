@@ -39,7 +39,7 @@ describe("메타 광고 API (읽기 전용)", () => {
       view: null,
     });
     expect(pickPurchase([{ action_type: "omni_purchase", value: "4" }, { action_type: "offsite_conversion.fb_pixel_purchase", value: "3" }], []).type).toBe("omni_purchase");
-    expect(pickPurchase(undefined, undefined)).toEqual({ type: null, count: "0", value: "0", click: null, view: null });
+    expect(pickPurchase(undefined, undefined)).toEqual({ type: null, count: "0", value: "0", click: { count: "0", value: "0" }, view: { count: "0", value: "0" } });
   });
 
   it("구매를 클릭 후 7일 · 조회 후 1일로 나눠 읽는다 (나눈 값이 없으면 null)", () => {
@@ -49,8 +49,10 @@ describe("메타 광고 API (읽기 전용)", () => {
     );
     expect(p.click).toEqual({ count: "7", value: "220000" });
     expect(p.view).toEqual({ count: "3", value: "80000" });
-    // 조회 구매가 없는 날은 메타가 칸을 빼고 줄 수 있다 → 그 칸만 없으면 모름(null)
-    expect(pickPurchase([{ action_type: "omni_purchase", value: "2", "7d_click": "2" }], [{ action_type: "omni_purchase", value: "1", "7d_click": "1" }]).view).toBeNull();
+    // 조회 구매가 없으면 메타가 1d_view 칸을 뺀다 → 0
+    expect(pickPurchase([{ action_type: "omni_purchase", value: "2", "7d_click": "2" }], [{ action_type: "omni_purchase", value: "1", "7d_click": "1" }]).view).toEqual({ count: "0", value: "0" });
+    // 구매가 있는데 기간 칸이 하나도 없으면 모름
+    expect(pickPurchase([{ action_type: "omni_purchase", value: "2" }], [{ action_type: "omni_purchase", value: "100" }]).click).toBeNull();
     const m = mapInsightRow({ actions: [{ action_type: "omni_purchase", value: "10", "7d_click": "7", "1d_view": "3" }], action_values: [{ action_type: "omni_purchase", value: "300000", "7d_click": "220000", "1d_view": "80000" }], date_start: "2026-12-20", date_stop: "2026-12-20" });
     expect(m).toMatchObject({ clickConversions: "7", clickRevenue: "220000", viewConversions: "3", viewRevenue: "80000" });
   });

@@ -99,10 +99,13 @@ export function pickPurchase(actions: ActionStat[] | undefined, values: ActionSt
     const a = actions?.find((x) => x.action_type === t);
     const v = values?.find((x) => x.action_type === t);
     if (a || v) {
-      // 나눠 준 값이 있을 때만 (없으면 null = 모름. 0 으로 채우지 않음)
-      const has = (x: ActionStat | undefined, k: "7d_click" | "1d_view") => (x ? (x[k] ?? null) : "0");
-      const split = [has(a, "7d_click"), has(v, "7d_click"), has(a, "1d_view"), has(v, "1d_view")];
-      const ok = split.every((x) => x !== null);
+      // 메타는 0 인 기간 칸을 빼고 준다 (예: 보기만 한 구매가 없으면 1d_view 가 없음) → 한 칸이라도 있으면 없는 칸은 0.
+      // 구매가 있는데 기간 칸이 하나도 없을 때만 '모름'(null)으로 둔다.
+      const keyed = (x: ActionStat | undefined) => !!x && (x["7d_click"] !== undefined || x["1d_view"] !== undefined);
+      const nonzero = (x: ActionStat | undefined) => !!x && Number(x.value) !== 0;
+      const ok = (keyed(a) || !nonzero(a)) && (keyed(v) || !nonzero(v));
+      const get = (x: ActionStat | undefined, k: "7d_click" | "1d_view") => x?.[k] ?? "0";
+      const split = [get(a, "7d_click"), get(v, "7d_click"), get(a, "1d_view"), get(v, "1d_view")];
       return {
         type: t,
         count: a?.value ?? "0",
@@ -112,7 +115,8 @@ export function pickPurchase(actions: ActionStat[] | undefined, values: ActionSt
       };
     }
   }
-  return { type: null, count: "0", value: "0", click: null, view: null };
+  // 구매가 없는 날: 나눠도 둘 다 0
+  return { type: null, count: "0", value: "0", click: { count: "0", value: "0" }, view: { count: "0", value: "0" } };
 }
 
 const num = (s: string | undefined) => (s && /^-?\d+(\.\d+)?$/.test(s) ? s : "0");

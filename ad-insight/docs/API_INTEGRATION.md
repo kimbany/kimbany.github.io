@@ -66,8 +66,10 @@
   `actions` · `action_values` 의 각 항목에 `7d_click` · `1d_view` 값이 붙는다. `value` 는 "Metric value of default attribution window"
   (기본 = 광고 세트 기여 설정, 문서상 default = `["7d_click","1d_view"]`) 그대로라 기존 합계는 바뀌지 않는다.
   출처: developers.facebook.com/docs/marketing-api/reference/ad-account/insights/ · /reference/ads-action-stats/ (v27.0).
-  저장: AdDailyStat `clickConversions` · `clickRevenue` · `viewConversions` · `viewRevenue` (칸이 없으면 null, 0 으로 채우지 않음).
-  지난 기간은 `META_STATS:<id>:backfill2` 로 60일을 한 번 더 받는다.
+  메타는 값이 0 인 기간 칸을 응답에서 뺀다. 그래서 한 칸이라도 있으면 없는 칸은 0, 구매가 없는 날은 둘 다 0,
+  구매가 있는데 기간 칸이 하나도 없을 때만 null(모름)로 저장한다.
+  저장: AdDailyStat `clickConversions` · `clickRevenue` · `viewConversions` · `viewRevenue`.
+  지난 기간은 `META_STATS:<id>:backfill3` 으로 60일을 한 번 더 받는다.
 
 ## 3-2. 카페24 (몽프루이 자사몰) — `src/lib/integrations/cafe24`
 공식 문서: developers.cafe24.com (Admin API 인증 OAuth 2.0, getOrders 스펙, Cafe24 Analytics API 베타), 2026-12 확인
