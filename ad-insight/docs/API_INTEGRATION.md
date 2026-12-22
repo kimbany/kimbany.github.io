@@ -62,6 +62,13 @@
 - 오류: 190 = 토큰 문제(다시 안 함), 10 · 200번대 = 권한, 4 · 17 · 613 · 80000번대 · 429 = 한도 → 나중에 다시. 응답 · 오류 문구에서 토큰은 가림.
 - 2026-12-22 실제 광고 계정으로 연결 테스트 통과.
 
+- **구매를 클릭 · 조회로 나눔** (2026-12-22 문서 확인): insights 에 `action_attribution_windows=["7d_click","1d_view"]` 를 넘기면
+  `actions` · `action_values` 의 각 항목에 `7d_click` · `1d_view` 값이 붙는다. `value` 는 "Metric value of default attribution window"
+  (기본 = 광고 세트 기여 설정, 문서상 default = `["7d_click","1d_view"]`) 그대로라 기존 합계는 바뀌지 않는다.
+  출처: developers.facebook.com/docs/marketing-api/reference/ad-account/insights/ · /reference/ads-action-stats/ (v27.0).
+  저장: AdDailyStat `clickConversions` · `clickRevenue` · `viewConversions` · `viewRevenue` (칸이 없으면 null, 0 으로 채우지 않음).
+  지난 기간은 `META_STATS:<id>:backfill2` 로 60일을 한 번 더 받는다.
+
 ## 3-2. 카페24 (몽프루이 자사몰) — `src/lib/integrations/cafe24`
 공식 문서: developers.cafe24.com (Admin API 인증 OAuth 2.0, getOrders 스펙, Cafe24 Analytics API 베타), 2026-12 확인
 - **읽기 전용.** 허용 목록: `POST /api/v2/oauth/token`, `GET /api/v2/admin/orders`, `GET https://ca-api.cafe24data.com/visitors/view`.

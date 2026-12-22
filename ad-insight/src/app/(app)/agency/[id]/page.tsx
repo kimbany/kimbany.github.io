@@ -7,6 +7,8 @@ import { prisma } from "@/lib/db/client";
 import { assertBrandAccess, requireSession } from "@/lib/auth/session";
 import { VERDICT_INFO, type Verdict, type VerificationResult } from "@/lib/agency/verify";
 import type { AgencyAi } from "@/lib/agency/ai";
+import type { MetaAttribution } from "@/lib/agency/meta-report";
+import { AttributionTable } from "@/components/agency/attribution-table";
 
 const ICON = { good: CheckCircle2, bad: XCircle, warn: CircleAlert, neutral: HelpCircle } as const;
 
@@ -33,7 +35,7 @@ export default async function AgencyResultPage({ params }: { params: Promise<{ i
   } catch {
     notFound();
   }
-  const r = report.verifications[0].result as unknown as VerificationResult & { ai?: AgencyAi | null; aiError?: string | null };
+  const r = report.verifications[0].result as unknown as VerificationResult & { ai?: AgencyAi | null; aiError?: string | null; attribution?: MetaAttribution | null };
   const aiByClaim = new Map((r.ai?.claimComments ?? []).map((c) => [c.claimId, c.comment]));
   const counts = r.claims.reduce<Record<string, number>>((a, c) => ({ ...a, [VERDICT_INFO[c.verdict].tone]: (a[VERDICT_INFO[c.verdict].tone] ?? 0) + 1 }), {});
 
@@ -67,6 +69,8 @@ export default async function AgencyResultPage({ params }: { params: Promise<{ i
         </ul>
         {r.aiError ? <p className="mt-2 text-[12px] text-warn">{r.aiError}</p> : null}
       </Card>
+
+      {r.attribution ? <AttributionTable a={r.attribution} /> : null}
 
       {/* 2. 진짜 살펴봐야 할 것 */}
       <Card>

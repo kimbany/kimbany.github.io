@@ -119,7 +119,15 @@ export interface MetaWeekFacts {
   start: string;
   end: string;
   /** 메타 API: 보고서에 나온 캠페인 이름과 같은 캠페인의 합계 (없으면 null = 그 주 API 숫자 없음) */
-  api: { spend: Decimal; purchases: Decimal; value: Decimal; clicks: Decimal; days: number } | null;
+  api: {
+    spend: Decimal;
+    purchases: Decimal;
+    value: Decimal;
+    clicks: Decimal;
+    days: number;
+    /** 구매 중 클릭 후 7일 · 조회 후 1일 (하루라도 나눠진 숫자가 없으면 null) */
+    split?: { clickPurchases: Decimal; clickValue: Decimal; viewPurchases: Decimal; viewValue: Decimal } | null;
+  } | null;
   /** 메타 API: 보고서에 없는 캠페인 (대행 외로 뺀 것 등) */
   otherCampaigns: { name: string; spend: Decimal; purchases: Decimal; value: Decimal }[];
   /** 카페24 실제 (그 주 모든 날 숫자가 있을 때만) */
@@ -146,7 +154,21 @@ function Decimal_max(a: Decimal, b: Decimal) {
 }
 const isConversion = (r: MetaReportRow) => !/트래픽|traffic|도달|인지|awareness|reach/i.test(r.objective);
 
-export function verifyMetaReport(rep: MetaReport, facts: MetaFacts): VerificationResult {
+export interface MetaAttributionRow {
+  label: string;
+  spend: string;
+  clickPurchases: string;
+  clickValue: string;
+  viewPurchases: string;
+  viewValue: string;
+}
+/** 화면 표용 (주마다 · 합계). 저장할 때 문자열로 */
+export interface MetaAttribution {
+  weeks: MetaAttributionRow[];
+  total: MetaAttributionRow;
+}
+
+export function verifyMetaReport(rep: MetaReport, facts: MetaFacts): VerificationResult & { attribution: MetaAttribution | null } {
   const claims: ClaimResult[] = [];
   const checks: CheckItem[] = [];
   const mustWatch: WatchItem[] = [];
@@ -302,6 +324,60 @@ export function verifyMetaReport(rep: MetaReport, facts: MetaFacts): Verificatio
     });
   }
 
+  // ③-2 클릭해서 산 것 vs 보기만 하고 산 것 (메타 API)
+  const splitWeeks = rep.weeks
+    .map((w) => ({ w, f: facts.weeks.find((x) => x.start === w.start && x.end === w.end)?.api }))
+    .filter((x): x is { w: (typeof rep.weeks)[number]; f: NonNullable<MetaWeekFacts["api"]> & { split: NonNullable<NonNullable<MetaWeekFacts["api"]>["split"]> } } => !!x.f?.split);
+  const attribution: MetaAttribution | null = splitWeeks.length
+    ? (() => {
+        const t = splitWeeks.reduce(
+          (a, { f }) => ({
+            spend: a.spend.plus(f.spend),
+            cp: a.cp.plus(f.split.clickPurchases),
+            cv: a.cv.plus(f.split.clickValue),
+            vp: a.vp.plus(f.split.viewPurchases),
+            vv: a.vv.plus(f.split.viewValue),
+          }),
+          { spend: D(0), cp: D(0), cv: D(0), vp: D(0), vv: D(0) },
+        );
+        return {
+          weeks: splitWeeks.map(({ w, f }) => ({
+            label: w.label,
+            spend: f.spend.toString(),
+            clickPurchases: f.split.clickPurchases.toString(),
+            clickValue: f.split.clickValue.toString(),
+            viewPurchases: f.split.viewPurchases.toString(),
+            viewValue: f.split.viewValue.toString(),
+          })),
+          total: { label: "합계", spend: t.spend.toString(), clickPurchases: t.cp.toString(), clickValue: t.cv.toString(), viewPurchases: t.vp.toString(), viewValue: t.vv.toString() },
+        };
+      })()
+    : null;
+  if (attribution) {
+    const t = attribution.total;
+    const all = D(t.clickPurchases).plus(t.viewPurchases);
+    const viewShare = div(D(t.viewPurchases), all);
+    const viewHigh = viewShare.ok && viewShare.value.gte(0.3);
+    checks.push({
+      key: "click-vs-view",
+      label: "클릭해서 산 것 vs 보기만 하고 산 것",
+      verdict: viewHigh ? "NEEDS_CHECK" : "WELL_SUPPORTED",
+      easy: viewHigh
+        ? `메타 구매 중 ${percent(viewShare.ok ? viewShare.value.times(100) : 0, 0)}가 광고를 누르지 않고 보기만 한 사람의 구매예요. 이 사람들은 광고가 아니어도 샀을 수 있어서, 광고 효과는 '클릭해서 산 것' 기준으로 보는 게 안전해요.`
+        : "메타 구매 대부분이 광고를 눌러서 들어와 산 구매예요.",
+      evidence: [
+        ...attribution.weeks.map(
+          (w) =>
+            `${w.label}: 클릭 구매 ${num(w.clickPurchases)}건 · ${won(w.clickValue)} / 보기만 한 구매 ${num(w.viewPurchases)}건 · ${won(w.viewValue)} → 클릭만 치면 ROAS ${roasText(D(w.clickValue), D(w.spend))}`,
+        ),
+        `합계: 클릭 ${num(t.clickPurchases)}건 · 보기만 ${num(t.viewPurchases)}건 → 클릭만 치면 ROAS ${roasText(D(t.clickValue), D(t.spend))} (모두 치면 ${roasText(D(t.clickValue).plus(t.viewValue), D(t.spend))})`,
+      ],
+      criterion: "메타 API 의 보고서와 같은 캠페인. '클릭' = 광고를 누르고 7일 안에 산 것, '보기만' = 누르지 않고 광고를 본 뒤 1일 안에 산 것. 보기만 한 구매가 30% 이상이면 '추가 확인 필요'.",
+    });
+    if (viewHigh)
+      asks.push({ kind: "request", text: "보고서에 구매 · ROAS 를 '클릭 후 7일'만 따로 한 줄 더 적어 주세요.", why: "메타 구매 중 보기만 하고 산 구매가 많아서요." });
+  }
+
   // ④ 보고서에 없는 캠페인
   const others = new Map<string, Decimal>();
   for (const w of facts.weeks) for (const c of w.otherCampaigns) others.set(c.name, (others.get(c.name) ?? D(0)).plus(c.spend));
@@ -338,5 +414,11 @@ export function verifyMetaReport(rep: MetaReport, facts: MetaFacts): Verificatio
     ...checks.filter((c) => c.verdict === "EXAGGERATED" || c.verdict === "NEEDS_CHECK").slice(0, 2).map((c) => `${c.label}: ${c.easy.split(".")[0]}.`),
   ].filter(Boolean);
 
-  return { headline, summaryEasy, claims, checks, mustWatch: mustWatch.sort((a, b) => b.impactWon - a.impactWon), omittedNegatives: omitted, asks, basis, provider: "rules" };
+  if (attribution) {
+    const t = attribution.total;
+    summaryEasy.splice(2, 0, `메타 구매 중 광고를 눌러서 산 것 ${num(t.clickPurchases)}건, 보기만 하고 산 것 ${num(t.viewPurchases)}건 → 클릭만 치면 ROAS ${roasText(D(t.clickValue), D(t.spend))}.`);
+  } else if (apiWeeks) {
+    omitted.push("'클릭해서 산 것 · 보기만 하고 산 것'을 나눈 메타 숫자가 아직 없어요. 다음 수집(매시 7분) 뒤 다시 검증하면 나와요.");
+  }
+  return { attribution, headline, summaryEasy, claims, checks, mustWatch: mustWatch.sort((a, b) => b.impactWon - a.impactWon), omittedNegatives: omitted, asks, basis, provider: "rules" };
 }

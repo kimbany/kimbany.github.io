@@ -63,6 +63,24 @@ describe("메타 대행사 주간 보고서", () => {
     expect(verifyMetaReport(rep, f).claims.map((c) => c.verdict)).toEqual(["CALC_ERROR", "BASIS_DIFF"]);
   });
 
+  it("클릭해서 산 것 · 보기만 하고 산 것: 표와 판정 (보기만 30% 이상이면 확인 필요)", () => {
+    const f = facts();
+    f.weeks[0].api!.split = { clickPurchases: D(15), clickValue: D(450000), viewPurchases: D(10), viewValue: D(250000) };
+    f.weeks[1].api!.split = { clickPurchases: D(20), clickValue: D(380000), viewPurchases: D(6), viewValue: D(100000) };
+    const r = verifyMetaReport(rep, f);
+    expect(r.attribution!.total).toMatchObject({ spend: "1200000", clickPurchases: "35", viewPurchases: "16", clickValue: "830000" });
+    const c = r.checks.find((x) => x.key === "click-vs-view")!;
+    expect(c.verdict).toBe("NEEDS_CHECK");
+    expect(c.evidence.at(-1)).toContain("클릭만 치면 ROAS 69%");
+    expect(r.summaryEasy.some((s) => s.includes("보기만 하고 산 것 16건"))).toBe(true);
+  });
+
+  it("나눈 숫자가 없으면 표를 만들지 않고 '다음 수집 뒤' 안내", () => {
+    const r = verifyMetaReport(rep, facts());
+    expect(r.attribution).toBeNull();
+    expect(r.omittedNegatives.some((o) => o.includes("다음 수집"))).toBe(true);
+  });
+
   it("메타 숫자가 없는 주는 '검증 불가'", () => {
     const r = verifyMetaReport(rep, facts([{ api: null }]));
     expect(r.claims[0].verdict).toBe("UNVERIFIABLE");

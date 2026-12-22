@@ -302,6 +302,11 @@ model AdDailyStat {
   conversionRevenue Decimal    @default(0) @db.Decimal(16, 2)
   purchaseConversions Decimal? @db.Decimal(16, 4)
   purchaseRevenue Decimal?     @db.Decimal(16, 2)
+  /// 메타: 구매 중 '클릭 후 7일'(광고를 눌러서 산 것) · '조회 후 1일'(보기만 하고 산 것). 메타가 나눠 주지 않으면 null
+  clickConversions Decimal?    @db.Decimal(16, 4)
+  clickRevenue  Decimal?       @db.Decimal(16, 2)
+  viewConversions Decimal?     @db.Decimal(16, 4)
+  viewRevenue   Decimal?       @db.Decimal(16, 2)
   avgRank       Decimal?       @db.Decimal(8, 2)
   reach         BigInt?
   /// 전환 인정 기간 · 직접/간접 등 플랫폼 집계 기준 메모

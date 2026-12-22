@@ -17,7 +17,7 @@ export async function loadMetaFacts(brandId: string, rep: MetaReport): Promise<M
       where: { brandId, platform: "META", level: "campaign", breakdown: "", statDate: { gte: new Date(w.start), lte: new Date(w.end) } },
     });
     const mine = rows.filter((r) => names.size === 0 || names.has(r.entityName ?? ""));
-    const add = (xs: typeof rows, k: "spend" | "conversions" | "conversionRevenue" | "clicks") => xs.reduce((a, r) => a.plus(D(String(r[k] ?? 0))), D(0));
+    const add = (xs: typeof rows, k: "spend" | "conversions" | "conversionRevenue" | "clicks" | "clickConversions" | "clickRevenue" | "viewConversions" | "viewRevenue") => xs.reduce((a, r) => a.plus(D(String(r[k] ?? 0))), D(0));
     const others = new Map<string, typeof rows>();
     for (const r of rows.filter((r) => !mine.includes(r))) others.set(r.entityName ?? r.entityId, [...(others.get(r.entityName ?? r.entityId) ?? []), r]);
     const s = await getPeriodSummary([brandId], { start: w.start, end: w.end });
@@ -26,7 +26,17 @@ export async function loadMetaFacts(brandId: string, rep: MetaReport): Promise<M
       start: w.start,
       end: w.end,
       api: rows.length
-        ? { spend: add(mine, "spend"), purchases: add(mine, "conversions"), value: add(mine, "conversionRevenue"), clicks: add(mine, "clicks"), days: new Set(rows.map((r) => iso(r.statDate))).size }
+        ? {
+            spend: add(mine, "spend"),
+            purchases: add(mine, "conversions"),
+            value: add(mine, "conversionRevenue"),
+            clicks: add(mine, "clicks"),
+            days: new Set(rows.map((r) => iso(r.statDate))).size,
+            // 한 줄이라도 나눠진 숫자가 없으면 합계를 내지 않는다 (빠진 날을 0 으로 치지 않게)
+            split: mine.length && mine.every((r) => r.clickConversions !== null && r.viewConversions !== null)
+              ? { clickPurchases: add(mine, "clickConversions"), clickValue: add(mine, "clickRevenue"), viewPurchases: add(mine, "viewConversions"), viewValue: add(mine, "viewRevenue") }
+              : null,
+          }
         : null,
       otherCampaigns: [...others].map(([name, xs]) => ({ name, spend: add(xs, "spend"), purchases: add(xs, "conversions"), value: add(xs, "conversionRevenue") })),
       store: { grossSales: val(s.store.grossSales), paidOrders: val(s.store.paymentCount), visits: val(s.store.visits) },

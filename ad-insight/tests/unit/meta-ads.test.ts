@@ -35,9 +35,24 @@ describe("메타 광고 API (읽기 전용)", () => {
       type: "offsite_conversion.fb_pixel_purchase",
       count: "3",
       value: "75000",
+      click: null,
+      view: null,
     });
     expect(pickPurchase([{ action_type: "omni_purchase", value: "4" }, { action_type: "offsite_conversion.fb_pixel_purchase", value: "3" }], []).type).toBe("omni_purchase");
-    expect(pickPurchase(undefined, undefined)).toEqual({ type: null, count: "0", value: "0" });
+    expect(pickPurchase(undefined, undefined)).toEqual({ type: null, count: "0", value: "0", click: null, view: null });
+  });
+
+  it("구매를 클릭 후 7일 · 조회 후 1일로 나눠 읽는다 (나눈 값이 없으면 null)", () => {
+    const p = pickPurchase(
+      [{ action_type: "omni_purchase", value: "10", "7d_click": "7", "1d_view": "3" }],
+      [{ action_type: "omni_purchase", value: "300000", "7d_click": "220000", "1d_view": "80000" }],
+    );
+    expect(p.click).toEqual({ count: "7", value: "220000" });
+    expect(p.view).toEqual({ count: "3", value: "80000" });
+    // 조회 구매가 없는 날은 메타가 칸을 빼고 줄 수 있다 → 그 칸만 없으면 모름(null)
+    expect(pickPurchase([{ action_type: "omni_purchase", value: "2", "7d_click": "2" }], [{ action_type: "omni_purchase", value: "1", "7d_click": "1" }]).view).toBeNull();
+    const m = mapInsightRow({ actions: [{ action_type: "omni_purchase", value: "10", "7d_click": "7", "1d_view": "3" }], action_values: [{ action_type: "omni_purchase", value: "300000", "7d_click": "220000", "1d_view": "80000" }], date_start: "2026-12-20", date_stop: "2026-12-20" });
+    expect(m).toMatchObject({ clickConversions: "7", clickRevenue: "220000", viewConversions: "3", viewRevenue: "80000" });
   });
 
   it("한 줄 변환: 클릭은 링크 클릭, 숫자가 아니면 0", () => {
@@ -61,6 +76,7 @@ describe("메타 광고 API (읽기 전용)", () => {
     expect(u.searchParams.get("time_increment")).toBe("1");
     expect(JSON.parse(u.searchParams.get("time_range")!)).toEqual({ since: "2026-12-20", until: "2026-12-21" });
     expect(u.searchParams.get("fields")).toContain("inline_link_clicks");
+    expect(JSON.parse(u.searchParams.get("action_attribution_windows")!)).toEqual(["7d_click", "1d_view"]);
     expect(u.searchParams.get("appsecret_proof")).toBe(createHmac("sha256", "app-secret-xyz").update(TOKEN).digest("hex"));
     expect(new URL(calls[1]).searchParams.get("after")).toBe("CUR1");
   });

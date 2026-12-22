@@ -1236,6 +1236,34 @@ export const MODELS: Record<string, ModelMeta> = {
         "kind": "scalar",
         "scale": 2
       },
+      "clickConversions": {
+        "type": "Decimal",
+        "list": false,
+        "optional": true,
+        "kind": "scalar",
+        "scale": 4
+      },
+      "clickRevenue": {
+        "type": "Decimal",
+        "list": false,
+        "optional": true,
+        "kind": "scalar",
+        "scale": 2
+      },
+      "viewConversions": {
+        "type": "Decimal",
+        "list": false,
+        "optional": true,
+        "kind": "scalar",
+        "scale": 4
+      },
+      "viewRevenue": {
+        "type": "Decimal",
+        "list": false,
+        "optional": true,
+        "kind": "scalar",
+        "scale": 2
+      },
       "avgRank": {
         "type": "Decimal",
         "list": false,

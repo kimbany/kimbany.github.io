@@ -61,8 +61,15 @@ export const INSIGHT_FIELDS = [
 
 export interface ActionStat {
   action_type: string;
+  /** 기본 기여 기간(광고 세트 설정, 보통 클릭 후 7일 + 조회 후 1일)의 값 */
   value: string;
+  /** action_attribution_windows 로 요청했을 때만: 클릭 후 7일 · 조회 후 1일 값 */
+  "7d_click"?: string;
+  "1d_view"?: string;
 }
+
+/** 구매를 나눠 받을 기여 기간 (메타 문서: default = ["7d_click","1d_view"]) */
+export const ATTRIBUTION_WINDOWS = ["7d_click", "1d_view"] as const;
 export interface InsightRow {
   campaign_id?: string;
   campaign_name?: string;
@@ -91,9 +98,21 @@ export function pickPurchase(actions: ActionStat[] | undefined, values: ActionSt
   for (const t of PURCHASE_TYPES) {
     const a = actions?.find((x) => x.action_type === t);
     const v = values?.find((x) => x.action_type === t);
-    if (a || v) return { type: t, count: a?.value ?? "0", value: v?.value ?? "0" };
+    if (a || v) {
+      // 나눠 준 값이 있을 때만 (없으면 null = 모름. 0 으로 채우지 않음)
+      const has = (x: ActionStat | undefined, k: "7d_click" | "1d_view") => (x ? (x[k] ?? null) : "0");
+      const split = [has(a, "7d_click"), has(v, "7d_click"), has(a, "1d_view"), has(v, "1d_view")];
+      const ok = split.every((x) => x !== null);
+      return {
+        type: t,
+        count: a?.value ?? "0",
+        value: v?.value ?? "0",
+        click: ok ? { count: split[0]!, value: split[1]! } : null,
+        view: ok ? { count: split[2]!, value: split[3]! } : null,
+      };
+    }
   }
-  return { type: null, count: "0", value: "0" };
+  return { type: null, count: "0", value: "0", click: null, view: null };
 }
 
 const num = (s: string | undefined) => (s && /^-?\d+(\.\d+)?$/.test(s) ? s : "0");
@@ -111,6 +130,10 @@ export function mapInsightRow(r: InsightRow) {
     conversions: num(p.count),
     conversionRevenue: num(p.value),
     purchaseType: p.type,
+    clickConversions: p.click ? num(p.click.count) : null,
+    clickRevenue: p.click ? num(p.click.value) : null,
+    viewConversions: p.view ? num(p.view.count) : null,
+    viewRevenue: p.view ? num(p.view.value) : null,
     currency: r.account_currency ?? null,
   };
 }
@@ -171,6 +194,8 @@ export class MetaAdsClient {
       time_range: JSON.stringify({ since, until }),
       time_increment: "1",
       fields: INSIGHT_FIELDS.join(","),
+      // 구매를 '클릭 후 7일' · '조회 후 1일'로 나눠 받는다. 각 값의 value 는 그대로 기본 기여 기간 값
+      action_attribution_windows: JSON.stringify(ATTRIBUTION_WINDOWS),
       limit: "500",
     };
     const out: InsightRow[] = [];

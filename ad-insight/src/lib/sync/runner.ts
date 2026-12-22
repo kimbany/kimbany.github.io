@@ -158,6 +158,10 @@ async function runMetaStats(job: { id: string; brandId: string; targetId: string
       spend: m.spend,
       conversions: m.conversions,
       conversionRevenue: m.conversionRevenue,
+      clickConversions: m.clickConversions,
+      clickRevenue: m.clickRevenue,
+      viewConversions: m.viewConversions,
+      viewRevenue: m.viewRevenue,
       freshness,
       collectedAt: new Date(),
       attributionNote: `메타 보고서 기준 (광고 세트의 기여 설정 · 조회 후 구매 포함 가능, 구매=${m.purchaseType ?? "없음"}, 클릭=링크 클릭)`,
@@ -265,7 +269,8 @@ export async function scheduleJobs(now = new Date()) {
 async function scheduleBackfill(c: { id: string; brandId: string }, kind: string) {
   const total = Number(process.env.BACKFILL_DAYS ?? 60);
   const today = seoulToday();
-  const marker = `${kind}:${c.id}:backfill`;
+  // 메타는 '클릭 · 조회 구매'를 받기 시작하면서 지난 기간을 한 번 더 받는다 (backfill2)
+  const marker = `${kind}:${c.id}:${kind === "META_STATS" ? "backfill2" : "backfill"}`;
   if (await prisma.syncJob.findFirst({ where: { dedupeKey: `${marker}:0` } })) return 0;
   let n = 0;
   for (let i = 0; i * 15 < total; i++) {
