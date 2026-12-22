@@ -3,6 +3,8 @@ import { z } from "zod";
 import { prisma } from "@/lib/db/client";
 import { assertBrandAccess, requireRole } from "@/lib/auth/session";
 import { enhanceWithAi } from "@/lib/agency/ai";
+import { loadMetaFacts } from "@/lib/agency/meta-facts";
+import { parseMetaReport, verifyMetaReport } from "@/lib/agency/meta-report";
 import { verifyAgencyReport } from "@/lib/agency/verify";
 import { withErrors } from "@/lib/api/handler";
 import { loadVerificationFacts } from "@/lib/data/event-facts";
@@ -28,15 +30,45 @@ export const POST = withErrors(async (req: Request) => {
   let text = (f.text ?? "").trim();
   let inputType = "TEXT";
   let fileName: string | undefined;
+  let metaReport: ReturnType<typeof parseMetaReport> = null;
   const file = form.get("file");
   if (file instanceof File && file.size > 0) {
-    const ex = extractReportText(file.name, Buffer.from(await file.arrayBuffer()));
+    const buf = Buffer.from(await file.arrayBuffer());
+    // 메타 광고관리자 원본 표가 들어 있는 엑셀이면 메타 숫자 · 자사몰 숫자로 검증한다
+    if (/\.xlsx?$/i.test(file.name)) metaReport = parseMetaReport(buf);
+    const ex = extractReportText(file.name, buf);
     if (!ex.ok) return NextResponse.json({ error: ex.error }, { status: 400 });
     text = [text, ex.text].filter(Boolean).join("\n\n");
     inputType = ex.inputType;
     fileName = file.name;
   }
   if (!text) return NextResponse.json({ error: "대행사 보고서 내용을 붙여넣거나 파일을 올려 주세요." }, { status: 400 });
+
+  if (metaReport) {
+    const result = verifyMetaReport(metaReport, await loadMetaFacts(f.brandId, metaReport));
+    let ai = null;
+    let aiError: string | null = null;
+    try {
+      ai = await enhanceWithAi(f.brandId, text, result);
+    } catch {
+      aiError = "AI 보충 설명을 만들지 못했어요. 규칙 기반 결과만 보여 드려요.";
+    }
+    const w = metaReport.weeks;
+    const report = await prisma.agencyReport.create({
+      data: {
+        brandId: f.brandId,
+        title: f.title?.trim() || `메타 보고서 ${w[0].start}~${w[w.length - 1].end}`,
+        inputType: "META_XLSX",
+        fileName,
+        extractedText: text.length > 200_000 ? `${text.slice(0, 200_000)}\n…(이하 생략: 보관용으로 앞부분만 저장)` : text,
+        periodStart: new Date(w[0].start),
+        periodEnd: new Date(w[w.length - 1].end),
+        verifications: { create: { result: JSON.parse(JSON.stringify({ ...result, ai, aiError })), provider: ai ? "rules+openai" : "rules" } },
+      },
+    });
+    await prisma.auditLog.create({ data: { userId: session.uid, action: "AGENCY_VERIFY", target: report.id, detail: { kind: "meta" } } });
+    return NextResponse.json({ id: report.id });
+  }
 
   const window =
     f.preStart && f.preEnd && f.postStart && f.postEnd ? { preStart: f.preStart, preEnd: f.preEnd, postStart: f.postStart, postEnd: f.postEnd } : undefined;
