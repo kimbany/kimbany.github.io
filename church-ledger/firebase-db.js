@@ -38,12 +38,39 @@ window.connectFirebase = async (config) => {
   // Firebase 비밀번호는 6자 이상이어야 해서, 핀번호 앞에 'church' 를 붙여 비밀번호로 씁니다.
   // (예: 핀번호 1234 → Firebase 비밀번호 church1234). 보안을 더해 주지는 않고 길이만 맞춥니다.
   const toPassword = (pin) => 'church' + String(pin).trim();
+  const LEDGER = window.LEDGER_EMAIL || 'ledger@church-ledger.app';
+
+  // 구글 계정으로 들어온 사람이 설정 잠금을 풀거나 핀번호를 바꿀 때, 지금 로그인을 바꾸지 않도록 따로 확인용 연결을 씁니다.
+  let pinAuth = null;
+  const pinCheck = async (pin) => {
+    if (!pinAuth) pinAuth = A.getAuth(initializeApp(config, 'pin-check'));
+    await A.signInWithEmailAndPassword(pinAuth, LEDGER, toPassword(pin));
+    return true;
+  };
+  const signInGoogle = async () => {
+    const p = new A.GoogleAuthProvider();
+    p.setCustomParameters({ prompt: 'select_account' });
+    try { return await A.signInWithPopup(auth, p); }
+    catch (e) {
+      if (e && (e.code === 'auth/popup-blocked' || e.code === 'auth/operation-not-supported-in-this-environment')) return A.signInWithRedirect(auth, p);
+      throw e;
+    }
+  };
+  A.getRedirectResult(auth).catch(() => {});
 
   return {
     db: { doc, collection },
     onAuth: (cb) => A.onAuthStateChanged(auth, cb),
-    signIn: (pin) => A.signInWithEmailAndPassword(auth, window.LEDGER_EMAIL || 'ledger@church-ledger.app', toPassword(pin)),
-    changePin: (pin) => A.updatePassword(auth.currentUser, toPassword(pin)),
+    signIn: (pin) => A.signInWithEmailAndPassword(auth, LEDGER, toPassword(pin)),
+    signInGoogle,
+    pinCheck,
+    isPinUser: (u) => !!u && u.email === LEDGER,
+    // 핀번호 계정으로 들어왔으면 그 계정, 구글로 들어왔으면 설정 잠금을 풀 때 확인한 핀번호 계정의 비밀번호를 바꿉니다.
+    changePin: (pin) => {
+      const u = auth.currentUser && auth.currentUser.email === LEDGER ? auth.currentUser : pinAuth && pinAuth.currentUser;
+      if (!u) return Promise.reject({ code: 'auth/requires-recent-login' });
+      return A.updatePassword(u, toPassword(pin));
+    },
     signOut: () => A.signOut(auth),
   };
 };
