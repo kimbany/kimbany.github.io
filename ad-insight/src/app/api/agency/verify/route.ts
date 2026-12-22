@@ -22,8 +22,12 @@ const schema = z.object({
 });
 
 export const POST = withErrors(async (req: Request) => {
+  // 어느 단계에서 오래 걸리거나 멈추는지 서버 기록(Cloud Logging)에 남긴다 (내용 · 숫자는 남기지 않음)
+  const t0 = Date.now();
+  const step = (name: string) => console.info(`[agency-verify] ${name} ${Date.now() - t0}ms`);
   const session = await requireRole("ANALYST");
   const form = await req.formData();
+  step("form");
   const f = schema.parse(Object.fromEntries([...form.entries()].filter(([, v]) => typeof v === "string")));
   await assertBrandAccess(session, f.brandId);
 
@@ -38,6 +42,7 @@ export const POST = withErrors(async (req: Request) => {
     if (/\.xlsx?$/i.test(file.name)) metaReport = parseMetaReport(buf);
     const ex = extractReportText(file.name, buf);
     if (!ex.ok) return NextResponse.json({ error: ex.error }, { status: 400 });
+    step(`file ${metaReport ? "meta" : "general"}`);
     text = [text, ex.text].filter(Boolean).join("\n\n");
     inputType = ex.inputType;
     fileName = file.name;
@@ -45,7 +50,9 @@ export const POST = withErrors(async (req: Request) => {
   if (!text) return NextResponse.json({ error: "대행사 보고서 내용을 붙여넣거나 파일을 올려 주세요." }, { status: 400 });
 
   if (metaReport) {
-    const result = verifyMetaReport(metaReport, await loadMetaFacts(f.brandId, metaReport));
+    const facts = await loadMetaFacts(f.brandId, metaReport);
+    step("meta facts");
+    const result = verifyMetaReport(metaReport, facts);
     let ai = null;
     let aiError: string | null = null;
     try {
@@ -66,6 +73,7 @@ export const POST = withErrors(async (req: Request) => {
         verifications: { create: { result: JSON.parse(JSON.stringify({ ...result, ai, aiError })), provider: ai ? "rules+openai" : "rules" } },
       },
     });
+    step("saved");
     await prisma.auditLog.create({ data: { userId: session.uid, action: "AGENCY_VERIFY", target: report.id, detail: { kind: "meta" } } });
     return NextResponse.json({ id: report.id });
   }
@@ -73,6 +81,7 @@ export const POST = withErrors(async (req: Request) => {
   const window =
     f.preStart && f.preEnd && f.postStart && f.postEnd ? { preStart: f.preStart, preEnd: f.preEnd, postStart: f.postStart, postEnd: f.postEnd } : undefined;
   const facts = await loadVerificationFacts(f.brandId, window);
+  step("facts");
   if (!facts) return NextResponse.json({ error: "비교할 기간 데이터가 없어요. 이벤트를 등록하거나 비교 기간을 입력해 주세요." }, { status: 400 });
 
   const result = verifyAgencyReport(text, facts);

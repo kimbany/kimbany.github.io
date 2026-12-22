@@ -11,8 +11,8 @@ export async function loadMetaFacts(brandId: string, rep: MetaReport): Promise<M
   const brand = await prisma.brand.findUnique({ where: { id: brandId } });
   const names = new Set(rep.rows.map((r) => r.campaign).filter(Boolean));
   const first = await prisma.adDailyStat.findFirst({ where: { brandId, platform: "META", level: "campaign", breakdown: "" }, orderBy: { statDate: "asc" } });
-  const weeks: MetaWeekFacts[] = [];
-  for (const w of rep.weeks) {
+  // 주마다 따로 읽되 한꺼번에 (순서대로 기다리면 느려서)
+  const weeks: MetaWeekFacts[] = await Promise.all(rep.weeks.map(async (w): Promise<MetaWeekFacts> => {
     const rows = await prisma.adDailyStat.findMany({
       where: { brandId, platform: "META", level: "campaign", breakdown: "", statDate: { gte: new Date(w.start), lte: new Date(w.end) } },
     });
@@ -22,7 +22,7 @@ export async function loadMetaFacts(brandId: string, rep: MetaReport): Promise<M
     for (const r of rows.filter((r) => !mine.includes(r))) others.set(r.entityName ?? r.entityId, [...(others.get(r.entityName ?? r.entityId) ?? []), r]);
     const s = await getPeriodSummary([brandId], { start: w.start, end: w.end });
     const val = (m: { value: Decimal | null }) => m.value;
-    weeks.push({
+    return {
       start: w.start,
       end: w.end,
       api: rows.length
@@ -30,7 +30,7 @@ export async function loadMetaFacts(brandId: string, rep: MetaReport): Promise<M
         : null,
       otherCampaigns: [...others].map(([name, xs]) => ({ name, spend: add(xs, "spend"), purchases: add(xs, "conversions"), value: add(xs, "conversionRevenue") })),
       store: { grossSales: val(s.store.grossSales), paidOrders: val(s.store.paymentCount), visits: val(s.store.visits) },
-    });
-  }
+    };
+  }));
   return { brandName: brand?.name ?? brandId, weeks, apiFirstDay: first ? iso(first.statDate) : null };
 }

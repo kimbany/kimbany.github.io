@@ -33,9 +33,14 @@ export function AgencyForm({ brands, defaultBrand, periodDefaults, sampleText }:
     fd.set("text", text);
     for (const k of ["preStart", "preEnd", "postStart", "postEnd"]) fd.set(k, val(k));
     if (file) fd.set("file", file);
+    const started = Date.now();
     try {
       const res = await fetch("/api/agency/verify", { method: "POST", body: fd }).catch(() => {
-        throw new Error("서버와 연결이 끊겼어요. 사이트가 막 업데이트 중이었거나 파일이 너무 커서 오래 걸렸을 수 있어요. 잠시 뒤 다시 눌러 주세요.");
+        const sec = Math.round((Date.now() - started) / 1000);
+        throw new Error(
+          `서버와 연결이 끊겼어요 (누르고 ${sec}초 뒤). '검증 기록'에 결과가 새로 생겼는지 먼저 봐 주세요. 없으면 잠시 뒤 다시 눌러 주시고, 또 끊기면 이 문구(초 포함)를 알려 주세요.` +
+            (sec < 3 ? " 금방 끊겼다면 광고 차단 프로그램(애드블록 등)이 막았을 수 있어요. 이 사이트에서는 꺼 주세요." : ""),
+        );
       });
       const j = await res.json().catch(() => ({ error: `서버 응답을 읽지 못했어요 (${res.status}). 잠시 뒤 다시 시도해 주세요.` }));
       if (!res.ok) throw new Error(j.error ?? "검증에 실패했어요.");
