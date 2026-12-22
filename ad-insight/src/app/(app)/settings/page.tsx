@@ -8,7 +8,7 @@ import { appMode } from "@/lib/data/mode";
 import { getScope } from "@/lib/scope";
 import { mask } from "@/lib/security/crypto";
 
-const KIND = { NAVER_SEARCHAD: "검색광고 API", NAVER_COMMERCE: "커머스 API", NAVER_GFA: "GFA API" } as const;
+const KIND = { NAVER_SEARCHAD: "검색광고 API", NAVER_COMMERCE: "커머스 API", NAVER_GFA: "GFA API", META_ADS: "메타 광고 API" } as const;
 const pct = (v: { toString(): string } | null, x100 = false) => (v === null ? "" : String(Number(v.toString()) * (x100 ? 100 : 1)));
 
 export default async function SettingsPage() {
@@ -61,7 +61,7 @@ export default async function SettingsPage() {
         <CardHeader title="브랜드 목표" desc="ROAS · 이익률 목표는 진단 · 알림 기준으로 써요" />
         {mine.map((b) =>
           isAdmin ? (
-            <BrandTargetsForm key={b.id} brand={{ id: b.id, name: b.name, targetRoas: pct(b.targetRoas), targetMarginRate: pct(b.targetMarginRate, true), targetDailySales: pct(b.targetDailySales), agencyFeeRate: pct(b.agencyFeeRate, true), externalAds: b.externalAds ?? null }} />
+            <BrandTargetsForm key={b.id} brand={{ id: b.id, name: b.name, targetRoas: pct(b.targetRoas), targetMarginRate: pct(b.targetMarginRate, true), targetDailySales: pct(b.targetDailySales), agencyFeeRate: pct(b.agencyFeeRate, true), externalAds: b.externalAds ?? null, naverAds: b.naverAds ?? null }} />
           ) : (
             <div key={b.id} className="p-4 text-[13px]">{b.name}: 목표 ROAS {pct(b.targetRoas) || "-"}%</div>
           ),

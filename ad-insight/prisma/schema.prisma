@@ -34,6 +34,7 @@ enum DataSourceKind {
 enum AdPlatform {
   NAVER_SA // 네이버 검색광고
   NAVER_GFA // 네이버 성과형 디스플레이
+  META // 메타 (페이스북 · 인스타그램) — Marketing API 읽기 전용
 }
 
 enum DataFreshness {
@@ -49,6 +50,7 @@ enum CredentialKind {
   NAVER_SEARCHAD
   NAVER_COMMERCE
   NAVER_GFA
+  META_ADS
 }
 
 enum JobStatus {
@@ -130,6 +132,8 @@ model Brand {
   taxFree            Boolean        @default(true)
   /// 네이버 밖에서 하는 광고 (쉼표로: meta, criteo, google, kakao, tiktok). null = 아직 안 정함, "" = 없음
   externalAds        String?
+  /// 이 브랜드가 하는 네이버 광고 (쉼표로: sa, gfa). null = 둘 다 (예전과 같음). 광고비 합계에 꼭 있어야 하는 플랫폼을 정한다
+  naverAds           String?
   sortOrder          Int            @default(0)
   createdAt          DateTime       @default(now())
   organization       Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)

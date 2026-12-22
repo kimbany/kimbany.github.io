@@ -7,8 +7,9 @@ import { AD_NETWORKS } from "@/lib/analysis/channels";
 type R = { ok?: boolean; error?: string; message?: string };
 const Msg = ({ s }: { s: R | null }) => (s?.error ? <p className="text-[12px] text-bad">{s.error}</p> : s?.message ? <p className="text-[12px] text-good">{s.message}</p> : null);
 
-export function BrandTargetsForm({ brand }: { brand: { id: string; name: string; targetRoas: string; targetMarginRate: string; targetDailySales: string; agencyFeeRate: string; externalAds: string | null } }) {
+export function BrandTargetsForm({ brand }: { brand: { id: string; name: string; targetRoas: string; targetMarginRate: string; targetDailySales: string; agencyFeeRate: string; externalAds: string | null; naverAds: string | null } }) {
   const ext = (brand.externalAds ?? "").split(",");
+  const naver = brand.naverAds === null ? ["sa", "gfa"] : brand.naverAds.split(",");
   const [s, act, pending] = useActionState(saveBrandTargets, null);
   return (
     <form action={act} className="grid gap-3 p-4 sm:grid-cols-5">
@@ -18,9 +19,16 @@ export function BrandTargetsForm({ brand }: { brand: { id: string; name: string;
       <div><Label htmlFor={`m-${brand.id}`}>목표 이익률 (%)</Label><Input id={`m-${brand.id}`} name="targetMarginRate" defaultValue={brand.targetMarginRate} inputMode="decimal" /></div>
       <div><Label htmlFor={`d-${brand.id}`}>목표 하루 매출 (원)</Label><Input id={`d-${brand.id}`} name="targetDailySales" defaultValue={brand.targetDailySales} inputMode="numeric" /></div>
       <div><Label htmlFor={`f-${brand.id}`}>대행 수수료 (광고비의 %)</Label><Input id={`f-${brand.id}`} name="agencyFeeRate" defaultValue={brand.agencyFeeRate} inputMode="decimal" /></div>
+      <fieldset className="sm:col-span-5 text-[13px]">
+        <legend className="mb-1 text-[12px] font-medium text-muted">이 브랜드가 하는 네이버 광고 — 광고비 합계는 여기 고른 광고의 숫자가 모두 있을 때만 내요</legend>
+        <div className="flex flex-wrap gap-x-4 gap-y-1">
+          <label className="inline-flex items-center gap-1.5"><input type="checkbox" name="naverAds" value="sa" defaultChecked={naver.includes("sa")} />네이버 검색광고</label>
+          <label className="inline-flex items-center gap-1.5"><input type="checkbox" name="naverAds" value="gfa" defaultChecked={naver.includes("gfa")} />네이버 GFA (디스플레이)</label>
+        </div>
+      </fieldset>
       <fieldset className="sm:col-span-4 text-[13px]">
         <legend className="mb-1 text-[12px] font-medium text-muted">
-          네이버 밖에서 하는 광고 {brand.externalAds === null ? <span className="text-warn">(아직 안 정함)</span> : null} — 유입 경로 분석에서 facebook · criteo 같은 주소가 광고인지 공유인지 나눌 때 써요
+          네이버 밖에서 하는 광고 {brand.externalAds === null ? <span className="text-warn">(아직 안 정함)</span> : null} — 메타를 고르면 메타 광고비도 합계에 넣고, 유입 분석에서 facebook · criteo 같은 주소가 광고인지 공유인지 나눌 때도 써요
         </legend>
         <div className="flex flex-wrap gap-x-4 gap-y-1">
           {AD_NETWORKS.map((n) => (
@@ -69,6 +77,7 @@ export function CredentialForm({ brands }: { brands: { id: string; name: string 
           <Select id="ck" value={kind} onChange={(e) => setKind(e.target.value)} className="w-full">
             <option value="NAVER_SEARCHAD">네이버 검색광고 API</option>
             <option value="NAVER_COMMERCE">스마트스토어 커머스 API</option>
+            <option value="META_ADS">메타 광고 (페이스북 · 인스타그램)</option>
           </Select>
         </div>
         <div><Label htmlFor="cl">이름 (선택)</Label><Input id="cl" name="label" placeholder="예: 귤타민 검색광고" /></div>
@@ -79,6 +88,15 @@ export function CredentialForm({ brands }: { brands: { id: string; name: string 
           <div><Label htmlFor="c2">액세스 라이선스 (API KEY)</Label><Input id="c2" name="apiKey" type="password" /></div>
           <div><Label htmlFor="c3">비밀키 (SECRET KEY)</Label><Input id="c3" name="secretKey" type="password" /></div>
           <p className="text-[12px] text-muted sm:col-span-3">검색광고 관리시스템 › 도구 › API 사용 관리에서 받을 수 있어요.</p>
+        </div>
+      ) : kind === "META_ADS" ? (
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div><Label htmlFor="m1">광고 계정 ID</Label><Input id="m1" name="adAccountId" placeholder="act_1234567890" /></div>
+          <div><Label htmlFor="m2">시스템 사용자 토큰 (ads_read)</Label><Input id="m2" name="accessToken" type="password" /></div>
+          <div><Label htmlFor="m3">앱 시크릿 (선택)</Label><Input id="m3" name="appSecret" type="password" placeholder="넣으면 호출에 서명을 붙여요" /></div>
+          <p className="text-[12px] text-muted sm:col-span-3">
+            메타 비즈니스 설정 › 사용자 › 시스템 사용자에서 만든 토큰이에요. 권한은 <b>ads_read</b>(광고 성과 보기)만 고르세요. 광고 계정은 &lsquo;성과 보기&rsquo; 권한으로만 연결하면 돼요. 이 사이트는 메타 광고를 바꾸지 않고 성과만 읽어요.
+          </p>
         </div>
       ) : (
         <div className="grid gap-3 sm:grid-cols-3">

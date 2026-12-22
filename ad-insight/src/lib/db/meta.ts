@@ -313,6 +313,12 @@ export const MODELS: Record<string, ModelMeta> = {
         "optional": true,
         "kind": "scalar"
       },
+      "naverAds": {
+        "type": "String",
+        "list": false,
+        "optional": true,
+        "kind": "scalar"
+      },
       "sortOrder": {
         "type": "Int",
         "list": false,

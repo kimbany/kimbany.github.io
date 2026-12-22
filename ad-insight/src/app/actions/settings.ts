@@ -20,10 +20,12 @@ export async function saveBrandTargets(_: unknown, form: FormData): Promise<R> {
   await assertBrandAccess(s, p.data.brandId);
   // 네이버 밖 외부 광고 (체크한 것만). 목록에 없는 값은 버린다
   const externalAds = form.getAll("externalAds").map(String).filter((k) => AD_NETWORK_KEYS.includes(k));
+  const naverAds = form.getAll("naverAds").map(String).filter((k) => k === "sa" || k === "gfa");
   await prisma.brand.update({
     where: { id: p.data.brandId },
     data: {
       externalAds: externalAds.join(","),
+      naverAds: naverAds.join(","),
       targetRoas: p.data.targetRoas,
       targetMarginRate: p.data.targetMarginRate !== undefined ? p.data.targetMarginRate / 100 : undefined,
       targetDailySales: p.data.targetDailySales,
@@ -50,6 +52,14 @@ export async function saveAiModel(_: unknown, form: FormData): Promise<R> {
 const credSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("NAVER_SEARCHAD"), brandId: z.string().min(1), label: z.string().max(100).optional(), customerId: z.string().trim().regex(/^\d{1,20}$/, "고객 ID 는 숫자예요"), apiKey: z.string().trim().min(10).max(500), secretKey: z.string().trim().min(10).max(500) }),
   z.object({ kind: z.literal("NAVER_COMMERCE"), brandId: z.string().min(1), label: z.string().max(100).optional(), clientId: z.string().trim().min(5).max(200), clientSecret: z.string().trim().min(10).max(500), accountId: z.string().trim().max(100).optional() }),
+  z.object({
+    kind: z.literal("META_ADS"),
+    brandId: z.string().min(1),
+    label: z.string().max(100).optional(),
+    adAccountId: z.string().trim().regex(/^(act_)?\d{5,25}$/i, "광고 계정 ID 는 숫자예요 (예: act_1234567890)"),
+    accessToken: z.string().trim().min(20, "토큰이 너무 짧아요").max(2000),
+    appSecret: z.string().trim().max(200).optional(),
+  }),
 ]);
 
 export async function saveCredential(_: unknown, form: FormData): Promise<R> {
@@ -58,10 +68,15 @@ export async function saveCredential(_: unknown, form: FormData): Promise<R> {
   if (!p.success) return { error: p.error.issues[0]?.message ?? "입력값을 확인해 주세요." };
   const d = p.data;
   await assertBrandAccess(s, d.brandId);
-  const publicId = d.kind === "NAVER_SEARCHAD" ? d.customerId : d.clientId;
-  const secret = d.kind === "NAVER_SEARCHAD" ? { apiKey: d.apiKey, secretKey: d.secretKey } : { clientSecret: d.clientSecret, accountId: d.accountId ?? "" };
+  const publicId = d.kind === "NAVER_SEARCHAD" ? d.customerId : d.kind === "META_ADS" ? `act_${d.adAccountId.replace(/^act_/i, "")}` : d.clientId;
+  const secret =
+    d.kind === "NAVER_SEARCHAD"
+      ? { apiKey: d.apiKey, secretKey: d.secretKey }
+      : d.kind === "META_ADS"
+        ? { accessToken: d.accessToken, appSecret: d.appSecret ?? "" }
+        : { clientSecret: d.clientSecret, accountId: d.accountId ?? "" };
   const existing = await prisma.apiCredential.findFirst({ where: { brandId: d.brandId, kind: d.kind } });
-  const data = { label: d.label || (d.kind === "NAVER_SEARCHAD" ? "검색광고" : "스마트스토어"), publicId, encryptedSecret: encryptSecret(JSON.stringify(secret)), lastTestedAt: null, lastTestOk: null, lastTestMessage: null };
+  const data = { label: d.label || (d.kind === "NAVER_SEARCHAD" ? "검색광고" : d.kind === "META_ADS" ? "메타 광고" : "스마트스토어"), publicId, encryptedSecret: encryptSecret(JSON.stringify(secret)), lastTestedAt: null, lastTestOk: null, lastTestMessage: null };
   const cred = existing ? await prisma.apiCredential.update({ where: { id: existing.id }, data }) : await prisma.apiCredential.create({ data: { brandId: d.brandId, kind: d.kind, ...data } });
   await prisma.auditLog.create({ data: { userId: s.uid, action: "CREDENTIAL_SAVE", target: cred.id, detail: { kind: d.kind, brandId: d.brandId } } });
   revalidatePath("/settings");

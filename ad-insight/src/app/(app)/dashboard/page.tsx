@@ -42,10 +42,10 @@ export default async function DashboardPage() {
 
   // '데이터 없음'일 때 왜 없는지 쉬운 말로 알려 준다 (값이 있으면 안내를 붙이지 않음)
   const why = (m: { value: unknown } | { ok: boolean }, text: string) => ("ok" in m ? !m.ok : m.value === null) ? text : undefined;
-  const saOnly = cur.sa.spend.value !== null && cur.gfa.spend.value === null;
-  const adWhy = saOnly
-    ? `GFA 광고비가 없어 합계를 못 내요. 검색광고만 ${won(cur.sa.spend.value!)} — GFA 보고서를 데이터 관리에서 올려 주세요`
-    : "광고 데이터가 없어요. 설정에서 검색광고 API 를 연결하거나 보고서를 올려 주세요";
+  const miss = cur.derived.adMissing;
+  const adWhy = miss.length
+    ? `${miss.join(" · ")} 광고비가 없어 합계를 못 내요.${miss.includes("GFA") ? " GFA 보고서는 데이터 관리에서 올려 주세요." : ""}${miss.includes("메타 광고") ? " 메타는 설정에서 메타 광고 API 를 연결해 주세요." : ""} 이 브랜드가 하지 않는 광고라면 설정 › 브랜드에서 빼 주세요`
+    : "광고 데이터가 없어요. 설정에서 광고 API 를 연결하거나 보고서를 올려 주세요";
   // 올린 파일이 기간 일부만 덮으면 어느 날이 빠졌는지 알려 준다 (오늘 · 날짜 빠짐)
   const gapWhy = (k: "visits" | "orderCount", none: string) => {
     const miss = cur.storeMissingDays[k];

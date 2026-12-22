@@ -6,6 +6,7 @@
 import { compareAndUpdate, prisma } from "@/lib/db/client";
 import { loadClient } from "@/lib/integrations/credentials";
 import { toSafeOrder } from "@/lib/integrations/naver-commerce/safe-order";
+import { mapInsightRow } from "@/lib/integrations/meta-ads/client";
 import { STAT_FIELDS, mapStatRow } from "@/lib/integrations/naver-searchad/client";
 import { addDays, eachDay, seoulToday } from "@/lib/data/period";
 import { pseudonymize } from "@/lib/security/crypto";
@@ -124,10 +125,53 @@ async function runCommerceOrders(job: { id: string; brandId: string; targetId: s
   await log(job.id, "info", `${start}~${end} 주문 ${orders.length}건 저장, ${days.size}일 합계 다시 계산`);
 }
 
+/**
+ * 메타 광고: 캠페인별 하루 성과. 메타 숫자는 28일까지 바뀔 수 있어(공식 문서) 매시간 최근 7일, 하루 한 번 최근 28일을 다시 받는다.
+ * 광고 계정 시간대 기준 날짜. 원화 계정만 저장한다.
+ */
+async function runMetaStats(job: { id: string; brandId: string; targetId: string; rangeStart: Date | null; rangeEnd: Date | null }) {
+  const l = await loadClient(job.targetId);
+  if (l.kind !== "META") throw new Error("메타 인증정보가 아니에요");
+  const today = seoulToday();
+  const start = job.rangeStart ? iso(job.rangeStart) : addDays(today, -7);
+  const end = job.rangeEnd ? iso(job.rangeEnd) : addDays(today, -1);
+  const account = await prisma.adAccount.upsert({
+    where: { platform_externalId: { platform: "META", externalId: l.client.accountId } },
+    update: { credentialId: l.cred.id, freshness: "SYNCING" },
+    create: { brandId: job.brandId, platform: "META", externalId: l.client.accountId, name: `메타 ${l.cred.label}`, credentialId: l.cred.id, freshness: "SYNCING" },
+  });
+  const rows = await l.client.dailyCampaignInsights(start, end);
+  const types = new Set<string>();
+  let n = 0;
+  for (const r of rows) {
+    const m = mapInsightRow(r);
+    if (m.currency && m.currency !== "KRW") throw Object.assign(new Error(`원화(KRW)가 아닌 광고 계정이에요 (${m.currency})`), { retryable: false });
+    if (m.purchaseType) types.add(m.purchaseType);
+    const where = { platform: "META" as const, adAccountId: account.id, statDate: new Date(m.date), level: "campaign", entityId: m.entityId, breakdown: "", breakdownValue: "" };
+    const freshness = m.date >= addDays(today, -7) ? ("PROVISIONAL" as const) : ("FRESH" as const);
+    const data = {
+      entityName: m.entityName,
+      impressions: m.impressions,
+      clicks: m.clicks,
+      spend: m.spend,
+      conversions: m.conversions,
+      conversionRevenue: m.conversionRevenue,
+      freshness,
+      collectedAt: new Date(),
+      attributionNote: `메타 보고서 기준 (광고 세트의 기여 설정 · 조회 후 구매 포함 가능, 구매=${m.purchaseType ?? "없음"}, 클릭=링크 클릭)`,
+    };
+    await prisma.adDailyStat.upsert({ where: { platform_adAccountId_statDate_level_entityId_breakdown_breakdownValue: where }, update: data, create: { ...where, brandId: job.brandId, source: "API", ...data } });
+    n++;
+  }
+  await prisma.adAccount.update({ where: { id: account.id }, data: { freshness: "FRESH", lastSyncedAt: new Date() } });
+  await log(job.id, "info", `${start}~${end} 메타 캠페인 · 일별 ${n}줄 저장${types.size ? ` (구매 기준: ${[...types].join(", ")})` : ""}`);
+}
+
 export async function runJob(job: NonNullable<Awaited<ReturnType<typeof claimJob>>>) {
   try {
     if (job.kind === "SA_STATS") await runSaStats(job);
     else if (job.kind === "COMMERCE_ORDERS") await runCommerceOrders(job);
+    else if (job.kind === "META_STATS") await runMetaStats(job);
     else throw Object.assign(new Error(`지원하지 않는 작업: ${job.kind}`), { retryable: false });
     await prisma.syncJob.update({ where: { id: job.id }, data: { status: "SUCCEEDED", progress: 100, finishedAt: new Date(), lockedBy: null, lastError: null } });
   } catch (e) {
@@ -146,11 +190,20 @@ export async function runJob(job: NonNullable<Awaited<ReturnType<typeof claimJob
 
 /** 정해진 시간마다: 연결 테스트를 통과한 인증정보마다 수집 작업을 한 번씩 넣는다 (같은 시간대 중복 방지) */
 export async function scheduleJobs(now = new Date()) {
-  const creds = await prisma.apiCredential.findMany({ where: { lastTestOk: true, kind: { in: ["NAVER_SEARCHAD", "NAVER_COMMERCE"] } } });
+  const creds = await prisma.apiCredential.findMany({ where: { lastTestOk: true, kind: { in: ["NAVER_SEARCHAD", "NAVER_COMMERCE", "META_ADS"] } } });
   const hour = now.toISOString().slice(0, 13);
   let n = 0;
   for (const c of creds) {
-    const kind = c.kind === "NAVER_SEARCHAD" ? "SA_STATS" : "COMMERCE_ORDERS";
+    const kind = c.kind === "NAVER_SEARCHAD" ? "SA_STATS" : c.kind === "META_ADS" ? "META_STATS" : "COMMERCE_ORDERS";
+    if (kind === "META_STATS") {
+      // 메타는 하루 한 번 최근 28일을 다시 받는다 (숫자가 28일까지 바뀜)
+      const today = seoulToday(now);
+      const key = `${kind}:${c.id}:28d:${today}`;
+      if (!(await prisma.syncJob.findFirst({ where: { dedupeKey: key } }))) {
+        await prisma.syncJob.create({ data: { kind, brandId: c.brandId, targetId: c.id, dedupeKey: key, rangeStart: new Date(addDays(today, -28)), rangeEnd: new Date(addDays(today, -1)) } });
+        n++;
+      }
+    }
     const dedupeKey = `${kind}:${c.id}:${hour}`;
     const exists = await prisma.syncJob.findFirst({ where: { dedupeKey } });
     if (!exists) {

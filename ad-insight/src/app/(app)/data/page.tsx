@@ -39,6 +39,7 @@ export default async function DataPage({ searchParams }: { searchParams: Promise
     ["NAVER_SEARCHAD", "네이버 검색광고 API"],
     ["NAVER_COMMERCE", "스마트스토어 커머스 API"],
     ["NAVER_GFA", "GFA API (공식 대행사 승인 필요)"],
+    ["META_ADS", "메타 광고 API"],
   ] as const;
 
   return (

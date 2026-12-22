@@ -1,6 +1,8 @@
 import "server-only";
 import { prisma } from "@/lib/db/client";
 import { decryptSecret } from "@/lib/security/crypto";
+import { addDays, seoulToday } from "@/lib/data/period";
+import { MetaAdsClient } from "./meta-ads/client";
 import { CommerceClient } from "./naver-commerce/client";
 import { SearchAdClient } from "./naver-searchad/client";
 
@@ -11,6 +13,7 @@ export async function loadClient(credentialId: string) {
   const secret = JSON.parse(decryptSecret(c.encryptedSecret)) as Record<string, string>;
   if (c.kind === "NAVER_SEARCHAD") return { cred: c, kind: "SA" as const, client: new SearchAdClient({ apiKey: secret.apiKey, secretKey: secret.secretKey, customerId: c.publicId }) };
   if (c.kind === "NAVER_COMMERCE") return { cred: c, kind: "COMMERCE" as const, client: new CommerceClient({ clientId: c.publicId, clientSecret: secret.clientSecret, type: secret.accountId ? "SELLER" : "SELF", accountId: secret.accountId || undefined }) };
+  if (c.kind === "META_ADS") return { cred: c, kind: "META" as const, client: new MetaAdsClient({ adAccountId: c.publicId, accessToken: secret.accessToken, appSecret: secret.appSecret || undefined }) };
   return { cred: c, kind: "GFA" as const, client: null };
 }
 
@@ -27,9 +30,15 @@ export async function testConnection(credentialId: string): Promise<{ ok: boolea
       const r = await l.client.searchProducts(1, 1);
       return { ok: true, message: `토큰 발급 · 상품 조회 성공${r.totalElements !== undefined ? ` (상품 ${r.totalElements}개)` : ""}` };
     }
+    if (l.kind === "META") {
+      const today = seoulToday();
+      const r = await l.client.accountCheck(addDays(today, -7), addDays(today, -1));
+      if (r.currency && r.currency !== "KRW") return { ok: false, message: `이 광고 계정은 원화(KRW)가 아니라 ${r.currency} 예요. 원화 계정만 받아요.` };
+      return { ok: true, message: `광고 계정 확인 · 최근 7일 광고비 ${Number(r.spend).toLocaleString("ko-KR")}원${r.currency ? "" : " (최근 7일 집행 없음)"}` };
+    }
     return { ok: false, message: "GFA API 는 네이버 공식 대행사 승인 후에만 쓸 수 있어요. 지금은 보고서 업로드를 써 주세요." };
   } catch (e) {
     const m = (e as Error).message;
-    return { ok: false, message: /fetch failed|ENOTFOUND|ECONN/.test(m) ? "네이버 서버에 연결하지 못했어요 (네트워크)" : m.slice(0, 200) };
+    return { ok: false, message: /fetch failed|ENOTFOUND|ECONN/.test(m) ? "API 서버에 연결하지 못했어요 (네트워크)" : m.slice(0, 300) };
   }
 }

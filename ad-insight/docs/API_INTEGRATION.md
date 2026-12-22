@@ -48,6 +48,26 @@
 - 네이버 **공식 파트너 대행사만** 승인받아 쓸 수 있는 베타 API (네이버 로그인 OAuth, `openapi.naver.com/v1/ad-api/1.0`). 광고주가 직접 쓸 수 없어서 **구현하지 않았습니다.**
 - 대신 GFA 화면의 캠페인 일별 보고서를 `데이터 관리`에서 업로드합니다.
 
+## 3-1. 메타 (페이스북 · 인스타그램) Marketing API — `src/lib/integrations/meta-ads`
+공식 문서: developers.facebook.com/docs/marketing-api/insights , .../reference/ad-account/insights , .../overview/authorization , .../business-asset-management/guides/business-manager-api (2026-12 확인)
+- **읽기 전용.** 허용 목록은 `GET /v27.0/act_{id}/insights` 하나뿐 (`isAllowedCall`). 캠페인 · 예산 · 소재를 바꾸는 호출은 없음.
+- 요청: `level=campaign`, `time_range={"since","until"}` (until 포함), `time_increment=1`, `limit=500`, 다음 쪽은 `paging.cursors.after`.
+- 필드: `campaign_id, campaign_name, spend, impressions, clicks, inline_link_clicks, actions, action_values, account_currency, date_start, date_stop`.
+- 구매: `actions` / `action_values` 에서 `omni_purchase` → `offsite_conversion.fb_pixel_purchase` → `purchase` 순으로 처음 있는 것 (메타가 하나를 권하지 않음). 쓴 종류는 attributionNote 에 남김.
+- 클릭은 `inline_link_clicks`(링크 클릭)를 저장 (가게로 넘어간 클릭에 가까움).
+- 날짜는 **광고 계정 시간대** 기준. 숫자는 28일까지 바뀔 수 있어 매시간 최근 7일 + 하루 한 번 최근 28일을 다시 받음. 원화(KRW) 계정만 받음.
+- 인증: 시스템 사용자 토큰 (`ads_read`). 앱 시크릿을 넣으면 `appsecret_proof = HMAC-SHA256(token, app_secret)` 을 붙임. IP 허용 목록 없음.
+- 대행사 계정: 대행사가 광고 계정을 우리 비즈니스에 `ANALYZE`(성과 보기) 권한으로 공유 → 우리 시스템 사용자에게 그 계정을 ANALYZE 로 연결 → 토큰 생성.
+- 접근 등급: ads_read 는 앱 검수 없이 Limited(예전 standard) 접근으로 쓸 수 있으나, 문서상 호출 한도가 낮고 '개발용'으로 설명됨. Full 접근은 15일 동안 500번 호출 · 오류율 15% 미만 등 조건 (앱 대시보드에서 신청).
+- 오류: 190 = 토큰 문제(다시 안 함), 10 · 200번대 = 권한, 4 · 17 · 613 · 80000번대 · 429 = 한도 → 나중에 다시. 응답 · 오류 문구에서 토큰은 가림.
+- **실제 계정으로는 아직 확인 안 함** (가짜 응답 테스트만).
+
+## 3-2. 카페24 (몽프루이 자사몰) — 아직 만들지 않음
+공식 문서: developers.cafe24.com (Admin API · 인증 · 앱 등록 안내, Cafe24 Analytics API 베타), 2026-12 확인
+- OAuth 2.0 (code 1분, access token 2시간, refresh token 14일 · 쓸 때마다 바뀜, redirect 는 HTTPS). 범위: `mall.read_order`, `mall.read_salesreport`, `mall.read_analytics` 만 (개인정보 `mall.read_privacy` 안 씀).
+- 쓸 수 있는 숫자: `GET /api/v2/admin/financials/dailysales` (날짜 · 결제금액 · 환불 · 판매건수), `GET /api/v2/admin/orders` (주문 목록 — 기본 응답에 구매자 정보가 섞여 있어 저장 전 걸러야 함), Analytics API(`ca-api.cafe24data.com`: 방문 · 유입 도메인 · 광고(UTM)별 주문).
+- **막힌 점:** 문서에 '우리 가게만 쓰는 비공개 앱' 방식이 없음. 검수 전 앱은 테스트로 최대 5개 몰에 설치할 수 있지만 문서에 테스트 몰은 '실제 운영하지 않는 쇼핑몰이어야 한다'고 되어 있음. 운영 중인 몽프루이 몰에 쓰려면 카페24에 문의하거나 앱 검수를 받아야 함. Analytics API 는 베타이고 비용 · 조건이 문서에 없음.
+
 ## 4. 업로드 (CSV · XLSX)
 | 종류 | 필수 칸 |
 | --- | --- |
@@ -59,5 +79,5 @@
 
 ## 연결 순서
 1. 설정 › API 연결에서 인증정보 입력 → 암호화 저장
-2. "연결 테스트" (검색광고: 캠페인 목록 / 커머스: 토큰 + 상품 1개 조회)
+2. "연결 테스트" (검색광고: 캠페인 목록 / 커머스: 토큰 + 상품 1개 조회 / 메타: 최근 7일 계정 광고비 1번 조회)
 3. 통과하면 worker 가 1시간마다 자동 수집 (또는 "지금 수집")

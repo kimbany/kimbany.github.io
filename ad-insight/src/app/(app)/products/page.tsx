@@ -62,7 +62,7 @@ async function fromOrders(brandIds: string[], brands: { id: string; name: string
         postAvg: num(postAvg),
         preAvg: preAvg ? num(preAvg) : null,
         growth: preAvg && preAvg.ok && postAvg.ok ? num(changeRate(postAvg.value, preAvg.value), 1) : null,
-        campaign: c ? `${c.platform === "NAVER_SA" ? "검색" : "GFA"} · ${c.name}` : "-",
+        campaign: c ? `${c.platform === "NAVER_SA" ? "검색" : c.platform === "META" ? "메타" : "GFA"} · ${c.name}` : "-",
         adSpend: c ? c.spend.toNumber() : null,
         roas: c ? num(pct(c.rev, c.spend)) : null,
       };

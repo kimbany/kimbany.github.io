@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db/client";
 import { D, type Calc, Decimal, div, fail, pct } from "@/lib/calc/decimal";
 import { adCostRatio, mer, roas } from "@/lib/calc/metrics";
 import { type DateRange, daysBetween, eachDay, tileRange } from "./period";
+import { AD_PLATFORM_LABEL, type AdPlatformKey, brandAdTotal, expectedPlatforms } from "./ad-platforms";
 import { activeSources } from "./mode";
 
 export const STORE_KEYS = ["grossSales", "netSales", "paymentCount", "visits", "sellerDiscount", "orderCount", "refundAmount"] as const;
@@ -21,6 +22,7 @@ export interface PeriodSummary {
   store: Record<StoreKey, MetricValue>;
   sa: Record<(typeof AD_KEYS)[number], MetricValue>;
   gfa: Record<(typeof AD_KEYS)[number], MetricValue>;
+  meta: Record<(typeof AD_KEYS)[number], MetricValue>;
   derived: {
     totalAdSpend: MetricValue;
     adRevenueSimpleSum: MetricValue;
@@ -29,6 +31,9 @@ export interface PeriodSummary {
     platformRoas: Calc;
     saRoas: Calc;
     gfaRoas: Calc;
+    metaRoas: Calc;
+    /** 브랜드가 한다고 설정한 광고 중 이 기간 숫자가 없는 것 (있으면 광고비 합계를 내지 않음) */
+    adMissing: string[];
     conversionRate: Calc;
     revenuePerPayment: Calc;
     netAfterAdSpend: Decimal | null;
@@ -46,6 +51,8 @@ const empty = (): MetricValue => ({ value: null, source: null });
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const PRIORITY: Record<string, number> = { API: 3, UPLOAD: 2, MANUAL: 1, DEMO: 0 };
 
+export { AD_PLATFORM_LABEL, type AdPlatformKey, brandAdTotal, expectedPlatforms } from "./ad-platforms";
+
 function addMV(a: MetricValue, b: MetricValue): MetricValue {
   if (a.value === null || b.value === null) return empty();
   return { value: a.value.plus(b.value), source: a.source === b.source ? a.source : "period" };
@@ -57,7 +64,7 @@ export async function getPeriodSummary(brandIds: string[], range: DateRange): Pr
   const dayList = eachDay(range);
   const where = { brandId: { in: brandIds }, statDate: { gte: new Date(range.start), lte: new Date(range.end) }, source: { in: sources } };
 
-  const [storeRows, adRows, periodRows] = await Promise.all([
+  const [storeRows, adRows, periodRows, brandRows] = await Promise.all([
     prisma.storeDailyStat.findMany({ where }),
     prisma.adDailyStat.findMany({ where: { ...where, level: "campaign", breakdown: "" } }),
     prisma.periodStat.findMany({
@@ -70,6 +77,7 @@ export async function getPeriodSummary(brandIds: string[], range: DateRange): Pr
         source: { in: sources },
       },
     }),
+    prisma.brand.findMany({ where: { id: { in: brandIds } } }),
   ]);
 
   let lastCollectedAt: Date | null = null;
@@ -121,17 +129,21 @@ export async function getPeriodSummary(brandIds: string[], range: DateRange): Pr
     return { value: total, source: "period" };
   }
 
-  function adMetric(brandId: string, platform: "NAVER_SA" | "NAVER_GFA", key: (typeof AD_KEYS)[number]): MetricValue {
+  function adMetric(brandId: string, platform: AdPlatformKey, key: (typeof AD_KEYS)[number]): MetricValue {
     const rows = adRows.filter((r) => r.brandId === brandId && r.platform === platform);
     if (rows.length) {
       rows.forEach((r) => touch(r.collectedAt));
       return { value: rows.reduce((a, r) => a.plus(D(r[key] as unknown as Decimal)), D(0)), source: "daily" };
     }
+    if (platform === "META") return empty();
     return periodMetric(brandId, platform === "NAVER_SA" ? "SA" : "GFA", key === "conversionRevenue" ? "conversionRevenue" : key);
   }
+  const PLATFORMS: AdPlatformKey[] = ["NAVER_SA", "NAVER_GFA", "META"];
+  const brandAd = (b: string, key: "spend" | "conversionRevenue") =>
+    brandAdTotal(Object.fromEntries(PLATFORMS.map((p) => [p, adMetric(b, p, key)])) as Record<AdPlatformKey, MetricValue>, expectedPlatforms(brandRows.find((x) => x.id === b)));
 
   // ── 브랜드별로 구한 뒤 합친다. 데이터가 없는 브랜드는 빼고 합산하고, 어떤 브랜드가 빠졌는지 기록한다 ──
-  const hasData = new Set(brandIds.filter((b) => storeMetric(b, "grossSales").value !== null || adMetric(b, "NAVER_SA", "spend").value !== null));
+  const hasData = new Set(brandIds.filter((b) => storeMetric(b, "grossSales").value !== null || PLATFORMS.some((p) => adMetric(b, p, "spend").value !== null)));
   const included = brandIds.filter((b) => hasData.has(b));
   const combine = (f: (b: string) => MetricValue): MetricValue =>
     included.length === 0 ? empty() : included.map(f).reduce((a, b) => addMV(a, b));
@@ -139,9 +151,16 @@ export async function getPeriodSummary(brandIds: string[], range: DateRange): Pr
   const store = Object.fromEntries(STORE_KEYS.map((k) => [k, combine((b) => storeMetric(b, k))])) as PeriodSummary["store"];
   const sa = Object.fromEntries(AD_KEYS.map((k) => [k, combine((b) => adMetric(b, "NAVER_SA", k))])) as PeriodSummary["sa"];
   const gfa = Object.fromEntries(AD_KEYS.map((k) => [k, combine((b) => adMetric(b, "NAVER_GFA", k))])) as PeriodSummary["gfa"];
+  // 메타는 하는 브랜드만 더한다 (안 하는 브랜드 때문에 '데이터 없음'이 되지 않게)
+  const metaBrands = included.filter((b) => adMetric(b, "META", "spend").value !== null || expectedPlatforms(brandRows.find((x) => x.id === b)).includes("META"));
+  const meta = Object.fromEntries(
+    AD_KEYS.map((k) => [k, metaBrands.length ? metaBrands.map((b) => adMetric(b, "META", k)).reduce((a, c) => addMV(a, c)) : empty()]),
+  ) as PeriodSummary["meta"];
 
-  const totalAdSpend = addMV(sa.spend, gfa.spend);
-  const adRevenueSimpleSum = addMV(sa.conversionRevenue, gfa.conversionRevenue);
+  // 광고비 합계: 브랜드마다 '하는 광고'가 모두 있을 때만 (설정 › 브랜드)
+  const totalAdSpend = combine((b) => brandAd(b, "spend").value);
+  const adRevenueSimpleSum = combine((b) => brandAd(b, "conversionRevenue").value);
+  const adMissing = [...new Set(included.flatMap((b) => brandAd(b, "spend").missing.map((p) => AD_PLATFORM_LABEL[p])))];
   const need = (...xs: MetricValue[]) => xs.every((x) => x.value !== null);
   const calcOr = (ok: boolean, f: () => Calc): Calc => (ok ? f() : fail("missing"));
 
@@ -153,6 +172,8 @@ export async function getPeriodSummary(brandIds: string[], range: DateRange): Pr
     platformRoas: calcOr(need(adRevenueSimpleSum, totalAdSpend), () => roas(adRevenueSimpleSum.value!, totalAdSpend.value!)),
     saRoas: calcOr(need(sa.conversionRevenue, sa.spend), () => roas(sa.conversionRevenue.value!, sa.spend.value!)),
     gfaRoas: calcOr(need(gfa.conversionRevenue, gfa.spend), () => roas(gfa.conversionRevenue.value!, gfa.spend.value!)),
+    metaRoas: calcOr(need(meta.conversionRevenue, meta.spend), () => roas(meta.conversionRevenue.value!, meta.spend.value!)),
+    adMissing,
     conversionRate: calcOr(need(store.paymentCount, store.visits), () => pct(store.paymentCount.value!, store.visits.value!)),
     revenuePerPayment: calcOr(need(store.grossSales, store.paymentCount), () => div(store.grossSales.value!, store.paymentCount.value!)),
     netAfterAdSpend: need(store.netSales, totalAdSpend) ? store.netSales.value!.minus(totalAdSpend.value!) : null,
@@ -179,5 +200,5 @@ export async function getPeriodSummary(brandIds: string[], range: DateRange): Pr
     STORE_KEYS.map((k) => [k, dayList.filter((d) => (included.length ? included : brandIds).some((b) => storeVal(b, d, k) === null))]),
   ) as Record<StoreKey, string[]>;
 
-  return { range, days, store, sa, gfa, derived, series, lastCollectedAt, usedDemo, missingBrandIds: brandIds.filter((b) => !hasData.has(b)), storeMissingDays };
+  return { range, days, store, sa, gfa, meta, derived, series, lastCollectedAt, usedDemo, missingBrandIds: brandIds.filter((b) => !hasData.has(b)), storeMissingDays };
 }
