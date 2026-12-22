@@ -34,8 +34,10 @@ export function AgencyForm({ brands, defaultBrand, periodDefaults, sampleText }:
     for (const k of ["preStart", "preEnd", "postStart", "postEnd"]) fd.set(k, val(k));
     if (file) fd.set("file", file);
     try {
-      const res = await fetch("/api/agency/verify", { method: "POST", body: fd });
-      const j = await res.json();
+      const res = await fetch("/api/agency/verify", { method: "POST", body: fd }).catch(() => {
+        throw new Error("서버와 연결이 끊겼어요. 사이트가 막 업데이트 중이었거나 파일이 너무 커서 오래 걸렸을 수 있어요. 잠시 뒤 다시 눌러 주세요.");
+      });
+      const j = await res.json().catch(() => ({ error: `서버 응답을 읽지 못했어요 (${res.status}). 잠시 뒤 다시 시도해 주세요.` }));
       if (!res.ok) throw new Error(j.error ?? "검증에 실패했어요.");
       router.push(`/agency/${j.id}`);
     } catch (e) {

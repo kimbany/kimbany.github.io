@@ -34,6 +34,8 @@ export interface StructuredCall<T extends z.ZodType> {
   instructions: string;
   /** 캐시 사용 여부 (채팅은 false) */
   cache?: boolean;
+  /** 이 시간이 지나면 포기 (기본 120초) */
+  timeoutMs?: number;
 }
 
 /** 구조화 출력 호출 + 캐시 + 사용량 기록 */
@@ -46,7 +48,7 @@ export async function callStructured<T extends z.ZodType>(c: StructuredCall<T>):
     const hit = await prisma.aiAnalysis.findUnique({ where: { cacheKey } });
     if (hit) return { data: hit.output as z.infer<T>, cached: true, model };
   }
-  const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+  const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY, timeout: c.timeoutMs ?? 120_000, maxRetries: 1 });
   const res = await client.responses.parse({
     model,
     instructions: `${BASE_SYSTEM}\n\n${c.instructions}`,

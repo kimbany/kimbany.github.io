@@ -58,7 +58,8 @@ export const POST = withErrors(async (req: Request) => {
       title: f.title?.trim() || `대행사 보고서 ${new Date().toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul" })}`,
       inputType,
       fileName,
-      extractedText: text,
+      // Firestore 문서 하나는 1MB 까지라 아주 긴 보고서는 앞부분만 보관 (판정은 전체로 했음)
+      extractedText: text.length > 200_000 ? `${text.slice(0, 200_000)}\n…(이하 생략: 보관용으로 앞부분만 저장)` : text,
       periodStart: facts.comparison ? new Date(facts.comparison.post.start) : null,
       periodEnd: facts.comparison ? new Date(facts.comparison.post.end) : null,
       compareStart: facts.comparison ? new Date(facts.comparison.pre.start) : null,
