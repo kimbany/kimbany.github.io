@@ -85,16 +85,16 @@ export function CredentialForm({ brands, cafe24Redirect }: { brands: { id: strin
       </div>
       {kind === "NAVER_SEARCHAD" ? (
         <div className="grid gap-3 sm:grid-cols-3">
-          <div><Label htmlFor="c1">고객 ID (CUSTOMER_ID)</Label><Input id="c1" name="customerId" inputMode="numeric" /></div>
-          <div><Label htmlFor="c2">액세스 라이선스 (API KEY)</Label><Input id="c2" name="apiKey" type="password" /></div>
-          <div><Label htmlFor="c3">비밀키 (SECRET KEY)</Label><Input id="c3" name="secretKey" type="password" /></div>
+          <div><Label htmlFor="c1">고객 ID (CUSTOMER_ID)</Label><Input id="c1" name="customerId" inputMode="numeric" autoComplete="off" /></div>
+          <div><Label htmlFor="c2">액세스 라이선스 (API KEY)</Label><Input id="c2" name="apiKey" type="password" autoComplete="new-password" /></div>
+          <div><Label htmlFor="c3">비밀키 (SECRET KEY)</Label><Input id="c3" name="secretKey" type="password" autoComplete="new-password" /></div>
           <p className="text-[12px] text-muted sm:col-span-3">검색광고 관리시스템 › 도구 › API 사용 관리에서 받을 수 있어요.</p>
         </div>
       ) : kind === "CAFE24" ? (
         <div className="grid gap-3 sm:grid-cols-3">
           <div><Label htmlFor="f1">쇼핑몰 ID</Label><Input id="f1" name="mallId" placeholder="예: monfruit (관리자 주소 앞부분)" /></div>
           <div><Label htmlFor="f2">Client ID</Label><Input id="f2" name="clientId" /></div>
-          <div><Label htmlFor="f3">Client Secret Key</Label><Input id="f3" name="clientSecret" type="password" /></div>
+          <div><Label htmlFor="f3">Client Secret Key</Label><Input id="f3" name="clientSecret" type="password" autoComplete="new-password" /></div>
           <div className="space-y-1 text-[12px] text-muted sm:col-span-3">
             <p>카페24 개발자센터 › App 관리 › 앱 › 개발정보에서 받을 수 있어요. 개발정보의 <b>Redirect URI</b> 칸에는 아래 주소를 그대로 넣어 주세요.</p>
             <p><code className="rounded bg-subtle px-1.5 py-0.5 text-fg select-all">{cafe24Redirect}</code></p>
@@ -104,8 +104,8 @@ export function CredentialForm({ brands, cafe24Redirect }: { brands: { id: strin
       ) : kind === "META_ADS" ? (
         <div className="grid gap-3 sm:grid-cols-3">
           <div><Label htmlFor="m1">광고 계정 ID</Label><Input id="m1" name="adAccountId" placeholder="act_1234567890" /></div>
-          <div><Label htmlFor="m2">시스템 사용자 토큰 (ads_read)</Label><Input id="m2" name="accessToken" type="password" /></div>
-          <div><Label htmlFor="m3">앱 시크릿 (선택)</Label><Input id="m3" name="appSecret" type="password" placeholder="넣으면 호출에 서명을 붙여요" /></div>
+          <div><Label htmlFor="m2">시스템 사용자 토큰 (ads_read)</Label><Input id="m2" name="accessToken" type="password" autoComplete="new-password" /></div>
+          <div><Label htmlFor="m3">앱 시크릿 (선택)</Label><Input id="m3" name="appSecret" type="password" autoComplete="new-password" placeholder="넣으면 호출에 서명을 붙여요" /></div>
           <p className="text-[12px] text-muted sm:col-span-3">
             메타 비즈니스 설정 › 사용자 › 시스템 사용자에서 만든 토큰이에요. 권한은 <b>ads_read</b>(광고 성과 보기)만 고르세요. 광고 계정은 &lsquo;성과 보기&rsquo; 권한으로만 연결하면 돼요. 이 사이트는 메타 광고를 바꾸지 않고 성과만 읽어요.
           </p>
@@ -113,7 +113,7 @@ export function CredentialForm({ brands, cafe24Redirect }: { brands: { id: strin
       ) : (
         <div className="grid gap-3 sm:grid-cols-3">
           <div><Label htmlFor="c4">애플리케이션 ID</Label><Input id="c4" name="clientId" /></div>
-          <div><Label htmlFor="c5">애플리케이션 시크릿</Label><Input id="c5" name="clientSecret" type="password" /></div>
+          <div><Label htmlFor="c5">애플리케이션 시크릿</Label><Input id="c5" name="clientSecret" type="password" autoComplete="new-password" /></div>
           <div><Label htmlFor="c6">판매자 계정 ID (비워 두세요)</Label><Input id="c6" name="accountId" placeholder="솔루션 업체용. 내 스토어면 비워 두기" /></div>
           <p className="text-[12px] text-muted sm:col-span-3">커머스API센터(apicenter.commerce.naver.com)에서 애플리케이션을 등록하면 받을 수 있어요. 주문 · 상품 &apos;조회&apos; 권한만 있으면 돼요.</p>
         </div>

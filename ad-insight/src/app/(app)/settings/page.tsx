@@ -50,8 +50,11 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                   {isAdmin ? (
                     <div className="flex justify-end gap-1">
                       {c.kind === "CAFE24" ? (
-                        <a href={`/api/oauth/cafe24/start?id=${encodeURIComponent(c.id)}`} className="inline-flex h-8 items-center rounded-md bg-primary px-3 text-[12px] font-medium text-white">
-                          카페24 로그인으로 연결
+                        <a
+                          href={`/api/oauth/cafe24/start?id=${encodeURIComponent(c.id)}`}
+                          className={c.lastTestOk ? "inline-flex h-8 items-center rounded-md border border-line px-3 text-[12px]" : "inline-flex h-8 items-center rounded-md bg-primary px-3 text-[12px] font-medium text-white"}
+                        >
+                          {c.lastTestOk ? "카페24 다시 연결" : "카페24 로그인으로 연결"}
                         </a>
                       ) : null}
                       <form action={testCredential}><input type="hidden" name="id" value={c.id} /><Button size="sm">연결 테스트</Button></form>
