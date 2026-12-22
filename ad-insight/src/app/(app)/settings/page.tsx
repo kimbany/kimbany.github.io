@@ -23,10 +23,10 @@ export default async function SettingsPage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="설정 · API 연결" desc="브랜드 목표, 네이버 API 연결, AI 설정" />
+      <PageHeader title="설정 · API 연결" desc="브랜드 목표, 광고 · 스토어 API 연결, AI 설정" />
       {!isAdmin ? <EasyNote>설정 변경은 관리자만 할 수 있어요. 지금은 보기만 가능해요.</EasyNote> : null}
       <Card>
-        <CardHeader title="네이버 API 연결" desc="저장된 연결 (비밀키는 보여 주지 않아요)" />
+        <CardHeader title="API 연결 (네이버 · 메타)" desc="저장된 연결 (비밀키는 보여 주지 않아요)" />
         <table className="w-full text-[13px]">
           <tbody>
             {creds.length === 0 ? <tr><td className="px-4 py-3 text-muted">아직 연결한 API 가 없어요. 아래에서 추가해 주세요.</td></tr> : null}
