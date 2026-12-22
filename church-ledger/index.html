@@ -133,7 +133,23 @@ button.phb{color:var(--ink);font-weight:700}
 .split b{font-size:18px}
 #ht td.so{color:var(--ok)}#ht td.sb{color:light-dark(#7a4b00,#f5c27a)}#ht tr.unrow td{background:var(--bg)}
 #ht tr.hcat{cursor:pointer}#ht tr.hcat:hover{background:var(--bg)}.hcaret{border:0;background:none;padding:0 8px 0 0;min-height:0;font-size:13px;color:var(--wine);cursor:pointer}
-#v-settings.locked .wrap>*:not(h2):not(#setLock):not(#themeBox){display:none!important}#v-settings:not(.locked) #setLock{display:none}
+#v-settings.locked .wrap>*:not(h2):not(#setLock):not(#themeBox):not(#accMgr):not(#myAcc){display:none!important}
+body:not(.rw) #v-settings .wrap>*:not(h2):not(#themeBox):not(#myAcc){display:none!important}
+body.ro #v-entries>.wrap{grid-template-columns:minmax(0,1fr)}body.ro #v-entries>.wrap>.fgrid,body.ro #addYear{display:none!important}
+body.noled .top .wrap>div:nth-child(2){display:none}body.noled .top .wrap{grid-template-columns:minmax(0,1fr)}
+.gbtn{width:100%;max-width:320px;min-height:52px;font-size:17px;display:inline-flex;align-items:center;justify-content:center;gap:10px;margin-top:8px}
+.gG{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#fff;color:#4285f4;font-weight:900}
+.pendbox{border:2px solid var(--gold);background:light-dark(#fff8e1,#2e2614);border-radius:12px;padding:14px;font-size:15px;line-height:1.6}
+.acclegend{margin:6px 0;padding-left:18px}.acclegend li{margin:2px 0}
+.accrow{border:1px solid var(--rule);border-radius:12px;padding:12px 14px;background:var(--bg);display:grid;gap:8px}
+.accrow.pend{border:2px solid var(--gold);background:light-dark(#fff8e1,#2e2614)}
+.accrow .who{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:baseline}.accrow .who b{font-size:16px}
+.accrow .chks{display:flex;flex-wrap:wrap;gap:2px 14px}.accrow .chks .chk{min-height:34px}
+.accrow .grp{font-size:13px;color:var(--mute);font-weight:700;margin-top:2px}
+.rtag{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;font-weight:800;color:#fff;background:var(--mute)}
+.rtag.full{background:var(--wine)}.rtag.view{background:var(--ok)}.rtag.part{background:var(--gold)}.rtag.pending{background:var(--red)}
+.tmtabs{grid-template-columns:repeat(auto-fit,minmax(110px,1fr))}.tag.tmtag{background:light-dark(#fff4d6,#3a2f12);color:light-dark(#7a5a12,#e8c97a)}
+#v-settings:not(.locked) #setLock{display:none}
 /* 예산 설정: 작년 결산 칸은 화면에서 숨김 (적어 둔 값은 그대로 보관) */
 #it tr>:nth-child(2),#bt tr>:nth-child(2){display:none}
 .nbadge{display:inline-block;min-width:20px;padding:0 6px;margin-left:2px;border-radius:999px;background:var(--red);color:#fff;font-size:12px;font-weight:800;line-height:20px;text-align:center}
@@ -184,12 +200,25 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
 </div></header>
 <div id="warn" class="warn hide"></div>
 <div id="gate" class="band hide"><div class="wrap card" style="max-width:520px;text-align:center">
-  <h2>재정부 로그인</h2>
-  <p id="gateMsg" class="note" style="font-size:15px">재정부 핀번호를 입력해 주세요.</p>
-  <form id="login" class="fgrid" style="max-width:280px;margin:12px auto 0" autocomplete="off">
-    <input id="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="12" required aria-label="핀번호" autocomplete="current-password" style="text-align:center;font-size:24px;letter-spacing:.4em">
-    <button class="pri">들어가기</button>
-  </form>
+  <h2>교회 회계 장부</h2>
+  <p id="gateMsg" class="note" style="font-size:15px">로그인해 주세요.</p>
+  <div id="gLogin" class="hide">
+    <button type="button" id="gBtn" class="pri gbtn"><span class="gG">G</span> 구글 계정으로 로그인</button>
+    <p class="note" style="margin:8px 0 0">처음이면 로그인한 뒤 <b>권한 요청</b>을 보내 주세요. 관리자가 허락하면 열려요.</p>
+    <details id="pinBox" style="margin-top:18px"><summary class="note" style="cursor:pointer">재정부 핀번호로 들어가기</summary>
+    <form id="login" class="fgrid" style="max-width:280px;margin:12px auto 0" autocomplete="off">
+      <input id="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="12" required aria-label="핀번호" autocomplete="current-password" style="text-align:center;font-size:24px;letter-spacing:.4em">
+      <button class="pri">들어가기</button>
+    </form></details>
+  </div>
+  <div id="gReq" class="hide fgrid" style="max-width:380px;margin:14px auto 0;text-align:left">
+    <div class="note" style="text-align:center">로그인한 계정: <b id="gMail"></b></div>
+    <div id="gReqForm"><label for="reqNote">이름 · 맡은 일</label><input id="reqNote" maxlength="80" placeholder="예: 찬양팀 홍길동">
+      <button type="button" id="reqBtn" class="pri" style="width:100%;margin-top:10px">권한 요청 보내기</button></div>
+    <div id="gPend" class="hide" style="text-align:center"><div class="pendbox">⏳ 권한 요청을 보냈어요.<br>관리자가 허락하면 이 화면이 <b>저절로</b> 열려요.</div>
+      <button type="button" id="reqCancel" class="ghost" style="margin-top:8px">요청 취소</button></div>
+    <button type="button" id="gOut" class="ghost">다른 계정으로 로그인</button>
+  </div>
 </div></div>
 <nav><div class="wrap">
   <a href="#budget" data-v="budget">예산 설정</a>
@@ -199,7 +228,8 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
   <a href="#claims" data-v="claims">예산 청구 <span id="clBadge" class="nbadge hide"></span></a>
   <a href="#retreat" data-v="retreat">수련회비</a>
   <a href="#report" data-v="report">회계 보고서</a>
-  <a href="#settings" data-v="settings">설정</a>
+  <a href="#team" data-v="team">팀운영</a>
+  <a href="#settings" data-v="settings">설정 <span id="accBadge" class="nbadge hide"></span></a>
 </div></nav>
 
 <main>
@@ -297,7 +327,8 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
   <div id="clItemBox" class="itembox"><label for="clItem" class="itemlab">⚠ 내용 (항목) 꼭 확인하세요</label>
     <div class="note" style="margin:-2px 0 6px">지출 내역에 이 항목으로 들어갑니다. 청구한 사람이 고른 항목이 틀릴 수 있어요.</div>
     <select id="clItem"></select><div class="note" id="clItemOrig" style="margin-top:4px"></div>
-    <label class="chk itemok"><input type="checkbox" id="clItemOk"> 항목을 확인했어요</label></div>
+    <label class="chk itemok"><input type="checkbox" id="clItemOk"> 항목을 확인했어요</label>
+    <div style="margin-top:8px"><label for="clTeam">팀운영 <span class="note">(팀 예산에서 빠지는 돈이면 고르세요)</span></label><select id="clTeam"></select></div></div>
   <div><label for="clPaid">입금(지급)할 금액</label><input id="clPaid" class="amt" inputmode="numeric" style="font-size:17px;font-weight:700;max-width:240px"><div class="note" id="clPaidNote"></div></div>
   <div><label for="clReply">청구한 사람에게 남길 말 <span class="note">(선택 · 청구인 화면과 PDF에 보여요)</span></label><textarea id="clReply" rows="2" placeholder="예: 지원 한도가 5,000원이라 5,000원만 입금했어요."></textarea></div>
   <div><label for="clNote">비고 <span class="note">(재정부만 봐요)</span></label><textarea id="clNote" rows="2" placeholder="예: 영수증 2장 중 1장만 인정"></textarea></div>
@@ -395,8 +426,36 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
   <div id="rpDoc" class="rp"></div>
 </div></section>
 
+<section class="band hide" id="v-team"><div class="wrap">
+  <h2>팀운영 <span class="note" style="font-size:16px;font-weight:500">부서운영</span></h2>
+  <p class="note">팀마다 예산과 쓴 돈을 따로 봅니다. 예산 청구에서 팀을 고르거나, 수입·지출 기록에서 <b>팀</b>을 고르면 여기에 모여요.</p>
+  <div class="seg tmtabs" id="tmTabs" role="tablist" aria-label="팀 고르기" style="margin:14px 0"></div>
+  <div id="tmNone" class="empty hide">볼 수 있는 팀이 없어요. 관리자에게 권한을 요청해 주세요.</div>
+  <div id="tmBody">
+    <div class="ptiles" id="tmSum"></div>
+    <div id="tmBudF" class="row hide" style="gap:8px;margin-top:14px;align-items:end">
+      <div style="flex:0 1 220px"><label for="tmBud" id="tmBudL">팀 예산</label><input id="tmBud" class="amt" inputmode="numeric" placeholder="0"></div>
+      <button type="button" class="pri" id="tmBudSave">예산 저장</button><span class="note" id="tmBudNote"></span></div>
+    <h3 class="bh">쓴 돈 · 청구 <span class="note" id="tmInfo"></span></h3>
+    <div class="scroll"><table class="stack" id="tmt"><thead><tr><th>상태</th><th>날짜</th><th>누가</th><th>내용</th><th class="n">금액</th></tr></thead><tbody></tbody></table></div>
+    <div id="tmEmpty" class="empty hide">아직 기록이 없어요.</div>
+  </div>
+</div></section>
+
 <section class="band hide locked" id="v-settings"><div class="wrap">
   <h2>설정</h2>
+  <div id="myAcc" class="card hide" style="max-width:520px;margin-bottom:16px">
+    <h2 style="font-size:19px;margin-bottom:6px">내 계정</h2>
+    <p id="myAccTxt" class="note" style="font-size:15px;color:var(--ink);margin:0"></p>
+  </div>
+  <div id="accMgr" class="card hide" style="margin-bottom:16px">
+    <h2 style="font-size:19px;margin-bottom:6px">👥 권한 관리 <span class="note" style="font-weight:500">관리자만 보여요</span></h2>
+    <p class="note">구글로 로그인해 <b>권한 요청</b>을 보낸 사람이 여기에 나와요. 권한을 고르고 <b>저장</b>을 누르면 바로 적용돼요.</p>
+    <ul class="note acclegend"><li><b>전체 권한</b> — 모든 메뉴를 보고 고칠 수 있어요.</li><li><b>전체 보기</b> — 모든 메뉴를 볼 수만 있어요 (고치기 안 됨).</li><li><b>특정 권한</b> — 고른 메뉴 · 고른 팀만 볼 수 있어요 (고치기 안 됨).</li><li><b>막기</b> — 들어올 수 없어요.</li></ul>
+    <label class="chk" style="margin-top:6px"><input type="checkbox" id="pinOn"> 재정부 핀번호로도 들어갈 수 있게 하기 <span class="note">(핀번호로 들어오면 전체 권한)</span></label>
+    <div id="accList" class="fgrid" style="gap:10px;margin-top:10px"></div>
+    <div id="accEmpty" class="empty hide">아직 권한 요청이 없어요. 장부 주소를 알려 주고, 구글로 로그인해 권한 요청을 보내 달라고 하세요.</div>
+  </div>
   <div id="themeBox" class="card" style="max-width:520px;margin-bottom:16px">
     <h2 style="font-size:19px;margin-bottom:6px">화면 모드</h2>
     <p class="note">이 기기(브라우저)에만 적용돼요.</p>
@@ -460,6 +519,7 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
     <div><label for="eCat" id="lCat">항목(구분)</label><select id="eCat"></select></div>
     <div><label for="eDet">세부 내역 <span class="note">(선택 · 같은 항목 안에서 여러 번 쓸 때 구분)</span></label><select id="eDet"></select>
       <input id="eDetNew" class="hide" placeholder="새 세부 내역 이름 (예: 1학기 독서 동아리)" style="margin-top:8px" aria-label="새 세부 내역"></div>
+    <div><label for="eTeam">팀운영 <span class="note">(선택 · 팀 돈이면 고르세요)</span></label><select id="eTeam"></select></div>
     <div><label for="eAmt">금액 (원)</label><input id="eAmt" class="amt" inputmode="numeric" required placeholder="0"></div>
     <div><label for="ePlace" id="lPlace">어디서 (사용처)</label><input id="ePlace" placeholder="예: ○○문구, 교회 식당"></div>
     <div><label for="ePurpose" id="lPurpose">왜 (사용 목적)</label><input id="ePurpose" placeholder="예: 여름성경학교 교재 구입"></div>
@@ -528,7 +588,34 @@ const PRESET=['예배비','교육비','선교비','구제비','봉사비','관�
 
 let db=null,mode='wait',year=new Date().getFullYear(),years=[year];
 const SAVED_Y=(()=>{try{return +JSON.parse(localStorage.getItem('cl-year'))||0}catch{return 0}})(); // 새로고침해도 보던 연도 그대로
-let budget={total:0,cats:[]},draft=null,entries=[],transfers=[],rosters={},editId=null,unsub=[],canWrite=true;
+let budget={total:0,cats:[]},draft=null,entries=[],transfers=[],rosters={},editId=null,unsub=[],canWrite=true,entOK=false;
+
+/* ---------- 권한 (구글 계정마다) ---------- */
+const TEAMS=[{id:'levi',name:'레위팀'},{id:'praise',name:'찬양팀'},{id:'media',name:'미디어팀'}];
+const teamName=id=>(TEAMS.find(t=>t.id===id)||{}).name||'';
+const MENUS=[['budget','예산 설정'],['monthly','월별 현황'],['entries','수입·지출'],['hold','보유 예산'],['claims','예산 청구'],['retreat','수련회비'],['report','회계 보고서']];
+const ROLES={full:'전체 권한',view:'전체 보기',part:'특정 권한',pending:'요청 중',off:'막기'};
+const OWNER_H='b2ba0d8f23945e83c7666b7e85c984ba2c82512d9e0dcbd04b1c17143130a0d5'; // 관리자 구글 이메일의 SHA-256 (firestore.rules 와 같아야 함)
+let me={role:'full',owner:false,pin:false,menus:[],teams:[],email:''},meSig='';
+const ledRead=()=>me.role!=='part'||me.menus.length>0;
+const clRead=()=>me.role!=='part'||me.menus.includes('claims');
+const myTeams=()=>TEAMS.map(t=>t.id).filter(t=>me.role!=='part'||me.teams.includes(t));
+const menuOK=v=>v==='settings'||(v==='team'?myTeams().length>0:me.role!=='part'||me.menus.includes(v));
+// 보기 전용일 때도 쓸 수 있는 칸 · 버튼 (검색 · 거르기 · 보기 · PDF 등). 나머지는 모두 막습니다.
+const RO_OK='#fType,#fMonth,#fCat,#fDet,#fQ,#csvCopy,#csvDl,#clF,#clCopy,[data-clo],[data-clpdf],#clPdf,#clX,#clAcc,#pvX,.hcaret,[data-pv],#clBar,#waitBar,#rpMonth,#rpOrg,#rpDay,#rpPrint,#rv-calc input,#rv-calc select,#rv-calc button,input[name=tm],input[name=theme],[data-tk],#tlAll,#rcvX,#recX,#recRunX,#logout';
+const roOn=()=>!canWrite&&me.role!=='none';
+let roT=0;function roApply(){cancelAnimationFrame(roT);
+  if(!roOn()){document.querySelectorAll('[data-rod]').forEach(el=>{el.disabled=false;delete el.dataset.rod});return}
+  roT=requestAnimationFrame(()=>{if(!roOn())return;
+  document.querySelectorAll('main :is(input,select,textarea,button),#clM :is(input,select,textarea,button)').forEach(el=>{if(!el.disabled&&!el.matches(RO_OK)){el.disabled=true;el.dataset.rod=1}})})}
+new MutationObserver(()=>{if(roOn())roApply()}).observe(document.body,{childList:true,subtree:true});
+function applyMe(){const B=document.body.classList;B.toggle('rw',canWrite);B.toggle('ro',roOn());B.toggle('noled',!ledRead());
+  document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('hide',!menuOK(a.dataset.v)));
+  $('#accMgr').classList.toggle('hide',!me.owner);$('#myAcc').classList.toggle('hide',!fb);
+  const tn=me.teams.map(teamName).filter(Boolean),mn=MENUS.filter(([k])=>me.menus.includes(k)).map(x=>x[1]);
+  $('#myAccTxt').innerHTML=me.pin?'재정부 <b>핀번호</b>로 들어왔어요 · <span class="rtag full">전체 권한</span>':
+    `${esc(me.email)} · <span class="rtag ${esc(me.role)}">${me.owner?'관리자 (전체 권한)':ROLES[me.role]||''}</span>`+(me.role==='part'?`<br><span class="note">볼 수 있는 메뉴: ${esc([...mn,...tn.map(t=>'팀운영 › '+t)].join(', ')||'없음')}</span>`:'');
+  roApply()}
 
 /* ---------- 저장소: 공유 DB, 없으면 이 브라우저 ---------- */
 const LS={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
@@ -548,12 +635,14 @@ const store={
   async saveYears(l){if(db)return db.doc('meta/years').set({list:l});LS.set('cl-years',l)}
 };
 function listen(y){
-  if(y)LS.set('cl-year',y);loadPrev(y);
-  unsub.forEach(f=>f());unsub=[];entries=[];transfers=[];rosters={};
-  if(!db){budget=LS.get('cl-b-'+y,{total:0,cats:[]});entries=LS.get('cl-e-'+y,[]);transfers=LS.get('cl-t-'+y,[]);rosters=LS.get('cl-ro-'+y,{});if(!draft||(!draft.cats.length&&!draft.total))resetDraft();render();return}
+  if(y)LS.set('cl-year',y);
+  unsub.forEach(f=>f());unsub=[];entries=[];transfers=[];rosters={};entOK=false;
+  if(db&&!ledRead()){budget={total:0,cats:[]};resetDraft();render();return}
+  loadPrev(y);
+  if(!db){budget=LS.get('cl-b-'+y,{total:0,cats:[]});entries=LS.get('cl-e-'+y,[]);transfers=LS.get('cl-t-'+y,[]);rosters=LS.get('cl-ro-'+y,{});entOK=true;if(!draft||(!draft.cats.length&&!draft.total))resetDraft();render();return}
   const t=setTimeout(()=>warn('장부 데이터에 아직 연결되지 않았습니다. 잠시 후 다시 확인해 주세요.'),10000);
   unsub.push(db.doc('ledger/'+y).onSnapshot(s=>{if(!s.metadata.fromCache)clearTimeout(t);budget=s.exists?JSON.parse(JSON.stringify(s.data())):{total:0,cats:[]};if(!budget.cats)budget.cats=[];if(!dirty())resetDraft();render()},e=>{clearTimeout(t);warn('예산을 불러오지 못했습니다 ('+e.code+').')}));
-  unsub.push(db.collection('ledger/'+y+'/entries').onSnapshot(s=>{entries=s.docs.map(d=>({...d.data(),id:d.id}));render()},e=>warn('수입·지출 기록을 불러오지 못했습니다 ('+e.code+').')));
+  unsub.push(db.collection('ledger/'+y+'/entries').onSnapshot(s=>{entries=s.docs.map(d=>({...d.data(),id:d.id}));entOK=true;render()},e=>warn('수입·지출 기록을 불러오지 못했습니다 ('+e.code+').')));
   unsub.push(db.collection('ledger/'+y+'/transfers').onSnapshot(s=>{transfers=s.docs.map(d=>({...d.data(),id:d.id}));render()},e=>warn('예산 전용 기록을 불러오지 못했습니다 ('+e.code+').')));
   unsub.push(db.collection('ledger/'+y+'/retreats').onSnapshot(s=>{const o={};for(const d of s.docs)o[d.id]=d.data();rosters=o;render()},e=>warn('수련회 명단을 불러오지 못했습니다 ('+e.code+').')));
 }
@@ -625,7 +714,7 @@ const sgn=n=>n>0?'+'+fmt(n):n<0?'−'+fmt(-n):'';
 const lineOpts=(B=budget)=>B.cats.map(c=>hasSubs(c)?`<optgroup label="${esc(c.name)}">${c.subs.map(x=>`<option value="${esc(c.id+':'+x.id)}">${esc(c.name)} › ${esc(x.name)}</option>`).join('')}</optgroup>`:`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
 
 /* ---------- 렌더 ---------- */
-function render(){renderClaims();pubItems();if(!$('#v-report').classList.contains('hide'))renderReport();if(!$('#v-hold').classList.contains('hide'))renderHold();renderHead();renderBudget();renderMonthly();renderEntries();renderTransfers();if(!$('#v-retreat').classList.contains('hide')){if(rYear!==year||!$('#rKey').value)rLoad();else rCalc()}}
+function render(){renderClaims();pubItems();renderTeam();teamSync();if(!$('#v-report').classList.contains('hide'))renderReport();if(!$('#v-hold').classList.contains('hide'))renderHold();renderHead();renderBudget();renderMonthly();renderEntries();renderTransfers();if(!$('#v-retreat').classList.contains('hide')){if(rYear!==year||!$('#rKey').value)rLoad();else rCalc()}}
 function renderHead(){
   const tot=allocOf(budget),inAll=entries.filter(isIn).reduce((a,e)=>a+(+e.amount||0),0),outAll=entries.filter(e=>!isIn(e)).reduce((a,e)=>a+(+e.amount||0),0),
     carry=carryList().reduce((a,r)=>a+(+r.amount||0),0),bank=carry+inAll-outAll,p=tot?outAll/tot*100:0;
@@ -748,7 +837,7 @@ function renderEntries(){
   const list=filtered(),sIn=list.filter(isIn).reduce((a,e)=>a+(+e.amount||0),0),sOut=list.filter(e=>!isIn(e)).reduce((a,e)=>a+(+e.amount||0),0);
   $('#fInfo').textContent=`${list.length}건`+(sIn?` · 수입 +${won(sIn)}`:'')+(sOut||!sIn?` · 지출 −${won(sOut)}`:'');
   $('#eEmpty').classList.toggle('hide',list.length>0);$('#et').classList.toggle('hide',!list.length);
-  $('#et tbody').innerHTML=list.map(e=>{const inc=isIn(e);return `<tr><td class="n" style="text-align:left">${esc(String(e.date).slice(5).replace('-','/'))}</td><td>${inc?`<span class="tag kind">${esc(incName(incOf(e)))}</span> `:''}${e.claim?'<span class="tag done">예산 청구</span> ':''}${e.cat?esc(catName(e.cat)):inc?'':'<span class="note">일반 찬조(후원)</span>'}${e.sub?`<div class="why">${esc(subName(e.cat,e.sub))}</div>`:''}${e.detail?`<div class="det">› ${esc(e.detail)}</div>`:''}</td>
+  $('#et tbody').innerHTML=list.map(e=>{const inc=isIn(e);return `<tr><td class="n" style="text-align:left">${esc(String(e.date).slice(5).replace('-','/'))}</td><td>${inc?`<span class="tag kind">${esc(incName(incOf(e)))}</span> `:''}${e.claim?'<span class="tag done">예산 청구</span> ':''}${e.team&&teamName(e.team)?`<span class="tag tmtag">${esc(teamName(e.team))}</span> `:''}${e.cat?esc(catName(e.cat)):inc?'':'<span class="note">일반 찬조(후원)</span>'}${e.sub?`<div class="why">${esc(subName(e.cat,e.sub))}</div>`:''}${e.detail?`<div class="det">› ${esc(e.detail)}</div>`:''}</td>
     <td>${esc(e.place)}${!inc&&e.prepaid?`<div><span class="tag ${e.reimbursed?'done':'wait'}">선결제 · ${esc(e.payer||'이름 없음')} · ${e.reimbursed?esc(String(e.reimbursedAt||'').slice(5).replace('-','/'))+' 이체 완료':'이체 대기'}</span>${e.reimbursed?'':`<button class="ghost rb" data-rb="${esc(e.id)}">이체 완료로</button>`}</div>`:''}</td><td>${esc(e.purpose)}${e.memo?`<div class="why">${esc(e.memo)}</div>`:''}${e.who||e.pay?`<div class="why">${esc([e.pay,e.who].filter(Boolean).join(' · '))}</div>`:''}</td>
     <td class="n ${inc?'pos':''}"><b>${inc?'+':'−'}${won(e.amount)}</b></td><td style="white-space:nowrap">${e.photos&&e.photos.length?`<button class="ghost phb" data-pv="${esc(e.id)}" aria-label="사진 ${e.photos.length}장 보기">사진 ${e.photos.length}</button>`:''}<button class="ghost" data-ed="${esc(e.id)}">수정</button><button class="ghost del" data-dl="${esc(e.id)}">삭제</button></td></tr>`}).join('')+
     (list.length?`<tr class="sum"><td>합계</td><td></td><td></td><td></td><td class="n">${sIn?`<div class="pos">+${won(sIn)}</div>`:''}${sOut||!sIn?`<div>−${won(sOut)}</div>`:''}</td><td></td></tr>`:'');
@@ -881,7 +970,7 @@ $('#eCat').addEventListener('change',()=>fillDetSelect(''));
 $('#eDet').addEventListener('change',()=>{const n=$('#eDet').value==='__new';$('#eDetNew').classList.toggle('hide',!n);if(n)$('#eDetNew').focus()});
 $('#ef').addEventListener('submit',async ev=>{ev.preventDefault();
   const ty=eType(),[ck,sk]=$('#eCat').value.split(':');const e={id:editId||uid(),type:ty,kind:ty==='in'?selKind():'',inc:ty==='in'?$('#eKind').value:'',date:$('#eDate').value,cat:ck||'',sub:sk||'',amount:num($('#eAmt').value),place:$('#ePlace').value.trim(),purpose:$('#ePurpose').value.trim(),pay:$('#ePay').value,who:$('#eWho').value.trim(),memo:$('#eMemo').value.trim(),
-    detail:($('#eDet').value==='__new'?$('#eDetNew').value:$('#eDet').value).trim()};
+    detail:($('#eDet').value==='__new'?$('#eDetNew').value:$('#eDet').value).trim(),team:$('#eTeam').value||''};
   if($('#eDet').value==='__new'&&!e.detail)return toast('새 세부 내역 이름을 적어 주세요.');
   if(ty!=='in'&&!document.querySelector('input[name=ePaid][value=self]').checked){e.prepaid=true;e.payer=$('#ePayer').value.trim();e.reimbursed=$('#eReimb').value==='done';e.reimbursedAt=e.reimbursed?($('#eReimbAt').value||today()):'';
     if(!e.payer)return toast('먼저 결제한 사람 이름을 적어 주세요.')}else{e.prepaid=false;e.payer='';e.reimbursed=false;e.reimbursedAt=''}
@@ -898,7 +987,7 @@ $('#et').addEventListener('click',async ev=>{const ed=ev.target.dataset.ed,dl=ev
   if(pv){const e=entries.find(x=>x.id===pv);if(e)openViewer(e);return}
   if(rb){const e=entries.find(x=>x.id===rb);if(!e)return;ev.target.disabled=true;
     try{await store.saveEntry(year,{...e,reimbursed:true,reimbursedAt:today()});toast((e.payer||'')+'님께 '+won(e.amount)+' 이체 완료로 표시했습니다.')}catch(err){saveErr(err)}return}
-  if(ed){const e=entries.find(x=>x.id===ed);if(!e)return;editId=e.id;document.querySelector(`input[name=eType][value=${isIn(e)?'in':'out'}]`).checked=true;applyType();fillKindSelect();if(isIn(e))$('#eKind').value=incOf(e);applyType();$('#eDate').value=e.date;$('#eCat').value=keyOf(e);$('#eAmt').value=(+e.amount).toLocaleString('ko-KR');$('#ePlace').value=e.place||'';$('#ePurpose').value=e.purpose||'';$('#ePay').value=e.pay||'카드';$('#eWho').value=e.who||'';$('#eMemo').value=e.memo||'';
+  if(ed){const e=entries.find(x=>x.id===ed);if(!e)return;editId=e.id;document.querySelector(`input[name=eType][value=${isIn(e)?'in':'out'}]`).checked=true;applyType();fillKindSelect();if(isIn(e))$('#eKind').value=incOf(e);applyType();$('#eDate').value=e.date;$('#eCat').value=keyOf(e);$('#eAmt').value=(+e.amount).toLocaleString('ko-KR');$('#ePlace').value=e.place||'';$('#ePurpose').value=e.purpose||'';$('#ePay').value=e.pay||'카드';$('#eWho').value=e.who||'';$('#eMemo').value=e.memo||'';$('#eTeam').value=e.team||'';
     fillDetSelect(e.detail||'');$('#eDetNew').value='';loadPh(e);
     document.querySelector(`input[name=ePaid][value=${e.prepaid?'other':'self'}]`).checked=true;$('#ePayer').value=e.payer||'';$('#eReimb').value=e.reimbursed?'done':'';$('#eReimbAt').value=e.reimbursedAt||'';
     applyType();$('#eSave').textContent='수정 저장';$('#eCancel').classList.remove('hide');$('#ef').scrollIntoView({behavior:'smooth',block:'start'});$('#eAmt').focus()}
@@ -925,9 +1014,9 @@ const confirmLeave=()=>{toast('저장하지 않은 예산 변경은 사라졌습
 $('#addYear').onclick=async()=>{const y=Math.max(...years)+1;years.push(y);year=y;fillYears();draft=null;listen(y);clearForm();try{await store.saveYears(years)}catch{};toast(y+'년 장부를 열었습니다. 예산 설정에서 작년 예산을 복사할 수 있습니다.');location.hash='budget'};
 
 /* ---------- 화면 전환 ---------- */
-function route(){const h=location.hash.slice(1),V=['budget','monthly','entries','hold','claims','retreat','report','settings'],sv=h==='retreat-pay'?'pay':'calc',v=h==='retreat-pay'?'retreat':V.includes(h)?h:'budget';
+function route(){const h=location.hash.slice(1),V=['budget','monthly','entries','hold','claims','retreat','report','team','settings'],sv=h==='retreat-pay'?'pay':'calc';let v=h==='retreat-pay'?'retreat':V.includes(h)?h:'budget';if(!menuOK(v))v=V.find(menuOK);
   for(const k of V)$('#v-'+k).classList.toggle('hide',k!==v);
-  document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===v));renderEntries();if(v==='report')renderReport();if(v==='hold')renderHold();if(v==='claims')renderClaims();if(v==='settings')setLockCheck();
+  document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===v));renderEntries();if(v==='report')renderReport();if(v==='hold')renderHold();if(v==='claims')renderClaims();if(v==='settings')setLockCheck();if(v==='team')renderTeam();
   if(v==='retreat'){$('#rv-calc').classList.toggle('hide',sv!=='calc');$('#rv-pay').classList.toggle('hide',sv!=='pay');document.querySelectorAll('.subtabs a').forEach(a=>{a.classList.toggle('on',a.dataset.sv===sv);a.setAttribute('aria-selected',a.dataset.sv===sv)});rLoad()}}
 addEventListener('hashchange',route);
 
@@ -941,7 +1030,7 @@ document.querySelectorAll('input[name=theme]').forEach(r=>r.addEventListener('ch
 let setOpenAt=0;const SET_TTL=10*60*1000;
 function setLockCheck(){const open=!fb||Date.now()-setOpenAt<SET_TTL;$('#v-settings').classList.toggle('locked',!open);if(!open)setTimeout(()=>$('#setPin').focus(),50)}
 $('#setLockF').addEventListener('submit',async e=>{e.preventDefault();const pin=$('#setPin').value.trim(),b=$('#setLockF button');if(!fb)return;b.disabled=true;
-  try{await fb.signIn(pin);setOpenAt=Date.now();$('#setPin').value='';setLockCheck();toast('설정을 열었습니다.')}
+  try{await fb.pinCheck(pin);setOpenAt=Date.now();$('#setPin').value='';setLockCheck();toast('설정을 열었습니다.')}
   catch(err){const c=err&&err.code||'';toast(c==='auth/too-many-requests'?'잘못 넣은 횟수가 많아 잠시 막혔습니다. 몇 분 뒤 다시 해 주세요.':c==='auth/network-request-failed'?'인터넷 연결을 확인해 주세요.':'핀번호가 맞지 않습니다.');$('#setPin').select()}
   b.disabled=false});
 setInterval(()=>{if(!$('#v-settings').classList.contains('hide'))setLockCheck()},30000);
@@ -983,11 +1072,55 @@ $('#rKey').addEventListener('change',()=>{rFromLedger();rCalc();pReset()});
 $('#rUseSpent').onclick=()=>{const k=$('#rKey').value;if(k){$('#rCost').value=fmt(savedLine(agg(),k).out);rCalc()}};
 $('#rUseBudget').onclick=()=>{const k=$('#rKey').value;if(k){$('#rCost').value=fmt(savedLine(agg(),k).cur);rCalc()}};
 $('#rUseInc').onclick=()=>{const k=$('#rKey').value;if(k){const v=savedLine(agg(),k).inc;$('#rDon').value=v?fmt(v):'';rCalc()}};
+/* ---------- 팀운영 (레위팀 · 찬양팀 · 미디어팀) ---------- */
+// teams/{팀}: { name, budgets: { 연도: 금액 } }   teams/{팀}/items: 그 팀의 지출 · 청구 (팀만 볼 수 있는 사람용으로 장부에서 옮겨 적음)
+let tdoc={},tmir={},tmUn=[],tmCur=LS.get('cl-team','');
+const teamOpts='<option value="">팀 돈 아님</option>'+TEAMS.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('');
+$('#eTeam').innerHTML=teamOpts;$('#clTeam').innerHTML=teamOpts;
+const teamOfClaim=c=>{const k=String(c.item&&c.item.key||''),t=('team' in c)?c.team:(k.startsWith('team:')?k.slice(5):'');return teamName(t)?t:''};
+function watchTeams(){tmUn.forEach(f=>f());tmUn=[];tdoc={};tmir={};
+  if(!db){for(const t of TEAMS)tdoc[t.id]=LS.get('cl-team-'+t.id,{});render();return}
+  for(const t of myTeams()){
+    tmUn.push(db.doc('teams/'+t).onSnapshot(s=>{tdoc[t]=s.exists?s.data():{};teamYears();renderTeam()},()=>{}));
+    tmUn.push(db.collection('teams/'+t+'/items').onSnapshot(s=>{const o={};for(const d of s.docs)o[d.id]=d.data();tmir[t]=o;teamSync();renderTeam()},()=>{}))}}
+// 팀만 볼 수 있는 사람은 장부 연도 목록을 못 보므로, 팀 예산이 있는 연도로 고를 수 있게 합니다.
+function teamYears(){if(ledRead())return;const add=Object.values(tdoc).flatMap(d=>Object.keys(d&&d.budgets||{}).map(Number)).filter(y=>y>2000&&!years.includes(y));if(add.length){years.push(...add);fillYears()}}
+// 장부(지출 기록 · 예산 청구)에서 팀별 목록을 만듭니다.
+function teamWant(){const W={};for(const t of TEAMS)W[t.id]={};
+  for(const e of entries)if(e.team&&W[e.team])W[e.team]['e_'+e.id]={src:'entry',ref:e.id,y:year,date:e.date||'',amount:+e.amount||0,type:isIn(e)?'in':'out',title:e.claim?'예산 청구':label(e),desc:[e.purpose,e.place].filter(Boolean).join(' · '),who:e.prepaid?(e.payer||''):(e.who||''),status:'done',reject:''};
+  for(const c of claims){const t=teamOfClaim(c);if(!t||c.status==='done')continue;W[t]['c_'+c.cid]={src:'claim',ref:c.cid,y:+String(c.date).slice(0,4)||0,date:c.date||'',amount:+c.amount||0,type:'out',title:'예산 청구',desc:c.desc||'',who:c.name||'',status:c.status==='reject'?'reject':'wait',reject:c.reject||''}}
+  return W}
+// 전체 권한으로 장부를 열면, 팀만 보는 사람들이 보는 목록(teams/{팀}/items)을 장부와 똑같이 맞춥니다.
+let tsT=0;function teamSync(){if(!canWrite||!db||!entOK||!clOK)return;clearTimeout(tsT);tsT=setTimeout(async()=>{if(!canWrite||!entOK||!clOK)return;const W=teamWant();
+  for(const t of TEAMS){const have=tmir[t.id],want=W[t.id];if(!have)continue;
+    for(const [id,d] of Object.entries(have)){if(want[id])continue;if(d.src==='entry'&&+d.y!==+year)continue;try{await db.doc('teams/'+t.id+'/items/'+id).delete()}catch{}}
+    for(const [id,d] of Object.entries(want)){const h=have[id];if(h&&Object.keys(d).every(k=>h[k]===d[k]))continue;try{await db.doc('teams/'+t.id+'/items/'+id).set({...d,at:Date.now()})}catch{}}}},400)}
+function renderTeam(){if($('#v-team').classList.contains('hide'))return;const T=myTeams();
+  $('#tmNone').classList.toggle('hide',T.length>0);$('#tmBody').classList.toggle('hide',!T.length);if(!T.length)return;
+  if(!T.includes(tmCur))tmCur=T[0];
+  $('#tmTabs').innerHTML=T.map(t=>`<label><input type="radio" name="tm" value="${t}" ${t===tmCur?'checked':''}><span>${esc(teamName(t))}</span></label>`).join('');
+  const direct=!db||(ledRead()&&clRead()),L=(direct?Object.values(teamWant()[tmCur]):Object.values(tmir[tmCur]||{})).filter(x=>+x.y===+year).sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+  const bud=+(((tdoc[tmCur]||{}).budgets||{})[year])||0,sum=f=>L.filter(f).reduce((a,x)=>a+(+x.amount||0),0);
+  const out=sum(x=>x.src==='entry'&&x.type!=='in'),inn=sum(x=>x.src==='entry'&&x.type==='in'),W=L.filter(x=>x.src==='claim'),wait=sum(x=>x.src==='claim'),rem=bud+inn-out;
+  $('#tmSum').innerHTML=`<div><span>${year}년 ${esc(teamName(tmCur))} 예산</span><b>${won(bud)}</b></div><div><span>쓴 돈${inn?` (들어온 돈 +${won(inn)})`:''}</span><b>${won(out)}</b></div>
+    <div><span>남은 돈</span><b class="${rem<0?'neg':''}">${won(rem)}</b></div><div><span>처리 기다리는 청구 ${W.length}건</span><b>${won(wait)}</b>${W.length?`<span>다 처리되면 남는 돈 ${won(rem-wait)}</span>`:''}</div>`;
+  $('#tmBudF').classList.toggle('hide',!canWrite);$('#tmBudL').textContent=`${year}년 ${teamName(tmCur)} 예산`;
+  if(document.activeElement!==$('#tmBud'))$('#tmBud').value=bud?fmt(bud):'';
+  $('#tmBudNote').textContent=bud?'':'아직 팀 예산을 안 적었어요.';
+  $('#tmInfo').textContent=`${L.length}건`;
+  $('#tmEmpty').classList.toggle('hide',L.length>0);$('#tmt').classList.toggle('hide',!L.length);
+  const st=x=>x.src==='entry'?(x.type==='in'?'<span class="clst done">들어온 돈</span>':'<span class="clst done">쓴 돈</span>'):x.status==='reject'?'<span class="clst rej">청구 · 반려</span>':'<span class="clst wait">청구 · 처리 중</span>';
+  $('#tmt tbody').innerHTML=L.map(x=>`<tr><td>${st(x)}</td><td>${esc(String(x.date).replace(/-/g,'.'))}</td><td>${esc(x.who||'-')}</td><td>${esc(x.title||'')}${x.desc?`<div class="why">${esc(x.desc)}</div>`:''}${x.status==='reject'&&x.reject?`<div class="why" style="color:var(--red)">반려 사유: ${esc(x.reject)}</div>`:''}</td><td class="n"><b>${x.type==='in'?'+':''}${won(x.amount)}</b></td></tr>`).join('')}
+$('#tmTabs').addEventListener('change',e=>{if(e.target.name!=='tm')return;tmCur=e.target.value;LS.set('cl-team',tmCur);renderTeam()});
+$('#tmBud').addEventListener('input',e=>amtFmt(e.target));
+$('#tmBudSave').onclick=async()=>{const t=tmCur,v=num($('#tmBud').value),d={...(tdoc[t]||{}),name:teamName(t)};d.budgets={...(d.budgets||{}),[year]:v};
+  try{if(db)await db.doc('teams/'+t).set(d);else{LS.set('cl-team-'+t,d);tdoc[t]=d}$('#tmBud').blur();renderTeam();toast(`${year}년 ${teamName(t)} 예산을 ${won(v)}으로 저장했어요.`)}catch(err){saveErr(err)}};
+
 /* ---------- 예산 청구 (관리) ---------- */
-let claims=[],clUn=null,clCur=null,pubLast='';
+let claims=[],clUn=null,clCur=null,pubLast='',clOK=false;
 function watchClaims(){if(clUn){clUn();clUn=null}
-  if(!db){claims=Object.values(LS.get('cl-claims',{}));render();return}
-  clUn=db.collection('claims').onSnapshot(q=>{claims=q.docs.map(d=>d.data());render()},e=>warn('예산 청구를 불러오지 못했습니다 ('+e.code+').'))}
+  if(!db){claims=Object.values(LS.get('cl-claims',{}));clOK=true;render();return}
+  clUn=db.collection('claims').onSnapshot(q=>{claims=q.docs.map(d=>d.data());clOK=true;render()},e=>warn('예산 청구를 불러오지 못했습니다 ('+e.code+').'))}
 addEventListener('storage',e=>{if(!db&&e.key==='cl-claims'){claims=Object.values(LS.get('cl-claims',{}));render()}});
 // 청구서 '내용(항목)' 목록: 오늘 날짜의 연도 장부(없으면 가장 최근 연도)의 큰 항목을 올립니다. 보고 있는 연도와 상관없음.
 let pubCache={y:0,b:null,t:0};
@@ -996,7 +1129,7 @@ async function pubItems(){if(!canWrite)return;const cy=new Date().getFullYear(),
   else{try{B=db?((await db.doc('ledger/'+Y).get()).data()||null):LS.get('cl-b-'+Y,null)}catch{B=null}pubCache={y:Y,b:B,t:Date.now()}}
   if(!B||!(B.cats||[]).length)return;
   const items=B.cats.map(c=>({key:c.id,label:c.name}));
-  const d={year:Y,items},j=JSON.stringify(d);if(j===pubLast)return;pubLast=j;
+  const d={year:Y,items,teams:TEAMS.map(t=>({key:'team:'+t.id,label:'팀운영 › '+t.name}))},j=JSON.stringify(d);if(j===pubLast)return;pubLast=j;
   if(db)db.doc('public/items').set({...d,at:Date.now()}).catch(()=>{pubLast=''});else LS.set('cl-pubitems',d)}
 const clTel=t=>{t=String(t||'').replace(/\D/g,'');return t.length===11?t.replace(/(\d{3})(\d{4})(\d{4})/,'$1-$2-$3'):t};
 const clStTag=c=>c.status==='done'?`<span class="clst done">완료 · ${esc(String(c.doneAt||'').slice(5).replace('-','/'))}</span>`:c.status==='reject'?`<span class="clst rej">반려 · ${esc(String(c.rejectedAt||'').slice(5).replace('-','/'))}</span>`:c.reject?'<span class="clst wait">재요청 · 처리 안 함</span>':'<span class="clst wait">처리 안 함</span>';
@@ -1057,7 +1190,8 @@ async function openClaim(key){const c=claims.find(x=>x.key===key);if(!c)return;c
   // 처리한 청구서는 지출 내역에 넣은 항목, 아니면 청구인이 고른 항목. 큰 항목만 골랐고 세부 항목이 하나뿐이면 그걸로.
   let pre=ik&&ik!=='~'&&opts.includes(ik)?ik:'';
   if(!pre&&ik&&ik!=='~'){const sub=opts.filter(v=>v.startsWith(ik+':'));if(sub.length===1)pre=sub[0]}
-  $('#clItem').value=pre;$('#clItemOk').checked=done;clItemMark();
+  if(!pre&&String(ik||'').startsWith('team:'))pre=opts.find(v=>v&&/부서/.test(bKeyName(clBud,v)))||'';
+  $('#clItem').value=pre;$('#clItemOk').checked=done;clItemMark();$('#clTeam').value=teamOfClaim(c);
   $('#clItemOrig').textContent=`청구한 사람이 고른 항목: ${c.item&&c.item.label||'-'}`+(clBudY!==year?` · ${clBudY}년 예산 항목에서 고릅니다`:'');
   $('#clNote').value=c.note||'';$('#clReply').value=c.reply||'';$('#clPaid').value=fmt(c.paid??c.amount);clPaidNote();$('#clDone').value=c.doneAt||(today().startsWith(String(year))?today():c.date);
   $('#clGo').textContent=done?'수정 저장':'입금 완료로 처리';$('#clSaveOnly').classList.toggle('hide',done);$('#clUndo').classList.toggle('hide',!done);$('#clPdf').classList.toggle('hide',!done);$('#clUndo').dataset.sure='';$('#clUndo').textContent='↩ 입금 전으로 되돌리기';
@@ -1080,7 +1214,7 @@ async function readEntry(y,id){if(y===year)return entries.find(e=>e.id===id)||nu
 async function writeEntry(y,e){if(db||y===year)return store.saveEntry(y,e);const a=LS.get('cl-e-'+y,[]).filter(x=>x.id!==e.id);a.push(e);LS.set('cl-e-'+y,a)}
 async function dropEntry(y,id){if(db||y===year)return store.delEntry(y,id);LS.set('cl-e-'+y,LS.get('cl-e-'+y,[]).filter(x=>x.id!==id))}
 function clItemObj(){const k=$('#clItem').value;return k?{key:k,label:bKeyName(clBud,k)||k,year:clBudY}:(clCur.item||{key:'~',label:'정하지 않음'})}
-$('#clSaveOnly').onclick=async()=>{const c=clCur;if(!c)return;const n={...c,item:clItemObj(),note:$('#clNote').value.trim(),reply:$('#clReply').value.trim(),paid:num($('#clPaid').value)||+c.amount,updatedAt:Date.now()};
+$('#clSaveOnly').onclick=async()=>{const c=clCur;if(!c)return;const n={...c,team:$('#clTeam').value||'',item:clItemObj(),note:$('#clNote').value.trim(),reply:$('#clReply').value.trim(),paid:num($('#clPaid').value)||+c.amount,updatedAt:Date.now()};
   try{await putClaim(n);await putClIdx(n);toast('저장했습니다.');$('#clM').classList.add('hide');render()}catch(err){saveErr(err)}};
 $('#clMF').addEventListener('submit',async ev=>{ev.preventDefault();const c=clCur;if(!c)return;const k=$('#clItem').value,doneAt=$('#clDone').value,b=$('#clGo');
   if(!k||!$('#clItemOk').checked){const B=$('#clItemBox');B.classList.remove('shake');void B.offsetWidth;B.classList.add('shake');B.scrollIntoView({block:'center',behavior:'smooth'});(k?$('#clItemOk'):$('#clItem')).focus();
@@ -1090,13 +1224,13 @@ $('#clMF').addEventListener('submit',async ev=>{ev.preventDefault();const c=clCu
   if(paid!==+c.amount&&!reply&&!confirm(`청구 ${won(c.amount)}과 다르게 ${won(paid)}을 입금합니다.\n청구한 사람에게 남길 말이 비어 있어요. 그대로 처리할까요?\n\n(취소를 누르고 '청구한 사람에게 남길 말'에 이유를 적으면 청구인 화면에 보여요.)`)){$('#clReply').focus();return}
   b.disabled=true;
   try{if(c.status!=='done'){
-      const e={id:uid(),type:'out',kind:'',inc:'',date:c.date,cat:ck,sub:sk||'',amount:paid,place:c.name,purpose:c.desc||(c.item&&c.item.label)||'예산 청구',pay:'계좌이체',who:'',memo:note,detail:'',prepaid:true,payer:c.name,reimbursed:true,reimbursedAt:doneAt,photos:[],claim:c.key,at:Date.now()};
+      const e={id:uid(),type:'out',kind:'',inc:'',date:c.date,cat:ck,sub:sk||'',amount:paid,place:c.name,purpose:c.desc||(c.item&&c.item.label)||'예산 청구',pay:'계좌이체',who:'',memo:note,detail:'',prepaid:true,payer:c.name,reimbursed:true,reimbursedAt:doneAt,photos:[],claim:c.key,team:$('#clTeam').value||'',at:Date.now()};
       for(const fid of c.files||[]){try{const d=await getClFile(fid);if(!d)continue;const pid=uid();await store.savePhoto(y,{id:pid,entry:e.id,data:d,at:Date.now()});e.photos.push(pid)}catch{}}
       await writeEntry(y,e);
-      const n={...c,status:'done',doneAt,note,reply,paid,item:clItemObj(),entryId:e.id,entryYear:y,updatedAt:Date.now()};await putClaim(n);await putClIdx(n);
+      const n={...c,status:'done',doneAt,note,reply,paid,item:clItemObj(),team:e.team,entryId:e.id,entryYear:y,updatedAt:Date.now()};await putClaim(n);await putClIdx(n);
       toast(`${c.name}님 청구 ${won(paid)}을 처리 완료했습니다. 지출 내역에 들어갔어요.`)}
-    else{const n={...c,doneAt,note,reply,paid,item:clItemObj(),updatedAt:Date.now()};
-      const e=c.entryId?await readEntry(c.entryYear,c.entryId):null;if(e)await writeEntry(c.entryYear,{...e,cat:ck,sub:sk||'',memo:note,amount:paid,reimbursedAt:doneAt});
+    else{const team=$('#clTeam').value||'',n={...c,doneAt,note,reply,paid,item:clItemObj(),team,updatedAt:Date.now()};
+      const e=c.entryId?await readEntry(c.entryYear,c.entryId):null;if(e)await writeEntry(c.entryYear,{...e,cat:ck,sub:sk||'',memo:note,amount:paid,reimbursedAt:doneAt,team});
       await putClaim(n);await putClIdx(n);toast('고친 내용을 저장했습니다.')}
     $('#clM').classList.add('hide');clCur=null;render()}
   catch(err){saveErr(err)}b.disabled=false});
@@ -1406,33 +1540,92 @@ $('#impSave').onclick=async()=>{const y=+$('#impYear').value,b=$('#impSave');
     year=y;fillYears();draft=null;listen(y);clearForm();toast(y+'년 예산을 저장했습니다.');$('#impTxt').value='';renderImp();location.hash='budget'}
   catch(e){saveErr(e)}b.disabled=false};
 
-function showGate(msg,showLogin){$('#gate').classList.remove('hide');$('#gateMsg').textContent=msg;$('#login').classList.toggle('hide',!showLogin);if(showLogin)setTimeout(()=>$('#pin').focus(),50);
+let pinOff=false,gateNote='';
+function showGate(msg,mode){$('#gate').classList.remove('hide');$('#gateMsg').textContent=msg;$('#gLogin').classList.toggle('hide',mode!=='login');$('#gReq').classList.toggle('hide',mode!=='req');$('#pinBox').classList.toggle('hide',pinOff);
   document.querySelector('nav').classList.add('hide');document.querySelector('main').classList.add('hide')}
 function hideGate(){$('#gate').classList.add('hide');document.querySelector('nav').classList.remove('hide');document.querySelector('main').classList.remove('hide')}
+async function loadPinOff(){try{const s=await db.doc('public/access').get();pinOff=!!(s.exists&&s.data().pinOff)}catch{pinOff=false}$('#pinOn').checked=!pinOff}
+const sha256=async t=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t)))].map(b=>b.toString(16).padStart(2,'0')).join('');
+async function isOwnerUser(u){try{return !!u&&!!u.emailVerified&&!!u.email&&await sha256(u.email.toLowerCase())===OWNER_H}catch{return false}}
+let accUn=null,myUn=null,accList=[],curUser=null;
+function stopLedger(){unsub.forEach(f=>f());unsub=[];if(clUn){clUn();clUn=null}tmUn.forEach(f=>f());tmUn=[];if(accUn){accUn();accUn=null}if(rpUnsub){rpUnsub();rpUnsub=null}
+  claims=[];entries=[];clOK=false;entOK=false;accList=[];tdoc={};tmir={}}
+function enter(m){const sig=JSON.stringify(m);if(sig===meSig)return;meSig=sig;stopLedger();
+  me={owner:false,pin:false,menus:[],teams:[],email:'',...m};canWrite=me.role==='full';
+  warn(canWrite?'':me.role==='part'?'볼 수만 있는 권한이에요. 허락받은 메뉴만 보여요.':'볼 수만 있는 권한이에요. 고치거나 기록할 수는 없어요.');
+  $('#mem').classList.toggle('hide',!canWrite);$('#setNone').classList.add('hide');setOpenAt=0;
+  applyMe();hideGate();route();render();startLedger()}
+function gateReq(u,a){const pend=a&&a.role==='pending',off=a&&a.role==='off';
+  showGate(off?'이 계정은 들어올 수 없게 되어 있어요. 관리자에게 물어보세요.':pend?'권한 요청 중이에요.':'이 계정은 아직 권한이 없어요. 권한 요청을 보내 주세요.','req');
+  $('#gMail').textContent=u.email||'';$('#gReqForm').classList.toggle('hide',!!a);$('#gPend').classList.toggle('hide',!pend);
+  if(!a&&!$('#reqNote').value&&u.displayName)$('#reqNote').value=u.displayName}
+/* ---------- 권한 관리 (관리자만) ---------- */
+function watchAcc(){if(!db||!me.owner)return;loadPinOff();
+  accUn=db.collection('access').onSnapshot(s=>{accList=s.docs.map(d=>({...d.data(),uid:d.id}));renderAcc()},e=>warn('권한 목록을 불러오지 못했습니다 ('+e.code+').'))}
+const AORD={pending:0,full:1,view:2,part:3,off:4};
+function renderAcc(){const P=accList.filter(a=>a.role==='pending');$('#accBadge').textContent=P.length;$('#accBadge').classList.toggle('hide',!P.length||!me.owner);
+  const L=[...accList].sort((a,b)=>(AORD[a.role]??5)-(AORD[b.role]??5)||String(a.name||a.email).localeCompare(String(b.name||b.email)));
+  $('#accEmpty').classList.toggle('hide',L.length>0);
+  $('#accList').innerHTML=L.map(a=>{const r=a.role||'pending',u=esc(a.uid);return `<div class="accrow ${r==='pending'?'pend':''}" data-uid="${u}">
+    <div class="who"><b>${esc(a.name||'(이름 없음)')}</b><span class="note">${esc(a.email||'')}</span><span class="rtag ${esc(r)}">${r==='pending'?'⏳ 새 요청':esc(ROLES[r]||r)}</span></div>
+    ${a.note?`<div class="note">요청 메모: ${esc(a.note)}</div>`:''}
+    <div class="seg" role="radiogroup" aria-label="권한" style="grid-template-columns:repeat(4,minmax(0,1fr))">${['full','view','part','off'].map(k=>`<label><input type="radio" name="ar_${u}" value="${k}" ${r===k?'checked':''}><span>${ROLES[k]}</span></label>`).join('')}</div>
+    <div class="partbox ${r==='part'?'':'hide'}"><div class="grp">볼 수 있는 메뉴</div><div class="chks">${MENUS.map(([k,n])=>`<label class="chk"><input type="checkbox" data-m="${k}" ${(a.menus||[]).includes(k)?'checked':''}> ${esc(n)}</label>`).join('')}</div>
+      <div class="grp">팀운영 (고른 팀 내용만 보여요)</div><div class="chks">${TEAMS.map(t=>`<label class="chk"><input type="checkbox" data-t="${t.id}" ${(a.teams||[]).includes(t.id)?'checked':''}> ${esc(t.name)}</label>`).join('')}</div></div>
+    <div class="row" style="gap:8px"><button type="button" class="pri" data-asave>저장</button><button type="button" class="ghost del" data-adel>목록에서 지우기</button></div></div>`}).join('')}
+$('#accList').addEventListener('change',e=>{const row=e.target.closest('.accrow');if(!row||e.target.type!=='radio')return;row.querySelector('.partbox').classList.toggle('hide',e.target.value!=='part')});
+$('#accList').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const row=b.closest('.accrow'),uid_=row.dataset.uid,a=accList.find(x=>x.uid===uid_);if(!a)return;
+  if('adel' in b.dataset){if(!confirm(`${a.name||a.email} 님을 목록에서 지울까요?\n지우면 들어올 수 없고, 다시 로그인하면 권한 요청부터 다시 해요.`))return;
+    try{await db.doc('access/'+uid_).delete();toast('목록에서 지웠어요.')}catch(err){toast('지우지 못했어요. 다시 해 주세요.')}return}
+  if(!('asave' in b.dataset))return;const r=(row.querySelector('input[type=radio]:checked')||{}).value;if(!r)return toast('권한을 골라 주세요.');
+  const menus=[...row.querySelectorAll('[data-m]:checked')].map(x=>x.dataset.m),teams=[...row.querySelectorAll('[data-t]:checked')].map(x=>x.dataset.t);
+  if(r==='part'&&!menus.length&&!teams.length)return toast('특정 권한은 볼 수 있는 메뉴나 팀을 하나 이상 골라 주세요.');
+  const {uid:_u,...d}=a;b.disabled=true;
+  try{await db.doc('access/'+uid_).set({...d,role:r,menus:r==='part'?menus:[],teams:r==='part'?teams:[],updatedAt:Date.now()});toast(`${a.name||a.email} 님을 '${ROLES[r]}'으로 저장했어요.`)}catch(err){toast('저장하지 못했어요. 다시 해 주세요.')}b.disabled=false});
+$('#pinOn').addEventListener('change',async e=>{const on=e.target.checked;
+  if(!on&&!confirm('핀번호로 들어가기를 끌까요?\n끄면 핀번호로는 장부를 열 수 없고, 구글 계정으로만 들어와요.\n(설정 잠금 풀기 · 핀번호 바꾸기는 그대로 핀번호를 써요.)')){e.target.checked=true;return}
+  try{await db.doc('public/access').set({pinOff:!on,at:Date.now()});pinOff=!on;toast(on?'핀번호로도 들어올 수 있어요.':'이제 구글 계정으로만 들어와요.')}catch{e.target.checked=!on;toast('바꾸지 못했어요.')}});
 
 async function startLedger(){
-  const ys=await store.years();years=[...new Set([...years,...ys])];if(SAVED_Y&&years.includes(SAVED_Y)&&SAVED_Y!==year){year=SAVED_Y;draft=null}fillYears();
-  if(!ys.includes(year)&&canWrite){try{await store.saveYears(years)}catch{}}
-  listen(year);rpWatch();watchClaims();
+  if(!db||ledRead()){const ys=await store.years();years=[...new Set([...years,...ys])];if(SAVED_Y&&years.includes(SAVED_Y)&&SAVED_Y!==year){year=SAVED_Y;draft=null}fillYears();
+    if(!ys.includes(year)&&canWrite){try{await store.saveYears(years)}catch{}}
+    rpWatch()}
+  else fillYears();
+  listen(year);if(clRead())watchClaims();watchTeams();watchAcc();
 }
 
 /* ---------- 시작 ---------- */
-resetDraft();fillYears();clearForm();route();render();$('#impYear').value=year;
+resetDraft();fillYears();clearForm();applyMe();route();render();$('#impYear').value=year;
 (async()=>{
   if(window.FIREBASE_CONFIG&&window.connectFirebase){
-    showGate('장부를 여는 중입니다…',false);
-    try{fb=await window.connectFirebase(window.FIREBASE_CONFIG)}catch(e){showGate('Firebase에 연결하지 못했습니다. 인터넷 연결이나 firebase-config.js 설정을 확인해 주세요.',false);return}
+    showGate('장부를 여는 중입니다…','none');
+    try{fb=await window.connectFirebase(window.FIREBASE_CONFIG)}catch(e){showGate('Firebase에 연결하지 못했습니다. 인터넷 연결이나 firebase-config.js 설정을 확인해 주세요.','none');return}
     db=fb.db;$('#csvDl').classList.remove('hide');
     $('#login').addEventListener('submit',async e=>{e.preventDefault();const pin=$('#pin').value.trim(),b=$('#login button');b.disabled=true;
       try{await fb.signIn(pin)}catch(err){const c=err&&err.code||'';
-        showGate(c==='auth/too-many-requests'?'잘못 입력한 횟수가 많아 잠시 막혔습니다. 몇 분 뒤 다시 시도해 주세요.':c==='auth/network-request-failed'?'인터넷 연결을 확인해 주세요.':'핀번호가 맞지 않습니다.',true)}
+        showGate(c==='auth/too-many-requests'?'잘못 입력한 횟수가 많아 잠시 막혔습니다. 몇 분 뒤 다시 시도해 주세요.':c==='auth/network-request-failed'?'인터넷 연결을 확인해 주세요.':'핀번호가 맞지 않습니다.','login');$('#pinBox').open=true}
       $('#pin').value='';b.disabled=false});
+    $('#gBtn').onclick=async()=>{const b=$('#gBtn');b.disabled=true;
+      try{await fb.signInGoogle()}catch(err){const c=err&&err.code||'';
+        if(c!=='auth/popup-closed-by-user'&&c!=='auth/cancelled-popup-request')showGate(c==='auth/unauthorized-domain'?'이 주소에서는 아직 구글 로그인이 안 돼요. 관리자가 Firebase 에 이 주소(도메인)를 등록해야 해요.':c==='auth/operation-not-allowed'?'아직 구글 로그인이 켜져 있지 않아요. 관리자가 Firebase 에서 구글 로그인을 켜야 해요.':c==='auth/network-request-failed'?'인터넷 연결을 확인해 주세요.':'구글 로그인을 하지 못했어요. 다시 해 주세요. ('+c+')','login')}
+      b.disabled=false};
+    $('#reqBtn').onclick=async()=>{const u=curUser;if(!u)return;const note=$('#reqNote').value.trim();if(!note){$('#reqNote').focus();return toast('이름과 맡은 일을 적어 주세요. 관리자가 누구인지 알아볼 수 있어요.')}
+      $('#reqBtn').disabled=true;try{await db.doc('access/'+u.uid).set({email:u.email||'',name:u.displayName||'',photo:u.photoURL||'',role:'pending',note,requestedAt:Date.now()});toast('권한 요청을 보냈어요.')}catch(err){toast('요청을 보내지 못했어요. 다시 해 주세요.')}$('#reqBtn').disabled=false};
+    $('#reqCancel').onclick=async()=>{const u=curUser;if(!u)return;try{await db.doc('access/'+u.uid).delete();toast('요청을 취소했어요.')}catch{toast('취소하지 못했어요.')}};
+    $('#gOut').onclick=()=>fb.signOut();
     $('#logout').onclick=()=>fb.signOut();
-    fb.onAuth(u=>{
-      unsub.forEach(f=>f());unsub=[];
-      if(!u){$('#acct').classList.add('hide');$('#mem').classList.add('hide');showGate('재정부 핀번호를 입력해 주세요.',true);return}
-      $('#acct').classList.remove('hide');$('#mem').classList.remove('hide');$('#setNone').classList.add('hide');canWrite=true;warn('');
-      hideGate();route();render();startLedger();
+    fb.onAuth(async u=>{
+      curUser=u;if(myUn){myUn();myUn=null}stopLedger();meSig='';me={role:'none',owner:false,pin:false,menus:[],teams:[],email:''};canWrite=false;
+      if(!u){$('#acct').classList.add('hide');await loadPinOff();showGate(gateNote||'로그인해 주세요.','login');gateNote='';return}
+      $('#acct').classList.remove('hide');$('#acctMail').textContent=fb.isPinUser(u)?'재정부 핀번호':(u.email||'구글 계정');
+      if(fb.isPinUser(u)){await loadPinOff();if(pinOff){gateNote='핀번호로 들어가기는 꺼져 있어요. 구글 계정으로 로그인해 주세요.';fb.signOut();return}
+        return enter({role:'full',pin:true})}
+      if(await isOwnerUser(u))return enter({role:'full',owner:true,email:u.email});
+      showGate('권한을 확인하는 중이에요…','none');
+      myUn=db.doc('access/'+u.uid).onSnapshot(s=>{if(curUser!==u)return;const a=s.exists?s.data():null;
+        if(a&&['full','view','part'].includes(a.role))enter({role:a.role,menus:a.menus||[],teams:a.teams||[],email:u.email});
+        else{if(meSig){stopLedger();meSig='';canWrite=false;me={role:'none',owner:false,pin:false,menus:[],teams:[],email:''}}gateReq(u,a)}},
+        e=>showGate('권한을 확인하지 못했어요. 잠시 후 새로고침해 주세요. ('+e.code+')','req'));
     });
     return;
   }
