@@ -110,7 +110,8 @@ export async function deleteCredential(form: FormData) {
 /** 수동 동기화 요청: 작업 대기열에 넣기만 한다 (실제 수집은 worker) */
 export async function requestSync(form: FormData) {
   const { s, c } = await ownCred(form);
-  const kind = c.kind === "NAVER_SEARCHAD" ? "SA_STATS" : "COMMERCE_ORDERS";
+  const kind = c.kind === "NAVER_SEARCHAD" ? "SA_STATS" : c.kind === "META_ADS" ? "META_STATS" : c.kind === "NAVER_COMMERCE" ? "COMMERCE_ORDERS" : null;
+  if (!kind) redirect("/settings");
   const dedupeKey = `${kind}:${c.id}:manual`;
   const running = await prisma.syncJob.findFirst({ where: { dedupeKey, status: { in: ["QUEUED", "RUNNING"] } } });
   if (!running) await prisma.syncJob.create({ data: { kind, brandId: c.brandId, targetId: c.id, dedupeKey } });

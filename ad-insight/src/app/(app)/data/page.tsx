@@ -16,7 +16,7 @@ const FRESH: Record<string, { label: string; tone: "good" | "warn" | "bad" | "ne
   DISCONNECTED: { label: "미연결", tone: "neutral" },
 };
 
-const JOB_KIND: Record<string, string> = { SA_STATS: "검색광고 숫자", COMMERCE_ORDERS: "스마트스토어 주문 · 상품" };
+const JOB_KIND: Record<string, string> = { SA_STATS: "검색광고 숫자", COMMERCE_ORDERS: "스마트스토어 주문 · 상품", META_STATS: "메타 광고 숫자" };
 const JOB_STATUS: Record<string, { label: string; tone: "good" | "bad" | "info" | "neutral" }> = {
   QUEUED: { label: "기다리는 중", tone: "info" },
   RUNNING: { label: "가져오는 중", tone: "info" },
