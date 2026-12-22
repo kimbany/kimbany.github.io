@@ -307,6 +307,12 @@ export const MODELS: Record<string, ModelMeta> = {
           "value": true
         }
       },
+      "externalAds": {
+        "type": "String",
+        "list": false,
+        "optional": true,
+        "kind": "scalar"
+      },
       "sortOrder": {
         "type": "Int",
         "list": false,

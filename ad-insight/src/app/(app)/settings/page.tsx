@@ -61,7 +61,7 @@ export default async function SettingsPage() {
         <CardHeader title="브랜드 목표" desc="ROAS · 이익률 목표는 진단 · 알림 기준으로 써요" />
         {mine.map((b) =>
           isAdmin ? (
-            <BrandTargetsForm key={b.id} brand={{ id: b.id, name: b.name, targetRoas: pct(b.targetRoas), targetMarginRate: pct(b.targetMarginRate, true), targetDailySales: pct(b.targetDailySales), agencyFeeRate: pct(b.agencyFeeRate, true) }} />
+            <BrandTargetsForm key={b.id} brand={{ id: b.id, name: b.name, targetRoas: pct(b.targetRoas), targetMarginRate: pct(b.targetMarginRate, true), targetDailySales: pct(b.targetDailySales), agencyFeeRate: pct(b.agencyFeeRate, true), externalAds: b.externalAds ?? null }} />
           ) : (
             <div key={b.id} className="p-4 text-[13px]">{b.name}: 목표 ROAS {pct(b.targetRoas) || "-"}%</div>
           ),

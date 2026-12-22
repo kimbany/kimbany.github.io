@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { DataTable } from "@/components/table/data-table";
 import { Badge, Card, CardHeader, EasyNote, Empty, PageHeader } from "@/components/ui/primitives";
-import { BASIS_LABEL, type ChannelCompareRow, type ChannelFinding } from "@/lib/analysis/channels";
+import { BASIS_LABEL, type ChannelCompareRow, type ChannelFinding, networkLabel } from "@/lib/analysis/channels";
 import { channelCoverage, compareChannels } from "@/lib/data/channels";
 import { type EventWindow, effectiveWindow } from "@/lib/data/event-facts";
 import { activeSources } from "@/lib/data/mode";
@@ -15,7 +15,7 @@ const LEVEL = { bad: "확인 필요", warn: "살펴보기", good: "좋아요", i
 function tableRow(r: ChannelCompareRow) {
   return {
     label: r.label,
-    paid: r.paid ? "광고" : r.maybePaid ? "광고일 수 있음" : "",
+    paid: r.external ? `광고 (${networkLabel(r.network).split(" ")[0]})` : r.paid ? "광고" : r.maybePaid ? "광고일 수 있음" : r.notAd ? "공유 (광고 안 함)" : "",
     prevVisits: r.prev?.visits ?? null,
     curVisits: r.cur?.visits ?? null,
     visitsChange: r.visitsChange,
@@ -137,6 +137,12 @@ export default async function TrafficPage({ searchParams }: { searchParams: Prom
               />
               <div className="space-y-3 p-4">
                 <p className="rounded-md bg-subtle px-3 py-2 text-[13px] font-medium">{analysis.summary}</p>
+                {res.externalAds === null && analysis.rows.some((r) => r.maybePaid) ? (
+                  <p className="text-[12px] text-muted">
+                    facebook · criteo 같은 주소가 광고인지 공유인지 알 수 없어 &lsquo;광고일 수 있음&rsquo;으로 봤어요.{" "}
+                    <Link href="/settings" className="text-primary underline">설정 › 브랜드</Link>에서 이 브랜드가 하는 외부 광고를 고르면 정확히 나눠요.
+                  </p>
+                ) : null}
                 {prevMissing ? (
                   <p className="text-[12px] text-warn">
                     비교 기간({rangeLabel(prevMissing.start, prevMissing.end)})은 빠진 날({prevMissing.missingDays.length}일)이 있어 기간 비교는 빼고, 선택 기간만 봤어요.

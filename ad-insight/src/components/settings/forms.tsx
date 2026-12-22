@@ -2,11 +2,13 @@
 import { useActionState, useState } from "react";
 import { saveAiModel, saveBrandTargets, saveCredential } from "@/app/actions/settings";
 import { Button, Input, Label, Select } from "@/components/ui/primitives";
+import { AD_NETWORKS } from "@/lib/analysis/channels";
 
 type R = { ok?: boolean; error?: string; message?: string };
 const Msg = ({ s }: { s: R | null }) => (s?.error ? <p className="text-[12px] text-bad">{s.error}</p> : s?.message ? <p className="text-[12px] text-good">{s.message}</p> : null);
 
-export function BrandTargetsForm({ brand }: { brand: { id: string; name: string; targetRoas: string; targetMarginRate: string; targetDailySales: string; agencyFeeRate: string } }) {
+export function BrandTargetsForm({ brand }: { brand: { id: string; name: string; targetRoas: string; targetMarginRate: string; targetDailySales: string; agencyFeeRate: string; externalAds: string | null } }) {
+  const ext = (brand.externalAds ?? "").split(",");
   const [s, act, pending] = useActionState(saveBrandTargets, null);
   return (
     <form action={act} className="grid gap-3 p-4 sm:grid-cols-5">
@@ -16,6 +18,20 @@ export function BrandTargetsForm({ brand }: { brand: { id: string; name: string;
       <div><Label htmlFor={`m-${brand.id}`}>목표 이익률 (%)</Label><Input id={`m-${brand.id}`} name="targetMarginRate" defaultValue={brand.targetMarginRate} inputMode="decimal" /></div>
       <div><Label htmlFor={`d-${brand.id}`}>목표 하루 매출 (원)</Label><Input id={`d-${brand.id}`} name="targetDailySales" defaultValue={brand.targetDailySales} inputMode="numeric" /></div>
       <div><Label htmlFor={`f-${brand.id}`}>대행 수수료 (광고비의 %)</Label><Input id={`f-${brand.id}`} name="agencyFeeRate" defaultValue={brand.agencyFeeRate} inputMode="decimal" /></div>
+      <fieldset className="sm:col-span-4 text-[13px]">
+        <legend className="mb-1 text-[12px] font-medium text-muted">
+          네이버 밖에서 하는 광고 {brand.externalAds === null ? <span className="text-warn">(아직 안 정함)</span> : null} — 유입 경로 분석에서 facebook · criteo 같은 주소가 광고인지 공유인지 나눌 때 써요
+        </legend>
+        <div className="flex flex-wrap gap-x-4 gap-y-1">
+          {AD_NETWORKS.map((n) => (
+            <label key={n.key} className="inline-flex items-center gap-1.5">
+              <input type="checkbox" name="externalAds" value={n.key} defaultChecked={ext.includes(n.key)} />
+              {n.label}
+            </label>
+          ))}
+        </div>
+        <p className="mt-1 text-[11px] text-muted">하나도 안 고르고 저장하면 &lsquo;외부 광고 없음&rsquo;으로 봐요.</p>
+      </fieldset>
       <div className="flex items-end gap-2"><Button type="submit" disabled={pending}>저장</Button><Msg s={s} /></div>
     </form>
   );

@@ -32,6 +32,8 @@ export interface ChannelTotals {
   paid: boolean;
   /** 광고일 수도 있는 외부 주소 (criteo · facebook 등). 광고인지 게시물 공유인지는 경로만으로 알 수 없다 */
   maybePaid: boolean;
+  /** 경로 주소로 알아본 외부 광고 회사 (meta · criteo …). 없으면 null */
+  network: string | null;
   visits: number;
   /** 결제 칸이 없는 파일이면 null */
   payments: number | null;
@@ -47,16 +49,30 @@ const isTotal = (r: ChannelStatRow) => r.path1 === TOTAL && r.path2 === TOTAL &&
 const clean = (s: string) => (s === "-" || s === TOTAL || !s.trim() ? null : s.trim());
 export const channelLabel = (r: Pick<ChannelStatRow, "path1" | "path2" | "path3">) =>
   [r.path1, r.path2, r.path3].map(clean).filter(Boolean).join(" › ") || "(이름 없음)";
-const AD_HOST = /(^|\.)ads?\.|criteo|doubleclick|adcr|googlesyndication|facebook|instagram|meta\b|kakaomoment|tiktok/i;
+/** 네이버 밖 광고 회사. 경로 주소로 알아보고, 브랜드 설정(이 브랜드가 하는 외부 광고)과 맞춰 본다 */
+export const AD_NETWORKS = [
+  { key: "meta", label: "메타 (페이스북 · 인스타그램)", re: /facebook|instagram|\bmeta\b|threads\.net/i },
+  { key: "criteo", label: "크리테오", re: /criteo/i },
+  { key: "google", label: "구글 · 유튜브", re: /google|doubleclick|youtube/i },
+  { key: "kakao", label: "카카오 (모먼트 · 애드핏)", re: /kakaomoment|adfit/i },
+  { key: "tiktok", label: "틱톡", re: /tiktok/i },
+] as const;
+export const AD_NETWORK_KEYS: string[] = AD_NETWORKS.map((x) => x.key);
+const OTHER_AD_HOST = /(^|\.)ads?\.|adcr|linkprice|mobon|adpnut/i;
+export function adNetwork(r: Pick<ChannelStatRow, "path1" | "path2" | "path3">): string | null {
+  const hosts = `${r.path2} ${r.path3}`;
+  return AD_NETWORKS.find((x) => x.re.test(hosts))?.key ?? (OTHER_AD_HOST.test(hosts) ? "other" : null);
+}
+export const networkLabel = (k: string | null) => AD_NETWORKS.find((x) => x.key === k)?.label ?? "광고 회사";
 /** "네이버 광고"는 광고, "네이버 광고 외 마케팅채널"(톡톡 등)은 광고가 아님 */
 export const isPaid = (r: Pick<ChannelStatRow, "path1" | "path2" | "path3">) => r.path1.includes("광고") && !/광고\s*외/.test(r.path1);
-export const isMaybePaid = (r: Pick<ChannelStatRow, "path1" | "path2" | "path3">) => !isPaid(r) && (AD_HOST.test(r.path2) || AD_HOST.test(r.path3));
+export const isMaybePaid = (r: Pick<ChannelStatRow, "path1" | "path2" | "path3">) => !isPaid(r) && adNetwork(r) !== null;
 
 function sumRows(rows: ChannelStatRow[]): Map<string, ChannelTotals> {
   const m = new Map<string, ChannelTotals>();
   for (const r of rows) {
     const key = isTotal(r) ? TOTAL : `${r.path1}|${r.path2}|${r.path3}`;
-    const c = m.get(key) ?? { key, label: isTotal(r) ? "전체" : channelLabel(r), paid: !isTotal(r) && isPaid(r), maybePaid: !isTotal(r) && isMaybePaid(r), visits: 0, payments: 0, sales: D(0) };
+    const c = m.get(key) ?? { key, label: isTotal(r) ? "전체" : channelLabel(r), paid: !isTotal(r) && isPaid(r), maybePaid: !isTotal(r) && isMaybePaid(r), network: isTotal(r) || isPaid(r) ? null : adNetwork(r), visits: 0, payments: 0, sales: D(0) };
     c.visits += r.visits;
     c.payments = c.payments === null || r.payments === null ? null : c.payments + r.payments;
     c.sales = c.sales === null || r.sales === null ? null : c.sales.plus(D(r.sales));
@@ -114,6 +130,11 @@ export interface ChannelCompareRow {
   label: string;
   paid: boolean;
   maybePaid: boolean;
+  /** 브랜드 설정상 다른 대행사가 하는 외부 광고 (예: 메타) */
+  external: boolean;
+  /** 브랜드가 하지 않는 광고 회사 주소 → 게시물 · 링크 공유로 들어온 손님 */
+  notAd: boolean;
+  network: string | null;
   cur: ChannelMetrics | null;
   prev: ChannelMetrics | null;
   visitsChange: number | null;
@@ -167,11 +188,27 @@ function metrics(c: ChannelTotals, total: ChannelTotals): ChannelMetrics {
   };
 }
 
+/** 브랜드 설정으로 외부 주소가 광고인지 아닌지 정한다 */
+function classify(b: ChannelTotals, ext: string[] | null) {
+  const base = { network: b.network, external: false, notAd: false, paid: b.paid, maybePaid: b.maybePaid };
+  if (!b.network || ext === null || b.network === "other") return base;
+  return ext.includes(b.network) ? { ...base, paid: true, maybePaid: false, external: true } : { ...base, maybePaid: false, notAd: true };
+}
+
 const MAYBE_AD = " 이곳에 광고를 하고 있다면 그 광고 설정도 확인해 보세요.";
 const pc = (v: number | null) => (v === null ? "계산 불가" : percent(v, 1));
 const wn = (v: number | null) => (v === null ? "계산 불가" : won(v));
 
-export function analyzeChannels(cur: Extract<ResolvedPeriod, { ok: true }>, prev: Extract<ResolvedPeriod, { ok: true }> | null, ads: ChannelAdCheck[] = []): ChannelAnalysis {
+/**
+ * externalAds: 이 브랜드가 네이버 밖에서 하는 광고 (설정 › 브랜드). null 이면 아직 모름 → 외부 주소는 '광고일 수 있음'.
+ */
+export function analyzeChannels(
+  cur: Extract<ResolvedPeriod, { ok: true }>,
+  prev: Extract<ResolvedPeriod, { ok: true }> | null,
+  ads: ChannelAdCheck[] = [],
+  opts: { externalAds?: string[] | null } = {},
+): ChannelAnalysis {
+  const ext = opts.externalAds ?? null;
   const L = BASIS_LABEL[cur.basis];
   const prevMap = new Map(prev?.channels.map((c) => [c.key, c]) ?? []);
   const keys = [...new Set([...cur.channels.map((c) => c.key), ...(prev?.channels.map((c) => c.key) ?? [])])];
@@ -181,8 +218,7 @@ export function analyzeChannels(cur: Extract<ResolvedPeriod, { ok: true }>, prev
     return {
       key: base.key,
       label: base.label,
-      paid: base.paid,
-      maybePaid: base.maybePaid,
+      ...classify(base, ext),
       cur: cm,
       prev: pm,
       visitsChange: cm && pm ? n(changeRate(cm.visits, pm.visits), 1) : null,
@@ -272,7 +308,11 @@ export function analyzeChannels(cur: Extract<ResolvedPeriod, { ok: true }>, prev
       title: `${r.label}: ${L.visits} ${fmtNum(c.visits)}인데 구매 0건`,
       checked: `${curP} ${r.label} ${L.visits} ${fmtNum(c.visits)}, ${L.payments} 0`,
       criterion: `${L.visits} ${MIN_VISITS} 이상인데 구매가 한 건도 없으면 표시해요`,
-      conclusion: r.paid
+      conclusion: r.external
+        ? `이 브랜드가 하는 ${networkLabel(r.network)} 광고(설정 › 브랜드에 적은 외부 광고)로 들어온 손님인데 아무도 안 샀어요. 비용 대비 효과가 없을 수 있어요. 그 광고 대행사 보고서의 클릭 · 구매 숫자와 이 숫자가 맞는지, 광고가 어느 페이지로 연결되는지 확인 필요해요.`
+        : r.notAd
+          ? `이 브랜드는 ${networkLabel(r.network)} 광고를 하지 않는다고 설정돼 있어서, 게시물 · 링크 공유로 들어온 손님으로 봐요. 비용은 들지 않아요. 참고만 하세요.`
+          : r.paid
         ? "네이버 광고로 들어온 손님이에요. 비용 대비 효과가 없을 수 있으니 어떤 캠페인인지, 클릭이 정상인지 확인 필요해요."
         : r.maybePaid
           ? "광고 회사 · SNS 주소예요. 이곳에 광고(예: 메타 · 크리테오 리타게팅)를 하고 있다면 비용 대비 효과가 없을 수 있으니 누가 집행하는 광고인지 확인 필요해요. 광고가 아니라 게시물 공유로 들어온 것이라면 비용은 들지 않아요."
@@ -339,7 +379,9 @@ export function analyzeChannels(cur: Extract<ResolvedPeriod, { ok: true }>, prev
     criteria: [
       `구매전환율 = ${L.payments} ÷ ${L.visits}. ${L.visits}가 ${MIN_VISITS}보다 적은 경로는 우연히 크게 흔들려서 판단하지 않아요`,
       `'변했다'는 ${CHANGE}% 넘게 바뀐 경우예요`,
-      `'광고'는 경로 이름에 '광고'가 있는 네이버 광고예요. criteo · facebook 같은 주소는 광고일 수도, 게시물 공유일 수도 있어 '광고일 수 있음'으로만 표시해요`,
+      ext === null
+        ? "'광고'는 경로 이름에 '광고'가 있는 네이버 광고예요. criteo · facebook 같은 주소는 광고일 수도, 게시물 공유일 수도 있어 '광고일 수 있음'으로 표시해요. 설정 › 브랜드에서 이 브랜드가 하는 외부 광고를 고르면 정확히 나눠요"
+        : `'광고'는 네이버 광고${ext.length ? `와 이 브랜드가 하는 외부 광고(${ext.map(networkLabel).join(", ")})` : ""}예요. 그 밖의 광고 회사 · SNS 주소는 이 브랜드가 광고하지 않는 곳이라 게시물 · 링크 공유로 봐요 (설정 › 브랜드 기준)`,
       "경로별 숫자는 스마트스토어 통계 기준이라 광고 보고서의 전환수 · 전환매출과 다를 수 있어요",
     ],
   };

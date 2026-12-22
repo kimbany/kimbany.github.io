@@ -59,6 +59,8 @@ async function adChecks(brandId: string, cur: Extract<ResolvedPeriod, { ok: true
 
 /** 선택 기간 vs 비교 기간. 두 기간이 같은 기준(방문수 / 방문 고객수)일 때만 비교한다 */
 export async function compareChannels(brandId: string, range: Range, compare: Range | null) {
+  const brand = await prisma.brand.findUnique({ where: { id: brandId } });
+  const externalAds = brand?.externalAds == null ? null : brand.externalAds.split(",").filter(Boolean);
   const rows = await loadChannelRows(brandId, compare ? [range, compare] : [range]);
   if (!rows.length) return { state: "empty" as const };
   const bases: Basis[] = ["SESSION", "CUSTOMER"];
@@ -74,6 +76,6 @@ export async function compareChannels(brandId: string, range: Range, compare: Ra
   }
   const { cur, prev } = best!;
   if (!cur.ok) return { state: "missing" as const, cur, prev };
-  const analysis = analyzeChannels(cur, prev && prev.ok ? prev : null, await adChecks(brandId, cur));
-  return { state: "ok" as const, cur, prev, analysis };
+  const analysis = analyzeChannels(cur, prev && prev.ok ? prev : null, await adChecks(brandId, cur), { externalAds });
+  return { state: "ok" as const, cur, prev, analysis, externalAds };
 }

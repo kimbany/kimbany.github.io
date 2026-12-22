@@ -161,3 +161,34 @@ describe("작은 숫자", () => {
     expect(a.findings.some((f) => f.title.startsWith("직유입: 이 경로만"))).toBe(false);
   });
 });
+
+describe("브랜드가 하는 외부 광고 설정", () => {
+  const FB: [string, string, string] = ["네이버 외부", "l.facebook.com", "-"];
+  const W = { start: "2026-12-02", end: "2026-12-02" };
+  const cur = resolvePeriod(day("2026-12-02", [[SA, 500, 25, 500000], [FB, 60, 0, 0], [CRITEO, 50, 0, 0]]), W, "SESSION");
+  if (!cur.ok) throw new Error();
+  const find = (a: ReturnType<typeof analyzeChannels>, host: string) => a.findings.find((f) => f.title.includes(host));
+
+  it("안 정했으면 '광고일 수 있음'", () => {
+    const a = analyzeChannels(cur, null);
+    expect(find(a, "facebook")?.level).toBe("warn");
+    expect(a.rows.find((r) => r.label.includes("facebook"))).toMatchObject({ maybePaid: true, external: false, notAd: false });
+  });
+  it("메타 광고를 하는 브랜드(몽프루이)면 그 광고로 보고 확인 필요", () => {
+    const a = analyzeChannels(cur, null, [], { externalAds: ["meta"] });
+    const f = find(a, "facebook")!;
+    expect(f.level).toBe("bad");
+    expect(f.conclusion).toContain("메타");
+    expect(f.conclusion).toContain("대행사");
+    expect(a.rows.find((r) => r.label.includes("facebook"))).toMatchObject({ paid: true, external: true });
+    // 크리테오는 안 한다고 했으니 공유로
+    expect(find(a, "criteo")?.level).toBe("info");
+  });
+  it("외부 광고를 안 하는 브랜드(귤타민)면 공유로 보고 비용 없음", () => {
+    const a = analyzeChannels(cur, null, [], { externalAds: [] });
+    const f = find(a, "facebook")!;
+    expect(f.level).toBe("info");
+    expect(f.conclusion).toContain("비용은 들지 않아요");
+    expect(a.rows.find((r) => r.label.includes("facebook"))).toMatchObject({ paid: false, maybePaid: false, notAd: true });
+  });
+});

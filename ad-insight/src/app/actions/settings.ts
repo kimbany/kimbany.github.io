@@ -6,6 +6,7 @@ import { prisma } from "@/lib/db/client";
 import { assertBrandAccess, requireRole } from "@/lib/auth/session";
 import { testConnection } from "@/lib/integrations/credentials";
 import { encryptSecret } from "@/lib/security/crypto";
+import { AD_NETWORK_KEYS } from "@/lib/analysis/channels";
 
 type R = { ok?: boolean; error?: string; message?: string };
 const pct = z.coerce.number().min(0).max(1000).optional().or(z.literal("").transform(() => undefined));
@@ -17,9 +18,12 @@ export async function saveBrandTargets(_: unknown, form: FormData): Promise<R> {
     .safeParse(Object.fromEntries(form));
   if (!p.success) return { error: "숫자를 확인해 주세요." };
   await assertBrandAccess(s, p.data.brandId);
+  // 네이버 밖 외부 광고 (체크한 것만). 목록에 없는 값은 버린다
+  const externalAds = form.getAll("externalAds").map(String).filter((k) => AD_NETWORK_KEYS.includes(k));
   await prisma.brand.update({
     where: { id: p.data.brandId },
     data: {
+      externalAds: externalAds.join(","),
       targetRoas: p.data.targetRoas,
       targetMarginRate: p.data.targetMarginRate !== undefined ? p.data.targetMarginRate / 100 : undefined,
       targetDailySales: p.data.targetDailySales,
