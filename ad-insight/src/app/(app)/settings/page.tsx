@@ -7,12 +7,18 @@ import { prisma } from "@/lib/db/client";
 import { appMode } from "@/lib/data/mode";
 import { getScope } from "@/lib/scope";
 import { mask } from "@/lib/security/crypto";
+import { headers } from "next/headers";
 
-const KIND = { NAVER_SEARCHAD: "검색광고 API", NAVER_COMMERCE: "커머스 API", NAVER_GFA: "GFA API", META_ADS: "메타 광고 API" } as const;
+const KIND = { NAVER_SEARCHAD: "검색광고 API", NAVER_COMMERCE: "커머스 API", NAVER_GFA: "GFA API", META_ADS: "메타 광고 API", CAFE24: "카페24 자사몰 API" } as const;
 const pct = (v: { toString(): string } | null, x100 = false) => (v === null ? "" : String(Number(v.toString()) * (x100 ? 100 : 1)));
 
-export default async function SettingsPage() {
+export default async function SettingsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { session, brands, brandIds } = await getScope();
+  const sp = await searchParams;
+  const cafe24Msg = typeof sp.cafe24 === "string" ? sp.cafe24.slice(0, 300) : null;
+  const h = await headers();
+  const origin = process.env.APP_URL?.replace(/\/$/, "") || `${h.get("x-forwarded-proto") ?? "https"}://${h.get("x-forwarded-host") ?? h.get("host")}`;
+  const cafe24Redirect = `${origin}/api/oauth/cafe24/callback`;
   const isAdmin = hasRole(session, "ADMIN");
   const isSuper = hasRole(session, "SUPER_ADMIN");
   const mine = brands.filter((b) => brandIds.includes(b.id));
@@ -24,9 +30,10 @@ export default async function SettingsPage() {
   return (
     <div className="space-y-4">
       <PageHeader title="설정 · API 연결" desc="브랜드 목표, 광고 · 스토어 API 연결, AI 설정" />
+      {cafe24Msg ? <EasyNote title="카페24 연결">{cafe24Msg}</EasyNote> : null}
       {!isAdmin ? <EasyNote>설정 변경은 관리자만 할 수 있어요. 지금은 보기만 가능해요.</EasyNote> : null}
       <Card>
-        <CardHeader title="API 연결 (네이버 · 메타)" desc="저장된 연결 (비밀키는 보여 주지 않아요)" />
+        <CardHeader title="API 연결 (네이버 · 메타 · 카페24)" desc="저장된 연결 (비밀키는 보여 주지 않아요)" />
         <table className="w-full text-[13px]">
           <tbody>
             {creds.length === 0 ? <tr><td className="px-4 py-3 text-muted">아직 연결한 API 가 없어요. 아래에서 추가해 주세요.</td></tr> : null}
@@ -42,6 +49,11 @@ export default async function SettingsPage() {
                 <td className="px-4 py-2 text-right">
                   {isAdmin ? (
                     <div className="flex justify-end gap-1">
+                      {c.kind === "CAFE24" ? (
+                        <a href={`/api/oauth/cafe24/start?id=${encodeURIComponent(c.id)}`} className="inline-flex h-8 items-center rounded-md bg-primary px-3 text-[12px] font-medium text-white">
+                          카페24 로그인으로 연결
+                        </a>
+                      ) : null}
                       <form action={testCredential}><input type="hidden" name="id" value={c.id} /><Button size="sm">연결 테스트</Button></form>
                       <form action={requestSync}><input type="hidden" name="id" value={c.id} /><Button size="sm" disabled={!c.lastTestOk}>지금 수집</Button></form>
                       <form action={deleteCredential}><input type="hidden" name="id" value={c.id} /><Button size="sm">삭제</Button></form>
@@ -52,7 +64,7 @@ export default async function SettingsPage() {
             ))}
           </tbody>
         </table>
-        {isAdmin ? <CredentialForm brands={mine.map((b) => ({ id: b.id, name: b.name }))} /> : null}
+        {isAdmin ? <CredentialForm brands={mine.map((b) => ({ id: b.id, name: b.name }))} cafe24Redirect={cafe24Redirect} /> : null}
         <div className="border-t border-line p-4 text-[12px] text-muted">
           <b>GFA(디스플레이 광고) API</b>는 네이버 공식 대행사만 승인받아 쓸 수 있는 베타 기능이에요. 그래서 여기서 연결하지 않고, GFA 화면에서 받은 보고서를 <a className="text-primary underline" href="/data">데이터 관리</a>에서 올려 주세요.
         </div>

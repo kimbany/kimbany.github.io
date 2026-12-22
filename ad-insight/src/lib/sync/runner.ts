@@ -6,7 +6,9 @@
 import { compareAndUpdate, prisma } from "@/lib/db/client";
 import { loadClient } from "@/lib/integrations/credentials";
 import { toSafeOrder } from "@/lib/integrations/naver-commerce/safe-order";
+import { aggregateCafe24Orders } from "@/lib/integrations/cafe24/client";
 import { mapInsightRow } from "@/lib/integrations/meta-ads/client";
+import { jobKindOf } from "./kinds";
 import { STAT_FIELDS, mapStatRow } from "@/lib/integrations/naver-searchad/client";
 import { addDays, eachDay, seoulToday } from "@/lib/data/period";
 import { pseudonymize } from "@/lib/security/crypto";
@@ -167,11 +169,54 @@ async function runMetaStats(job: { id: string; brandId: string; targetId: string
   await log(job.id, "info", `${start}~${end} 메타 캠페인 · 일별 ${n}줄 저장${types.size ? ` (구매 기준: ${[...types].join(", ")})` : ""}`);
 }
 
+/**
+ * 카페24 자사몰: 결제일 기준 주문을 받아 날짜별 합계만 저장한다 (주문 한 건 한 건 · 구매자 정보는 저장하지 않음).
+ * 방문자 수는 카페24 애널리틱스(베타)에서 받는다. 받지 못해도 매출은 저장한다.
+ */
+async function runCafe24Orders(job: { id: string; brandId: string; targetId: string; rangeStart: Date | null; rangeEnd: Date | null }) {
+  const l = await loadClient(job.targetId);
+  if (l.kind !== "CAFE24") throw new Error("카페24 인증정보가 아니에요");
+  const today = seoulToday();
+  const start = job.rangeStart ? iso(job.rangeStart) : addDays(today, -3);
+  const end = job.rangeEnd ? iso(job.rangeEnd) : today;
+  const days = eachDay({ start, end });
+  const orders = await l.client.paidOrders(start, end);
+  const sums = aggregateCafe24Orders(orders, days);
+  let visits = new Map<string, number>();
+  let visitNote = "";
+  try {
+    visits = new Map((await l.client.dailyVisits(start, end)).map((v) => [v.date, v.visits]));
+    if (!visits.size) visitNote = " · 방문 숫자 없음";
+  } catch (e) {
+    visitNote = ` · 방문 통계 실패: ${(e as Error).message.slice(0, 120)}`;
+  }
+  for (const d of sums) {
+    const freshness = d.date >= addDays(today, -7) ? ("PROVISIONAL" as const) : ("FRESH" as const);
+    const data = {
+      grossSales: d.gross.toString(),
+      refundAmount: d.refund.toString(),
+      netSales: d.net.toString(),
+      paymentCount: d.orders,
+      orderCount: d.orders,
+      ...(visits.has(d.date) ? { visits: visits.get(d.date)! } : {}),
+      freshness,
+      collectedAt: new Date(),
+    };
+    await prisma.storeDailyStat.upsert({
+      where: { brandId_statDate_source: { brandId: job.brandId, statDate: new Date(d.date), source: "API" } },
+      update: data,
+      create: { brandId: job.brandId, statDate: new Date(d.date), source: "API", ...data },
+    });
+  }
+  await log(job.id, "info", `${start}~${end} 카페24 결제 주문 ${sums.reduce((a, d) => a + d.orders, 0)}건 → ${sums.length}일 저장${visitNote}`);
+}
+
 export async function runJob(job: NonNullable<Awaited<ReturnType<typeof claimJob>>>) {
   try {
     if (job.kind === "SA_STATS") await runSaStats(job);
     else if (job.kind === "COMMERCE_ORDERS") await runCommerceOrders(job);
     else if (job.kind === "META_STATS") await runMetaStats(job);
+    else if (job.kind === "CAFE24_ORDERS") await runCafe24Orders(job);
     else throw Object.assign(new Error(`지원하지 않는 작업: ${job.kind}`), { retryable: false });
     await prisma.syncJob.update({ where: { id: job.id }, data: { status: "SUCCEEDED", progress: 100, finishedAt: new Date(), lockedBy: null, lastError: null } });
   } catch (e) {
@@ -190,11 +235,12 @@ export async function runJob(job: NonNullable<Awaited<ReturnType<typeof claimJob
 
 /** 정해진 시간마다: 연결 테스트를 통과한 인증정보마다 수집 작업을 한 번씩 넣는다 (같은 시간대 중복 방지) */
 export async function scheduleJobs(now = new Date()) {
-  const creds = await prisma.apiCredential.findMany({ where: { lastTestOk: true, kind: { in: ["NAVER_SEARCHAD", "NAVER_COMMERCE", "META_ADS"] } } });
+  const creds = await prisma.apiCredential.findMany({ where: { lastTestOk: true, kind: { in: ["NAVER_SEARCHAD", "NAVER_COMMERCE", "META_ADS", "CAFE24"] } } });
   const hour = now.toISOString().slice(0, 13);
   let n = 0;
   for (const c of creds) {
-    const kind = c.kind === "NAVER_SEARCHAD" ? "SA_STATS" : c.kind === "META_ADS" ? "META_STATS" : "COMMERCE_ORDERS";
+    const kind = jobKindOf(c.kind);
+    if (!kind) continue;
     if (kind === "META_STATS") {
       // 메타는 하루 한 번 최근 28일을 다시 받는다 (숫자가 28일까지 바뀜)
       const today = seoulToday(now);

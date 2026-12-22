@@ -22,6 +22,9 @@ env:
   - variable: TZ
     value: Asia/Seoul
     availability: [BUILD, RUNTIME]
+  - variable: APP_URL
+    value: https://ad-insight--ad-insight-5133a.asia-east1.hosted.app   # 카페24 Redirect URI 에 쓰는 주소 (개발자센터와 같아야 함)
+    availability: [RUNTIME]
   - variable: SA_SYNC_DAYS
     value: "3"
     availability: [RUNTIME]

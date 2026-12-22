@@ -51,6 +51,7 @@ enum CredentialKind {
   NAVER_COMMERCE
   NAVER_GFA
   META_ADS
+  CAFE24 // 카페24 자사몰 (OAuth — 토큰은 encryptedSecret 안에, 쓸 때마다 바뀜)
 }
 
 enum JobStatus {

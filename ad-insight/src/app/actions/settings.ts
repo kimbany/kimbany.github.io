@@ -1,4 +1,5 @@
 "use server";
+import { jobKindOf } from "@/lib/sync/kinds";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -53,6 +54,14 @@ const credSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("NAVER_SEARCHAD"), brandId: z.string().min(1), label: z.string().max(100).optional(), customerId: z.string().trim().regex(/^\d{1,20}$/, "고객 ID 는 숫자예요"), apiKey: z.string().trim().min(10).max(500), secretKey: z.string().trim().min(10).max(500) }),
   z.object({ kind: z.literal("NAVER_COMMERCE"), brandId: z.string().min(1), label: z.string().max(100).optional(), clientId: z.string().trim().min(5).max(200), clientSecret: z.string().trim().min(10).max(500), accountId: z.string().trim().max(100).optional() }),
   z.object({
+    kind: z.literal("CAFE24"),
+    brandId: z.string().min(1),
+    label: z.string().max(100).optional(),
+    mallId: z.string().trim().toLowerCase().regex(/^[a-z0-9][a-z0-9-]{1,49}$/, "쇼핑몰 ID 는 영문 소문자 · 숫자예요 (예: monfruit)"),
+    clientId: z.string().trim().min(5).max(200),
+    clientSecret: z.string().trim().min(5).max(500),
+  }),
+  z.object({
     kind: z.literal("META_ADS"),
     brandId: z.string().min(1),
     label: z.string().max(100).optional(),
@@ -68,19 +77,25 @@ export async function saveCredential(_: unknown, form: FormData): Promise<R> {
   if (!p.success) return { error: p.error.issues[0]?.message ?? "입력값을 확인해 주세요." };
   const d = p.data;
   await assertBrandAccess(s, d.brandId);
-  const publicId = d.kind === "NAVER_SEARCHAD" ? d.customerId : d.kind === "META_ADS" ? `act_${d.adAccountId.replace(/^act_/i, "")}` : d.clientId;
+  const publicId =
+    d.kind === "NAVER_SEARCHAD" ? d.customerId : d.kind === "META_ADS" ? `act_${d.adAccountId.replace(/^act_/i, "")}` : d.kind === "CAFE24" ? d.mallId : d.clientId;
   const secret =
     d.kind === "NAVER_SEARCHAD"
       ? { apiKey: d.apiKey, secretKey: d.secretKey }
       : d.kind === "META_ADS"
         ? { accessToken: d.accessToken, appSecret: d.appSecret ?? "" }
-        : { clientSecret: d.clientSecret, accountId: d.accountId ?? "" };
+        : d.kind === "CAFE24"
+          ? { clientId: d.clientId, clientSecret: d.clientSecret }
+          : { clientSecret: d.clientSecret, accountId: d.accountId ?? "" };
   const existing = await prisma.apiCredential.findFirst({ where: { brandId: d.brandId, kind: d.kind } });
-  const data = { label: d.label || (d.kind === "NAVER_SEARCHAD" ? "검색광고" : d.kind === "META_ADS" ? "메타 광고" : "스마트스토어"), publicId, encryptedSecret: encryptSecret(JSON.stringify(secret)), lastTestedAt: null, lastTestOk: null, lastTestMessage: null };
+  const data = { label: d.label || (d.kind === "NAVER_SEARCHAD" ? "검색광고" : d.kind === "META_ADS" ? "메타 광고" : d.kind === "CAFE24" ? "카페24 자사몰" : "스마트스토어"), publicId, encryptedSecret: encryptSecret(JSON.stringify(secret)), lastTestedAt: null, lastTestOk: null, lastTestMessage: null };
   const cred = existing ? await prisma.apiCredential.update({ where: { id: existing.id }, data }) : await prisma.apiCredential.create({ data: { brandId: d.brandId, kind: d.kind, ...data } });
   await prisma.auditLog.create({ data: { userId: s.uid, action: "CREDENTIAL_SAVE", target: cred.id, detail: { kind: d.kind, brandId: d.brandId } } });
   revalidatePath("/settings");
-  return { ok: true, message: "암호화해서 저장했어요. '연결 테스트'를 눌러 확인해 주세요." };
+  return {
+    ok: true,
+    message: d.kind === "CAFE24" ? "암호화해서 저장했어요. 위 목록에서 '카페24 로그인으로 연결'을 눌러 주세요." : "암호화해서 저장했어요. '연결 테스트'를 눌러 확인해 주세요.",
+  };
 }
 
 async function ownCred(form: FormData) {
@@ -110,7 +125,7 @@ export async function deleteCredential(form: FormData) {
 /** 수동 동기화 요청: 작업 대기열에 넣기만 한다 (실제 수집은 worker) */
 export async function requestSync(form: FormData) {
   const { s, c } = await ownCred(form);
-  const kind = c.kind === "NAVER_SEARCHAD" ? "SA_STATS" : c.kind === "META_ADS" ? "META_STATS" : c.kind === "NAVER_COMMERCE" ? "COMMERCE_ORDERS" : null;
+  const kind = jobKindOf(c.kind);
   if (!kind) redirect("/settings");
   const dedupeKey = `${kind}:${c.id}:manual`;
   const running = await prisma.syncJob.findFirst({ where: { dedupeKey, status: { in: ["QUEUED", "RUNNING"] } } });

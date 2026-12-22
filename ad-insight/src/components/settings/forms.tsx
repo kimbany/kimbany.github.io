@@ -56,7 +56,7 @@ export function AiModelForm({ current }: { current: string }) {
   );
 }
 
-export function CredentialForm({ brands }: { brands: { id: string; name: string }[] }) {
+export function CredentialForm({ brands, cafe24Redirect }: { brands: { id: string; name: string }[]; cafe24Redirect: string }) {
   const [kind, setKind] = useState("NAVER_SEARCHAD");
   // 저장하면 브라우저가 입력칸을 처음 상태로 되돌린다. 종류 선택도 처음(검색광고)으로 맞춰 화면과 입력칸이 어긋나지 않게 한다.
   const [s, act, pending] = useActionState(async (prev: R | null, fd: FormData) => {
@@ -78,6 +78,7 @@ export function CredentialForm({ brands }: { brands: { id: string; name: string 
             <option value="NAVER_SEARCHAD">네이버 검색광고 API</option>
             <option value="NAVER_COMMERCE">스마트스토어 커머스 API</option>
             <option value="META_ADS">메타 광고 (페이스북 · 인스타그램)</option>
+            <option value="CAFE24">카페24 자사몰</option>
           </Select>
         </div>
         <div><Label htmlFor="cl">이름 (선택)</Label><Input id="cl" name="label" placeholder="예: 귤타민 검색광고" /></div>
@@ -88,6 +89,17 @@ export function CredentialForm({ brands }: { brands: { id: string; name: string 
           <div><Label htmlFor="c2">액세스 라이선스 (API KEY)</Label><Input id="c2" name="apiKey" type="password" /></div>
           <div><Label htmlFor="c3">비밀키 (SECRET KEY)</Label><Input id="c3" name="secretKey" type="password" /></div>
           <p className="text-[12px] text-muted sm:col-span-3">검색광고 관리시스템 › 도구 › API 사용 관리에서 받을 수 있어요.</p>
+        </div>
+      ) : kind === "CAFE24" ? (
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div><Label htmlFor="f1">쇼핑몰 ID</Label><Input id="f1" name="mallId" placeholder="예: monfruit (관리자 주소 앞부분)" /></div>
+          <div><Label htmlFor="f2">Client ID</Label><Input id="f2" name="clientId" /></div>
+          <div><Label htmlFor="f3">Client Secret Key</Label><Input id="f3" name="clientSecret" type="password" /></div>
+          <div className="space-y-1 text-[12px] text-muted sm:col-span-3">
+            <p>카페24 개발자센터 › App 관리 › 앱 › 개발정보에서 받을 수 있어요. 개발정보의 <b>Redirect URI</b> 칸에는 아래 주소를 그대로 넣어 주세요.</p>
+            <p><code className="rounded bg-subtle px-1.5 py-0.5 text-fg select-all">{cafe24Redirect}</code></p>
+            <p>권한은 <b>주문(Order) 읽기</b>와 <b>접속통계(Analytics) 읽기</b>만 있으면 돼요. 저장한 뒤 위 목록의 &lsquo;카페24 로그인으로 연결&rsquo;을 누르면 카페24 화면에서 한 번 동의하면 끝나요. 주문 내용 중 고객 정보는 저장하지 않고 날짜별 합계만 저장해요.</p>
+          </div>
         </div>
       ) : kind === "META_ADS" ? (
         <div className="grid gap-3 sm:grid-cols-3">

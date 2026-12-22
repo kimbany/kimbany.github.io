@@ -62,11 +62,26 @@
 - 오류: 190 = 토큰 문제(다시 안 함), 10 · 200번대 = 권한, 4 · 17 · 613 · 80000번대 · 429 = 한도 → 나중에 다시. 응답 · 오류 문구에서 토큰은 가림.
 - **실제 계정으로는 아직 확인 안 함** (가짜 응답 테스트만).
 
-## 3-2. 카페24 (몽프루이 자사몰) — 아직 만들지 않음
-공식 문서: developers.cafe24.com (Admin API · 인증 · 앱 등록 안내, Cafe24 Analytics API 베타), 2026-12 확인
-- OAuth 2.0 (code 1분, access token 2시간, refresh token 14일 · 쓸 때마다 바뀜, redirect 는 HTTPS). 범위: `mall.read_order`, `mall.read_salesreport`, `mall.read_analytics` 만 (개인정보 `mall.read_privacy` 안 씀).
-- 쓸 수 있는 숫자: `GET /api/v2/admin/financials/dailysales` (날짜 · 결제금액 · 환불 · 판매건수), `GET /api/v2/admin/orders` (주문 목록 — 기본 응답에 구매자 정보가 섞여 있어 저장 전 걸러야 함), Analytics API(`ca-api.cafe24data.com`: 방문 · 유입 도메인 · 광고(UTM)별 주문).
-- **막힌 점:** 문서에 '우리 가게만 쓰는 비공개 앱' 방식이 없음. 검수 전 앱은 테스트로 최대 5개 몰에 설치할 수 있지만 문서에 테스트 몰은 '실제 운영하지 않는 쇼핑몰이어야 한다'고 되어 있음. 운영 중인 몽프루이 몰에 쓰려면 카페24에 문의하거나 앱 검수를 받아야 함. Analytics API 는 베타이고 비용 · 조건이 문서에 없음.
+## 3-2. 카페24 (몽프루이 자사몰) — `src/lib/integrations/cafe24`
+공식 문서: developers.cafe24.com (Admin API 인증 OAuth 2.0, getOrders 스펙, Cafe24 Analytics API 베타), 2026-12 확인
+- **읽기 전용.** 허용 목록: `POST /api/v2/oauth/token`, `GET /api/v2/admin/orders`, `GET https://ca-api.cafe24data.com/visitors/view`.
+- OAuth: 브라우저로 `https://{mall_id}.cafe24api.com/api/v2/oauth/authorize?response_type=code&client_id&state&redirect_uri&scope` → 돌아온 `code`(1분, 1번)를 `POST /api/v2/oauth/token` (Basic client_id:client_secret, form) 으로 토큰으로 바꿈. 돌아올 때 `iss` 가 `https://{mall_id}.cafe24api.com` 인지 확인.
+  - access token 2시간, refresh token 2주. **refresh 할 때마다 refresh token 이 새로 나오고 이전 것은 폐기** → 받자마자 암호화해서 저장 (`credentials.ts`).
+  - 만료 시각은 시간대 없이 와서 한국 시간으로 해석.
+  - Redirect URI = `{APP_URL}/api/oauth/cafe24/callback` (apphosting.yaml 의 APP_URL). 개발자센터 값과 같아야 함.
+  - state = 임의값.인증정보id, 쿠키에는 AUTH_SECRET HMAC 서명을 붙여 10분 보관.
+- 범위(scope): `mall.read_order`, `mall.read_analytics` 만. 개인정보(`mall.read_privacy`) · 쓰기 권한 안 씀.
+- 매출: `GET /api/v2/admin/orders?shop_no=1&date_type=pay_date&start_date&end_date&limit=1000&offset` (한 번에 3개월 미만, limit ≤ 1000, offset ≤ 15000, 40회/초).
+  - 응답에는 구매자 이름 · 이메일 · 회원 ID 가 섞여 오지만 **저장하지 않고** 날짜별 합계만 저장(StoreDailyStat, source API).
+  - 결제금액(총) = `initial_order_amount.payment_amount`, 환불 = 최초 − `actual_order_amount.payment_amount`, 주문수 = `paid` 가 T · M 인 주문. 날짜는 `payment_date`(한국 시간).
+  - 적립금 · 예치금 사용액은 결제금액에 안 들어감.
+- `GET /api/v2/admin/financials/dailysales` · `reports/hourlysales` · `orders/inflowgroups` 등은 문서에 "특정 클라이언트만 사용가능, 개발센터 문의"라고 되어 있어 **쓰지 않음**.
+- 방문: Analytics `GET /visitors/view?mall_id&shop_no=1&start_date&end_date&device_type=total&format_type=day` → `date`, `visit_count`(60분 기준 방문).
+  - 문서 예시 인증 헤더가 `Basic {access_token}` 로 적혀 있어, `Bearer` 가 401 이면 한 번 그 방식으로 다시 시도.
+  - 응답을 감싸는 이름이 문서에 없어 `date` · `visit_count` 가 있는 줄을 찾아 씀. 방문을 못 받아도 매출은 저장.
+- 수집: 연결 테스트 통과 후 매시 최근 3일, 처음 한 번 60일(15일씩).
+- **실제 몰로는 아직 확인 안 함** (가짜 응답 테스트만).
+- **주의:** 문서상 검수 전 앱의 테스트 설치는 '실제 운영하지 않는 쇼핑몰'이어야 한다고 되어 있음. 운영 몰에 쓰는 것은 카페24 문의 · 검수 필요 여부를 확인할 것. Analytics API(베타)의 비용 · 조건은 문서에 없음.
 
 ## 4. 업로드 (CSV · XLSX)
 | 종류 | 필수 칸 |
@@ -79,5 +94,5 @@
 
 ## 연결 순서
 1. 설정 › API 연결에서 인증정보 입력 → 암호화 저장
-2. "연결 테스트" (검색광고: 캠페인 목록 / 커머스: 토큰 + 상품 1개 조회 / 메타: 최근 7일 계정 광고비 1번 조회)
+2. "연결 테스트" (검색광고: 캠페인 목록 / 커머스: 토큰 + 상품 1개 조회 / 메타: 최근 7일 계정 광고비 1번 조회 / 카페24: '카페24 로그인으로 연결' → 최근 7일 주문 · 방문 조회)
 3. 통과하면 worker 가 1시간마다 자동 수집 (또는 "지금 수집")
