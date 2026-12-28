@@ -704,6 +704,9 @@ tr.crow td{background:var(--paper)}
     <p class="note">구글로 로그인해 <b>권한 요청</b>을 보낸 사람이 여기에 나와요. 권한을 고르고 <b>저장</b>을 누르면 바로 적용돼요.</p>
     <ul class="note acclegend"><li><b>전체 권한</b> — 모든 메뉴를 보고 고칠 수 있어요.</li><li><b>전체 보기</b> — 모든 메뉴를 볼 수만 있어요 (고치기 안 됨).</li><li><b>특정 권한</b> — 고른 메뉴 · 고른 팀만 볼 수 있어요 (고치기 안 됨).</li><li><b>막기</b> — 들어올 수 없어요.</li></ul>
     <label class="chk" style="margin-top:6px"><input type="checkbox" id="pinOn"> 재정부 핀번호로도 들어갈 수 있게 하기 <span class="note">(핀번호로 들어오면 전체 권한)</span></label>
+    <div id="ownBox" class="pendbox hide" style="margin-top:10px"><b>핀번호로 들어와 있어요.</b><br>권한 관리는 <b>관리자 구글 계정</b>으로 한 번 더 확인해야 열려요. 장부는 지금 그대로 핀번호로 쓰고, 권한 관리만 구글 계정으로 해요.
+      <div class="row" style="margin-top:10px"><button type="button" class="pri" id="ownGo"><span class="gG">G</span> 관리자 구글 계정으로 확인</button></div></div>
+    <div id="ownOn" class="note hide" style="margin-top:8px">관리자 확인됨: <b id="ownMail"></b> · <button type="button" class="ghost" id="ownOut" style="min-height:32px;padding:2px 8px">확인 끝내기</button></div>
     <div id="accList" class="fgrid" style="gap:10px;margin-top:10px"></div>
     <div id="accEmpty" class="empty hide">아직 권한 요청이 없어요. 장부 주소를 알려 주고, 구글로 로그인해 권한 요청을 보내 달라고 하세요.</div>
   </div>
@@ -900,7 +903,7 @@ new MutationObserver(()=>{if(roOn())roApply()}).observe(document.body,{childList
 function applyMe(){const B=document.body.classList;B.toggle('rw',canWrite);B.toggle('ro',roOn());B.toggle('noled',!ledRead());
   document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('hide',!menuOK(a.dataset.v)));
   $('#acctRole').textContent=me.pin?'전체 권한':me.owner?'관리자 · 전체 권한':ROLES[me.role]||'재정부';$('#acctAv').textContent=(me.pin?'재':(me.email||'?')[0]||'?').toUpperCase();
-  $('#accMgr').classList.toggle('hide',!me.owner);$('#myAcc').classList.toggle('hide',!fb);
+  $('#accMgr').classList.toggle('hide',!me.owner&&!(me.pin&&fb&&fb.ownerCheck));accUI();$('#myAcc').classList.toggle('hide',!fb);
   const tn=me.teams.map(teamName).filter(Boolean),mn=MENUS.filter(([k])=>me.menus.includes(k)).map(x=>x[1]);
   $('#myAccTxt').innerHTML=me.pin?'재정부 <b>핀번호</b>로 들어왔어요 · <span class="rtag full">전체 권한</span>':
     `${esc(me.email)} · <span class="rtag ${esc(me.role)}">${me.owner?'관리자 (전체 권한)':ROLES[me.role]||''}</span>`+(me.role==='part'?`<br><span class="note">볼 수 있는 메뉴: ${esc([...mn,...tn.map(t=>'팀운영 › '+t)].join(', ')||'없음')}</span>`:'');
@@ -1896,8 +1899,8 @@ function hideGate(){$('#gate').classList.add('hide');document.querySelector('nav
 async function loadPinOff(){try{const s=await db.doc('public/access').get();pinOff=!!(s.exists&&s.data().pinOff)}catch{pinOff=false}$('#pinOn').checked=!pinOff}
 const sha256=async t=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t)))].map(b=>b.toString(16).padStart(2,'0')).join('');
 async function isOwnerUser(u){try{return !!u&&!!u.emailVerified&&!!u.email&&await sha256(u.email.toLowerCase())===OWNER_H}catch{return false}}
-let accUn=null,myUn=null,accList=[],curUser=null;
-function stopLedger(){unsub.forEach(f=>f());unsub=[];if(clUn){clUn();clUn=null}tmUn.forEach(f=>f());tmUn=[];if(accUn){accUn();accUn=null}if(rpUnsub){rpUnsub();rpUnsub=null}
+let accUn=null,myUn=null,accList=[],curUser=null;let adb=null,ownUser=null;
+function stopLedger(){adb=null;ownUser=null;unsub.forEach(f=>f());unsub=[];if(clUn){clUn();clUn=null}tmUn.forEach(f=>f());tmUn=[];if(accUn){accUn();accUn=null}if(rpUnsub){rpUnsub();rpUnsub=null}
   claims=[];entries=[];clOK=false;entOK=false;accList=[];tdoc={};tmir={}}
 function enter(m){const sig=JSON.stringify(m);if(sig===meSig)return;meSig=sig;stopLedger();
   me={owner:false,pin:false,menus:[],teams:[],email:'',...m};canWrite=me.role==='full';
@@ -1909,10 +1912,22 @@ function gateReq(u,a){const pend=a&&a.role==='pending',off=a&&a.role==='off';
   $('#gMail').textContent=u.email||'';$('#gReqForm').classList.toggle('hide',!!a);$('#gPend').classList.toggle('hide',!pend);
   if(!a&&!$('#reqNote').value&&u.displayName)$('#reqNote').value=u.displayName}
 /* ---------- 권한 관리 (관리자만) ---------- */
-function watchAcc(){if(!db||!me.owner)return;loadPinOff();
-  accUn=db.collection('access').onSnapshot(s=>{accList=s.docs.map(d=>({...d.data(),uid:d.id}));renderAcc()},e=>warn('권한 목록을 불러오지 못했습니다 ('+e.code+').'))}
+// adb: 권한 목록을 읽고 쓰는 연결. 관리자 구글 로그인이면 장부 연결 그대로, 핀번호로 들어왔으면 관리자 확인용 연결.
+const accOK=()=>!!adb;
+function accUI(){const pinMode=!me.owner&&me.pin;$('#ownBox').classList.toggle('hide',!pinMode||!!ownUser);$('#ownOn').classList.toggle('hide',!pinMode||!ownUser);
+  if(ownUser)$('#ownMail').textContent=ownUser.email||'';$('#pinOn').closest('label').classList.toggle('hide',!accOK());if(!accOK()){$('#accList').innerHTML='';$('#accEmpty').classList.add('hide')}}
+async function ownSet(r,quiet){if(!r)return;if(!(await isOwnerUser(r.user))){try{await fb.ownerOut()}catch{}if(!quiet)toast('관리자 구글 계정이 아니에요. 관리자 계정으로 골라 주세요.');return}
+  ownUser=r.user;adb=r.db;accUI();watchAcc();if(!quiet)toast('관리자 확인을 마쳤어요. 권한 관리를 쓸 수 있어요.')}
+$('#ownGo').onclick=async()=>{if(!fb||!fb.ownerCheck)return;$('#ownGo').disabled=true;
+  try{await ownSet(await fb.ownerCheck())}catch(e){toast(e&&e.code==='auth/popup-blocked'?'팝업이 막혔어요. 브라우저에서 팝업을 허용해 주세요.':e&&e.code==='auth/popup-closed-by-user'?'확인을 취소했어요.':'확인하지 못했어요. 다시 해 주세요.')}
+  $('#ownGo').disabled=false};
+$('#ownOut').onclick=async()=>{try{await fb.ownerOut()}catch{}ownStop();toast('관리자 확인을 끝냈어요.')};
+function ownStop(){if(accUn&&!me.owner){accUn();accUn=null}if(!me.owner){adb=null;ownUser=null;accList=[];renderAcc();accUI()}}
+function watchAcc(){if(!db)return;if(me.owner)adb=db;else if(me.pin&&!adb){if(fb&&fb.ownerRestore)fb.ownerRestore().then(r=>ownSet(r,true)).catch(()=>{});return}
+  if(!adb)return;if(accUn){accUn();accUn=null}loadPinOff();
+  accUn=adb.collection('access').onSnapshot(s=>{accList=s.docs.map(d=>({...d.data(),uid:d.id}));renderAcc()},e=>warn('권한 목록을 불러오지 못했습니다 ('+e.code+').'))}
 const AORD={pending:0,full:1,view:2,part:3,off:4};
-function renderAcc(){const P=accList.filter(a=>a.role==='pending');$('#accBadge').textContent=P.length;$('#accBadge').classList.toggle('hide',!P.length||!me.owner);
+function renderAcc(){const P=accList.filter(a=>a.role==='pending');$('#accBadge').textContent=P.length;$('#accBadge').classList.toggle('hide',!P.length||!accOK());
   const L=[...accList].sort((a,b)=>(AORD[a.role]??5)-(AORD[b.role]??5)||String(a.name||a.email).localeCompare(String(b.name||b.email)));
   $('#accEmpty').classList.toggle('hide',L.length>0);
   $('#accList').innerHTML=L.map(a=>{const r=a.role||'pending',u=esc(a.uid);return `<div class="accrow ${r==='pending'?'pend':''}" data-uid="${u}">
@@ -1925,15 +1940,15 @@ function renderAcc(){const P=accList.filter(a=>a.role==='pending');$('#accBadge'
 $('#accList').addEventListener('change',e=>{const row=e.target.closest('.accrow');if(!row||e.target.type!=='radio')return;row.querySelector('.partbox').classList.toggle('hide',e.target.value!=='part')});
 $('#accList').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const row=b.closest('.accrow'),uid_=row.dataset.uid,a=accList.find(x=>x.uid===uid_);if(!a)return;
   if('adel' in b.dataset){if(!confirm(`${a.name||a.email} 님을 목록에서 지울까요?\n지우면 들어올 수 없고, 다시 로그인하면 권한 요청부터 다시 해요.`))return;
-    try{await db.doc('access/'+uid_).delete();toast('목록에서 지웠어요.')}catch(err){toast('지우지 못했어요. 다시 해 주세요.')}return}
+    try{await adb.doc('access/'+uid_).delete();toast('목록에서 지웠어요.')}catch(err){toast('지우지 못했어요. 다시 해 주세요.')}return}
   if(!('asave' in b.dataset))return;const r=(row.querySelector('input[type=radio]:checked')||{}).value;if(!r)return toast('권한을 골라 주세요.');
   const menus=[...row.querySelectorAll('[data-m]:checked')].map(x=>x.dataset.m),teams=[...row.querySelectorAll('[data-t]:checked')].map(x=>x.dataset.t);
   if(r==='part'&&!menus.length&&!teams.length)return toast('특정 권한은 볼 수 있는 메뉴나 팀을 하나 이상 골라 주세요.');
   const {uid:_u,...d}=a;b.disabled=true;
-  try{await db.doc('access/'+uid_).set({...d,role:r,menus:r==='part'?menus:[],teams:r==='part'?teams:[],updatedAt:Date.now()});toast(`${a.name||a.email} 님을 '${ROLES[r]}'으로 저장했어요.`)}catch(err){toast('저장하지 못했어요. 다시 해 주세요.')}b.disabled=false});
+  try{await adb.doc('access/'+uid_).set({...d,role:r,menus:r==='part'?menus:[],teams:r==='part'?teams:[],updatedAt:Date.now()});toast(`${a.name||a.email} 님을 '${ROLES[r]}'으로 저장했어요.`)}catch(err){toast('저장하지 못했어요. 다시 해 주세요.')}b.disabled=false});
 $('#pinOn').addEventListener('change',async e=>{const on=e.target.checked;
   if(!on&&!confirm('핀번호로 들어가기를 끌까요?\n끄면 핀번호로는 장부를 열 수 없고, 구글 계정으로만 들어와요.\n(설정 잠금 풀기 · 핀번호 바꾸기는 그대로 핀번호를 써요.)')){e.target.checked=true;return}
-  try{await db.doc('public/access').set({pinOff:!on,at:Date.now()});pinOff=!on;toast(on?'핀번호로도 들어올 수 있어요.':'이제 구글 계정으로만 들어와요.')}catch{e.target.checked=!on;toast('바꾸지 못했어요.')}});
+  if(!adb)return;try{await adb.doc('public/access').set({pinOff:!on,at:Date.now()});pinOff=!on;toast(on?'핀번호로도 들어올 수 있어요.':'이제 구글 계정으로만 들어와요.')}catch{e.target.checked=!on;toast('바꾸지 못했어요.')}});
 
 async function startLedger(){
   if(!db||ledRead()){const ys=await store.years();years=[...new Set([...years,...ys])];if(SAVED_Y&&years.includes(SAVED_Y)&&SAVED_Y!==year){year=SAVED_Y;draft=null}fillYears();
@@ -1962,7 +1977,7 @@ resetDraft();fillYears();clearForm();applyMe();route();render();$('#impYear').va
       $('#reqBtn').disabled=true;try{await db.doc('access/'+u.uid).set({email:u.email||'',name:u.displayName||'',photo:u.photoURL||'',role:'pending',note,requestedAt:Date.now()});toast('권한 요청을 보냈어요.')}catch(err){toast('요청을 보내지 못했어요. 다시 해 주세요.')}$('#reqBtn').disabled=false};
     $('#reqCancel').onclick=async()=>{const u=curUser;if(!u)return;try{await db.doc('access/'+u.uid).delete();toast('요청을 취소했어요.')}catch{toast('취소하지 못했어요.')}};
     $('#gOut').onclick=()=>fb.signOut();
-    $('#logout').onclick=()=>fb.signOut();
+    $('#logout').onclick=()=>{if(fb.ownerOut)fb.ownerOut().catch(()=>{});fb.signOut()};
     fb.onAuth(async u=>{
       curUser=u;if(myUn){myUn();myUn=null}stopLedger();meSig='';me={role:'none',owner:false,pin:false,menus:[],teams:[],email:''};canWrite=false;
       if(!u){$('#acct').classList.add('hide');await loadPinOff();showGate(gateNote||'로그인해 주세요.','login');gateNote='';return}
