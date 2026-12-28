@@ -314,7 +314,15 @@ button.sm{min-height:38px;padding:6px 14px}
 .seg label:last-child input:checked+span{background:var(--bg);color:var(--c-royal)}
 #ppBox .seg label:last-child input:checked+span{background:var(--bg);color:var(--c-royal)}
 .seg input:focus-visible+span{outline:2px solid var(--c-royal);outline-offset:-2px}
-.tmtabs{background:var(--bg)}
+/* 고르기 버튼: 위아래 여백을 똑같이 + 고른 쪽은 그림자로 또렷하게 */
+.seg{padding:4px;gap:4px;align-items:stretch;background:light-dark(#EEF0F3,#11161D)}
+.seg label{display:flex!important;margin:0!important;padding:0;min-height:0}
+.seg input{inset:0;width:100%;height:100%;min-height:0;margin:0}
+.seg span{flex:1;height:40px;min-height:40px;line-height:1.2;border-radius:6px;transition:background .15s,box-shadow .15s,color .15s}
+.seg label:hover input:not(:checked)+span{color:var(--ink);background:light-dark(#E3E6EB,#1A2029)}
+.seg input:checked+span,.seg label:last-child input:checked+span,#ppBox .seg label:last-child input:checked+span{background:var(--bg);color:var(--c-royal);font-weight:700;box-shadow:0 2px 6px light-dark(#0B0F1424,#00000066),0 0 0 1px light-dark(#2F5BFF59,#7C9BFF66)}
+.tmtabs{background:light-dark(#EEF0F3,#11161D)}
+.tmtabs label:has(input:checked)::before,.tmtabs label:has(input:checked)+label::before{opacity:0}
 .tmtabs label{position:relative}.tmtabs label+label::before{content:'';position:absolute;left:-2px;top:28%;bottom:28%;width:1px;background:light-dark(#CBD0D8,#3A4352);pointer-events:none}
 @media(max-width:767px){.tmtabs{grid-template-columns:1fr 1fr}.tmtabs label:nth-child(odd)::before{display:none}}
 /* 태그 · 상태 */
