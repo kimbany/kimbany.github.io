@@ -180,6 +180,7 @@ pre,.scroll{overflow-x:auto}
 @media(max-width:860px){.grid2{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.top .wrap{grid-template-columns:minmax(0,1fr)}.kv{grid-template-columns:repeat(2,minmax(0,1fr))}.tot{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6em;margin-inline-start:-6.5em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}.stack tr.sum{border-top:2px solid var(--wine)}.stack tr.sum td{border:0}}
+.pick2{display:flex;gap:8px;flex-wrap:wrap}.pick2 select{flex:1 1 160px}.pick2.one select:last-child{display:none}.p2src{display:none!important}
 </style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head>
 <body>
 <header class="band top"><div class="wrap">
@@ -570,6 +571,37 @@ const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const won=n=>(Math.round(+n||0)).toLocaleString('ko-KR')+'원';
 const num=s=>+(String(s??'').replace(/[^\d-]/g,''))||0;
+/* ---------- 항목 두 칸으로 고르기 (큰 항목 → 세부 항목) ----------
+   원래 고르는 칸(값: '큰항목' 또는 '큰항목:세부')은 숨겨 두고 그대로 쓰며, 보이는 두 칸이 그 값을 바꿉니다. */
+function pick2(sel,opt={}){if(!sel||sel.dataset.p2)return;sel.dataset.p2='1';
+  const W=document.createElement('div');W.className='pick2';const big=document.createElement('select'),sm=document.createElement('select');
+  big.id=sel.id+'G';sm.id=sel.id+'S';big.setAttribute('aria-label','큰 항목');sm.setAttribute('aria-label','세부 항목');W.append(big,sm);sel.after(W);sel.classList.add('p2src');sel.required=false;
+  document.querySelectorAll(`label[for="${sel.id}"]`).forEach(l=>l.htmlFor=big.id);
+  const D=Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value'),raw=()=>D.get.call(sel),put=v=>D.set.call(sel,v);
+  const E=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const subT=t=>{const i=t.lastIndexOf('›');return(i>=0?t.slice(i+1):t.replace(/^[\s└]+/,'')).trim()};
+  let G=[],pend=null,sig='';
+  function build(){const s=[...sel.options].map(o=>o.value+'\u0001'+o.textContent).join('\u0002');if(s===sig)return;sig=s;G=[];const by={};
+    for(const o of sel.options){const v=o.value,t=o.textContent.trim(),i=v.indexOf(':'),g=i<0?v:v.slice(0,i),og=o.parentElement&&o.parentElement.tagName==='OPTGROUP'?o.parentElement.label:'';
+      let B=by[g];if(!B){B=by[g]={g,label:og||(i>=0?t.split('›')[0].trim():t),opts:[],self:null};G.push(B)}
+      if(i>=0)B.opts.push({v,t:subT(t)});else B.self={v,t}}
+    if(pend!=null&&pend>=G.length)pend=null;sync()}
+  function smallFor(B,v){if(!B||!B.opts.length){W.classList.add('one');sm.innerHTML='';return}W.classList.remove('one');
+    const L=[...(B.opts.length>1||B.self?[{v:'',t:'— 세부 항목 고르기 —'}]:[]),...B.opts,...(B.self?[{v:B.self.v,t:B.self.t.includes('›')?'세부 안 나눔 ('+B.label+' 전체)':(opt.selfLabel||'세부 안 정함')}]:[])];
+    sm.innerHTML=L.map(o=>`<option value="${E(o.v)}">${E(o.t)}</option>`).join('');D.set.call(sm,L.some(o=>o.v===v)?v:'')}
+  function sync(){const v=raw();let k=G.findIndex(B=>(B.self&&B.self.v===v&&(v!==''||!B.opts.length))||B.opts.some(o=>o.v===v));
+    if(k<0||(pend!=null&&v===''))k=pend!=null?pend:-1;
+    big.innerHTML=(k<0?'<option value="-1">— 항목 고르기 —</option>':'')+G.map((B,i)=>`<option value="${i}">${E(B.label)}${B.opts.length?' ▸':''}</option>`).join('');
+    D.set.call(big,String(k));smallFor(G[k],v)}
+  const set=v=>{put(v);sel.dispatchEvent(new Event('change',{bubbles:true}));sync()};
+  big.addEventListener('change',()=>{const k=+D.get.call(big);if(k<0)return;const B=G[k];pend=null;
+    if(!B.opts.length)set(B.self?B.self.v:'');else if(B.opts.length===1&&!B.self)set(B.opts[0].v);else{pend=k;set('')}});
+  sm.addEventListener('change',()=>{const v=D.get.call(sm);pend=v===''?+D.get.call(big):null;set(v)});
+  Object.defineProperty(sel,'value',{configurable:true,get:raw,set(v){put(v);pend=null;build();sync()}});
+  sel.p2group=g=>{build();const k=G.findIndex(B=>B.g===g&&B.opts.length);if(k>=0&&raw()===''){pend=k;sync()}};
+  new MutationObserver(build).observe(sel,{childList:true,subtree:true,characterData:true});
+  if(sel.form)sel.form.addEventListener('reset',()=>setTimeout(()=>{pend=null;sync()}));
+  build()}
 /* ---------- 숫자 칸: 쉼표를 넣어도 커서가 제자리에 ---------- */
 const digBefore=el=>el.value.slice(0,el.selectionStart).replace(/\D/g,'').length;
 function caretAtDig(el,d){let p=0;if(d>0){let c=0;for(;p<el.value.length;p++)if(/\d/.test(el.value[p])&&++c===d){p++;break}}try{el.setSelectionRange(p,p)}catch{}}
@@ -1077,6 +1109,7 @@ $('#rUseInc').onclick=()=>{const k=$('#rKey').value;if(k){const v=savedLine(agg(
 let tdoc={},tmir={},tmUn=[],tmCur=LS.get('cl-team','');
 const teamOpts='<option value="">팀 돈 아님</option>'+TEAMS.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('');
 $('#eTeam').innerHTML=teamOpts;$('#clTeam').innerHTML=teamOpts;
+pick2($('#eCat'));pick2($('#hCat'));pick2($('#clItem'));
 const teamOfClaim=c=>{const k=String(c.item&&c.item.key||''),t=('team' in c)?c.team:(k.startsWith('team:')?k.slice(5):'');return teamName(t)?t:''};
 // 예산 설정에 팀 이름과 같은 세부 항목(예: 운영비 › 찬양팀)이 있으면 그게 그 팀 예산 줄입니다.
 function teamLine(B,t){const n=nz(teamName(t));if(!n||!B)return '';for(const c of B.cats||[])for(const x of c.subs||[])if(nz(x.name)===n)return c.id+':'+x.id;for(const c of B.cats||[])if(nz(c.name)===n)return c.id;return ''}
@@ -1137,7 +1170,7 @@ async function pubItems(){if(!canWrite)return;const cy=new Date().getFullYear(),
   if(Y===year)B=budget;else if(pubCache.y===Y&&Date.now()-pubCache.t<60000)B=pubCache.b;
   else{try{B=db?((await db.doc('ledger/'+Y).get()).data()||null):LS.get('cl-b-'+Y,null)}catch{B=null}pubCache={y:Y,b:B,t:Date.now()}}
   if(!B||!(B.cats||[]).length)return;
-  const items=B.cats.map(c=>({key:c.id,label:c.name}));
+  const isTm=x=>TEAMS.some(t=>nz(t.name)===nz(x.name)),items=B.cats.flatMap(c=>[{key:c.id,label:c.name},...(c.subs||[]).filter(x=>!isTm(x)).map(x=>({key:c.id+':'+x.id,label:c.name+' › '+x.name}))]);
   const d={year:Y,items,teams:TEAMS.map(t=>({key:'team:'+t.id,label:'팀운영 › '+t.name}))},j=JSON.stringify(d);if(j===pubLast)return;pubLast=j;
   if(db)db.doc('public/items').set({...d,at:Date.now()}).catch(()=>{pubLast=''});else LS.set('cl-pubitems',d)}
 const clTel=t=>{t=String(t||'').replace(/\D/g,'');return t.length===11?t.replace(/(\d{3})(\d{4})(\d{4})/,'$1-$2-$3'):t};
@@ -1200,7 +1233,7 @@ async function openClaim(key){const c=claims.find(x=>x.key===key);if(!c)return;c
   let pre=ik&&ik!=='~'&&opts.includes(ik)?ik:'';
   if(!pre&&ik&&ik!=='~'){const sub=opts.filter(v=>v.startsWith(ik+':'));if(sub.length===1)pre=sub[0]}
   if(!pre&&String(ik||'').startsWith('team:')){const tl=teamLine(clBud,ik.slice(5));pre=tl&&opts.includes(tl)?tl:opts.find(v=>v&&/부서/.test(bKeyName(clBud,v)))||''}
-  $('#clItem').value=pre;$('#clItemOk').checked=done;clItemMark();$('#clTeam').value=teamOfClaim(c);
+  $('#clItem').value=pre;if(!pre&&ik&&ik!=='~'&&!String(ik).startsWith('team:'))$('#clItem').p2group(ik);$('#clItemOk').checked=done;clItemMark();$('#clTeam').value=teamOfClaim(c);
   $('#clItemOrig').textContent=`청구한 사람이 고른 항목: ${c.item&&c.item.label||'-'}`+(clBudY!==year?` · ${clBudY}년 예산 항목에서 고릅니다`:'');
   $('#clNote').value=c.note||'';$('#clReply').value=c.reply||'';$('#clPaid').value=fmt(c.paid??c.amount);clPaidNote();$('#clDone').value=c.doneAt||(today().startsWith(String(year))?today():c.date);
   $('#clGo').textContent=done?'수정 저장':'입금 완료로 처리';$('#clSaveOnly').classList.toggle('hide',done);$('#clUndo').classList.toggle('hide',!done);$('#clPdf').classList.toggle('hide',!done);$('#clUndo').dataset.sure='';$('#clUndo').textContent='↩ 입금 전으로 되돌리기';
