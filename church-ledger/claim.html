@@ -152,6 +152,7 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
 .replymsg{margin-top:8px;padding:8px 10px;border-radius:8px;background:light-dark(#e3efe9,#1b2e27);color:light-dark(#1f5135,#a8dcc0);font-size:14px}
 .rejmsg{margin-top:8px;padding:8px 10px;border-radius:8px;background:light-dark(#fde2e1,#3d1716);color:light-dark(#8c1d18,#ffb4ab);font-size:14px}
 .cl-top .wrap{grid-template-columns:1fr auto}
+.pick2{display:flex;gap:8px;flex-wrap:wrap}.pick2 select{flex:1 1 160px}.pick2.one select:last-child{display:none}.p2src{display:none!important}
 </style>
 </head>
 <body>
@@ -195,8 +196,9 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
     <div><label for="cItem">내용 (항목) *</label><select id="cItem" required></select>
       <div class="phguide" style="margin-top:8px"><b>💡 항목 고르는 법</b><ul>
         <li><b>레위팀(새신자팀) · 찬양팀 · 미디어팀</b>에서 쓴 돈은 아래쪽 <b>팀운영 › 그 팀</b>을 고르세요. 그 팀 예산에서 빠져요.</li>
-        <li>그 밖의 <b>부서</b>(임원단 · 섬김이 · 홍보국 등)에서 쓴 돈은 <b>운영비</b>를 고르세요. 재정부에서 <b>운영비 › 부서 운영</b>으로 처리합니다.
-          이때 아래 <b>"무엇에 썼나요"</b>에 <b>부서 이름</b>을 꼭 같이 적어 주세요. (예: 홍보국 현수막 인쇄)</li>
+        <li>먼저 <b>큰 항목</b>(예: 행사비)을 고르고, 옆 칸에서 <b>세부 항목</b>(예: 겨울수련회)을 고르세요. 세부를 모르면 <b>세부는 잘 몰라요</b>를 고르면 돼요.</li>
+        <li>그 밖의 <b>부서</b>(임원단 · 섬김이 · 홍보국 등)에서 쓴 돈은 <b>운영비</b>에서 그 부서를 고르세요. 없으면 <b>운영비 › 세부는 잘 몰라요</b>를 고르고,
+          아래 <b>"무엇에 썼나요"</b>에 <b>부서 이름</b>을 꼭 같이 적어 주세요. (예: 홍보국 현수막 인쇄)</li>
         <li>어디에 넣을지 모르겠으면 <b>잘 모르겠어요</b>를 고르세요.</li></ul></div></div>
     <div><label for="cDesc">무엇에 썼나요</label><input id="cDesc" placeholder="예: 찬양팀 악보 인쇄 / 여름수련회 간식 구입 (○○마트)"></div>
     <div class="row" style="gap:12px"><div style="flex:1 1 140px"><label for="cBank">은행명 *</label><input id="cBank" required placeholder="예: 국민"></div>
@@ -301,7 +303,39 @@ $('#phIn').addEventListener('change',async e=>{const all=[...e.target.files],fs=
   for(const f of fs){try{ph.push({src:await shrink(f),isNew:true});renderPh()}catch{toast('사진을 읽지 못했습니다.')}}renderPh()});
 $('#phList').addEventListener('click',e=>{const i=e.target.dataset.phx;if(i!=null){ph.splice(+i,1);renderPh()}});
 
+/* ---------- 항목 두 칸으로 고르기 (큰 항목 → 세부 항목) ----------
+   원래 고르는 칸(값: '큰항목' 또는 '큰항목:세부')은 숨겨 두고 그대로 쓰며, 보이는 두 칸이 그 값을 바꿉니다. */
+function pick2(sel,opt={}){if(!sel||sel.dataset.p2)return;sel.dataset.p2='1';
+  const W=document.createElement('div');W.className='pick2';const big=document.createElement('select'),sm=document.createElement('select');
+  big.id=sel.id+'G';sm.id=sel.id+'S';big.setAttribute('aria-label','큰 항목');sm.setAttribute('aria-label','세부 항목');W.append(big,sm);sel.after(W);sel.classList.add('p2src');sel.required=false;
+  document.querySelectorAll(`label[for="${sel.id}"]`).forEach(l=>l.htmlFor=big.id);
+  const D=Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value'),raw=()=>D.get.call(sel),put=v=>D.set.call(sel,v);
+  const E=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const subT=t=>{const i=t.lastIndexOf('›');return(i>=0?t.slice(i+1):t.replace(/^[\s└]+/,'')).trim()};
+  let G=[],pend=null,sig='';
+  function build(){const s=[...sel.options].map(o=>o.value+'\u0001'+o.textContent).join('\u0002');if(s===sig)return;sig=s;G=[];const by={};
+    for(const o of sel.options){const v=o.value,t=o.textContent.trim(),i=v.indexOf(':'),g=i<0?v:v.slice(0,i),og=o.parentElement&&o.parentElement.tagName==='OPTGROUP'?o.parentElement.label:'';
+      let B=by[g];if(!B){B=by[g]={g,label:og||(i>=0?t.split('›')[0].trim():t),opts:[],self:null};G.push(B)}
+      if(i>=0)B.opts.push({v,t:subT(t)});else B.self={v,t}}
+    if(pend!=null&&pend>=G.length)pend=null;sync()}
+  function smallFor(B,v){if(!B||!B.opts.length){W.classList.add('one');sm.innerHTML='';return}W.classList.remove('one');
+    const L=[...(B.opts.length>1||B.self?[{v:'',t:'— 세부 항목 고르기 —'}]:[]),...B.opts,...(B.self?[{v:B.self.v,t:B.self.t.includes('›')?'세부 안 나눔 ('+B.label+' 전체)':(opt.selfLabel||'세부 안 정함')}]:[])];
+    sm.innerHTML=L.map(o=>`<option value="${E(o.v)}">${E(o.t)}</option>`).join('');D.set.call(sm,L.some(o=>o.v===v)?v:'')}
+  function sync(){const v=raw();let k=G.findIndex(B=>(B.self&&B.self.v===v&&(v!==''||!B.opts.length))||B.opts.some(o=>o.v===v));
+    if(k<0||(pend!=null&&v===''))k=pend!=null?pend:-1;
+    big.innerHTML=(k<0?'<option value="-1">— 항목 고르기 —</option>':'')+G.map((B,i)=>`<option value="${i}">${E(B.label)}${B.opts.length?' ▸':''}</option>`).join('');
+    D.set.call(big,String(k));smallFor(G[k],v)}
+  const set=v=>{put(v);sel.dispatchEvent(new Event('change',{bubbles:true}));sync()};
+  big.addEventListener('change',()=>{const k=+D.get.call(big);if(k<0)return;const B=G[k];pend=null;
+    if(!B.opts.length)set(B.self?B.self.v:'');else if(B.opts.length===1&&!B.self)set(B.opts[0].v);else{pend=k;set('')}});
+  sm.addEventListener('change',()=>{const v=D.get.call(sm);pend=v===''?+D.get.call(big):null;set(v)});
+  Object.defineProperty(sel,'value',{configurable:true,get:raw,set(v){put(v);pend=null;build();sync()}});
+  sel.p2group=g=>{build();const k=G.findIndex(B=>B.g===g&&B.opts.length);if(k>=0&&raw()===''){pend=k;sync()}};
+  new MutationObserver(build).observe(sel,{childList:true,subtree:true,characterData:true});
+  if(sel.form)sel.form.addEventListener('reset',()=>setTimeout(()=>{pend=null;sync()}));
+  build()}
 const TEAMS_DEF=[{key:'team:levi',label:'팀운영 › 레위팀'},{key:'team:praise',label:'팀운영 › 찬양팀'},{key:'team:media',label:'팀운영 › 미디어팀'}];
+pick2($('#cItem'),{selfLabel:'세부는 잘 몰라요'});
 function fillItems(sel){const v=sel??$('#cItem').value,L=items&&items.items||[],T=items&&items.teams||TEAMS_DEF;
   $('#cItem').innerHTML='<option value="">고르세요</option>'+L.map(x=>`<option value="${esc(x.key)}">${esc(x.label)}</option>`).join('')
     +(T.length?`<optgroup label="팀운영 (그 팀 예산)">${T.map(x=>`<option value="${esc(x.key)}">${esc(x.label)}</option>`).join('')}</optgroup>`:'')+'<option value="~">잘 모르겠어요 (재정부에서 정함)</option>';
