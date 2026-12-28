@@ -313,6 +313,8 @@ button.sm{min-height:38px;padding:6px 14px}
 #ppBox .seg label:last-child input:checked+span{background:var(--bg);color:var(--c-royal)}
 .seg input:focus-visible+span{outline:2px solid var(--c-royal);outline-offset:-2px}
 .tmtabs{background:var(--bg)}
+.tmtabs label{position:relative}.tmtabs label+label::before{content:'';position:absolute;left:-2px;top:28%;bottom:28%;width:1px;background:light-dark(#CBD0D8,#3A4352);pointer-events:none}
+@media(max-width:767px){.tmtabs{grid-template-columns:1fr 1fr}.tmtabs label:nth-child(odd)::before{display:none}}
 /* 태그 · 상태 */
 .tag,.clst,.rtag{border-radius:6px;font-weight:600;font-size:12px;padding:2px 8px}
 .tag.wait,.clst.wait{background:var(--royal-t);color:var(--wine)}
