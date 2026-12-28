@@ -324,9 +324,14 @@ button.sm{min-height:38px;padding:6px 14px}
 .det{color:var(--wine)}
 .nbadge{border-radius:999px;font-weight:700}
 /* 예산 설정 · 보유 예산의 큰 항목 줄 (넓은 색 대신 얇은 강조) */
-#bt tr.crow td,#ht tr.hcat td{background:var(--paper);border-top:1px solid var(--rule)}
-#bt tr.crow td:first-child,#ht tr.hcat td:first-child{box-shadow:inset 3px 0 0 var(--c-royal)}
-#bt tr.crow input[data-f=name]{font-size:15px;font-weight:700;color:var(--ink);border-color:var(--rule);background:var(--bg)}
+/* 큰 항목 줄: 연한 파란 바탕 + 왼쪽 파란 막대로 구분 */
+#bt tr.crow td,#ht tr.hcat td,#mt tr.crow td,#mt tr.crow td:first-child{background:light-dark(#E8EDFF,#1A2550);border-top:1px solid light-dark(#C9D4FF,#2C3B78);border-bottom:1px solid light-dark(#C9D4FF,#2C3B78);color:light-dark(#0B1A5C,#DCE4FF)}
+#bt tr.crow td:first-child,#ht tr.hcat td:first-child,#mt tr.crow td:first-child{box-shadow:inset 4px 0 0 var(--c-royal)}
+main tbody tr.crow:hover>td,main tbody tr.hcat:hover>td{background:light-dark(#DFE6FF,#1E2B5C)}
+#bt tr.crow .sumv,#bt tr.crow td.n,#ht tr.hcat td.n,#mt tr.crow td{font-weight:700;color:light-dark(#0B1A5C,#DCE4FF)}
+#bt tr.crow input[data-f=name]{font-size:15px;font-weight:700;color:light-dark(#0B1A5C,#fff);border-color:light-dark(#C9D4FF,#2C3B78);background:var(--bg)}
+#bt tr.crow input,#bt tr.crow select{border-color:light-dark(#C9D4FF,#2C3B78)}
+#bt tr.crow .pct .t,#ht tr.hcat .pct .t{background:light-dark(#C9D4FF,#2C3B78)}
 #it tr.grp td{background:var(--bg);font-size:13px;color:var(--mute);font-weight:600;padding-top:18px;height:auto}
 #it tr.budrow td{background:var(--royal-t)}
 .budtag{background:var(--c-navy);color:var(--c-lime);border-radius:6px;font-weight:700;font-size:12px;padding:3px 8px}
@@ -354,7 +359,7 @@ button.sm{min-height:38px;padding:6px 14px}
 .clinfo{background:var(--paper);border-radius:10px}
 #mt td.c:hover{background:var(--royal-t);color:var(--wine)}
 #mt th:first-child,#mt td:first-child{background:var(--bg)}#mt thead th:first-child{background:var(--paper)}
-tr.crow td,#mt tr.crow td:first-child{background:var(--paper)}
+tr.crow td{background:var(--paper)}
 /* 수입·지출: 입력 폼 + 목록 */
 .grid2{grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:24px}
 @media(min-width:1600px){.grid2{grid-template-columns:minmax(0,420px) minmax(0,1fr)}}
