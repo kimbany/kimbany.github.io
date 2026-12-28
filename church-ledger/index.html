@@ -172,6 +172,8 @@ pre,.scroll{overflow-x:auto}
 @media(max-width:860px){.grid2{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.top .wrap{grid-template-columns:minmax(0,1fr)}.kv{grid-template-columns:repeat(2,minmax(0,1fr))}.tot{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6em;margin-inline-start:-6.5em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}.stack tr.sum{border-top:2px solid var(--wine)}.stack tr.sum td{border:0}}
+.rp tbody tr:last-child td,.rp tbody tr:last-child th{border-bottom:1px solid #333}
+.rpq{display:flex;gap:6px}.rpq button{min-height:42px}
 .pick2{display:flex;gap:8px;flex-wrap:wrap}.pick2 select{flex:1 1 160px}.pick2.one select:last-child{display:none}.p2src{display:none!important}
 /* ===================== 디자인 시스템 (2026 리디자인) =====================
    Ink #0B0F14 사이드바 · 제목 / Navy #0B1A5C 핵심 재무 카드 / Royal #2F5BFF 선택 · 주요 버튼 / Lime #D4F53C 포인트만 / White 콘텐츠
@@ -278,7 +280,7 @@ th{background:var(--paper);color:var(--mute);font-size:12.5px;font-weight:600;pa
 thead tr:first-child th:first-child{border-top-left-radius:var(--r-card)}thead tr:first-child th:last-child{border-top-right-radius:var(--r-card)}
 td{padding:12px 14px;border-bottom:1px solid var(--rule);height:52px}
 tbody tr:last-child td{border-bottom:0}
-main tbody tr:hover>td{background:var(--hov)}
+main :not(.rp)>table>tbody>tr:hover>td{background:var(--hov)}
 tr.sum td{border-top:1px solid var(--rule);border-bottom:0;background:var(--paper);font-weight:700}
 tr.inrow td{border-bottom:1px solid var(--rule);font-weight:700;background:var(--paper)}
 td .note,td .why{font-size:12.5px}
@@ -658,6 +660,7 @@ tr.crow td{background:var(--paper)}
     <p class="note">월을 고르면 그 달의 수입 · 지출 보고서가 만들어집니다. 작년에서 넘어온 돈은 <a href="#hold">보유 예산</a> 메뉴에서 적습니다. <b>PDF로 저장</b>을 누르고, 인쇄 창의 대상(프린터)에서 <b>PDF로 저장</b>을 고르세요.</p>
     <div class="row" style="align-items:end;gap:12px;margin:12px 0 18px">
       <div style="flex:0 1 130px"><label for="rpMonth">월</label><select id="rpMonth"></select></div>
+      <div class="rpq" role="group" aria-label="빠른 선택"><button type="button" id="rpPrev">지난달</button><button type="button" id="rpNow">이번 달</button></div>
       <div style="flex:1 1 160px"><label for="rpOrg">부서 이름</label><input id="rpOrg" placeholder="예: 유년부"></div>
       <div style="flex:1 1 120px"><label for="rpDay">기준일</label><input id="rpDay" placeholder="예: 28일"></div>
       <button class="pri" id="rpPrint" type="button">PDF로 저장 · 인쇄</button>
@@ -879,7 +882,7 @@ const clRead=()=>me.role!=='part'||me.menus.includes('claims');
 const myTeams=()=>TEAMS.map(t=>t.id).filter(t=>me.role!=='part'||me.teams.map(tmId).includes(t));
 const menuOK=v=>v==='settings'||(v==='team'?myTeams().length>0:v==='dash'?me.role!=='part'||me.menus.includes('budget'):me.role!=='part'||me.menus.includes(v));
 // 보기 전용일 때도 쓸 수 있는 칸 · 버튼 (검색 · 거르기 · 보기 · PDF 등). 나머지는 모두 막습니다.
-const RO_OK='#fType,#fMonth,#fCat,#fDet,#fQ,#csvCopy,#csvDl,#clF,#clCopy,[data-clo],[data-clpdf],#clPdf,#clX,#clAcc,#pvX,.hcaret,[data-pv],#clBar,#waitBar,#rpMonth,#rpOrg,#rpDay,#rpPrint,#rv-calc input,#rv-calc select,#rv-calc button,input[name=tm],input[name=theme],[data-tk],#tlAll,#rcvX,#recX,#recRunX,#logout';
+const RO_OK='#fType,#fMonth,#fCat,#fDet,#fQ,#csvCopy,#csvDl,#clF,#clCopy,[data-clo],[data-clpdf],#clPdf,#clX,#clAcc,#pvX,.hcaret,[data-pv],#clBar,#waitBar,#rpMonth,#rpPrev,#rpNow,#rpOrg,#rpDay,#rpPrint,#rv-calc input,#rv-calc select,#rv-calc button,input[name=tm],input[name=theme],[data-tk],#tlAll,#rcvX,#recX,#recRunX,#logout';
 const roOn=()=>!canWrite&&me.role!=='none';
 let roT=0;function roApply(){cancelAnimationFrame(roT);
   if(!roOn()){document.querySelectorAll('[data-rod]').forEach(el=>{el.disabled=false;delete el.dataset.rod});return}
@@ -1693,7 +1696,7 @@ function renderCarryRows(){const L=carryList(),opt=k=>`<option value="${esc(k)}"
   L.forEach((r,i)=>{const sel=$('#rpCarryRows').querySelector(`select[data-ci="${i}"]`);if(sel)sel.value=r.cat||''});
 }
 function renderReport(){const M=$('#rpMonth');
-  if(M.dataset.y!==String(year)){const now=new Date(),cm=now.getFullYear()===year?now.getMonth()+1:12;M.innerHTML=Array.from({length:12},(_,i)=>`<option value="${i+1}">${i+1}월</option>`).join('');M.value=String(cm);M.dataset.y=String(year)}
+  if(M.dataset.y!==String(year)){const now=new Date(),sv=LS.get('cl-rpm',null),cm=sv&&sv.y===year?sv.m:now.getFullYear()===year?now.getMonth()+1:12;M.innerHTML=Array.from({length:12},(_,i)=>`<option value="${i+1}">${i+1}월</option>`).join('');M.value=String(cm);M.dataset.y=String(year)}
   const m=+M.value,mm=String(m).padStart(2,'0'),A=document.activeElement;
   if(A!==$('#rpOrg'))$('#rpOrg').value=rpCfg.org||'';if(A!==$('#rpDay'))$('#rpDay').value=rpCfg.day||'';
   const n=v=>v<0?'−'+fmt(-v):fmt(v),amt=e=>+e.amount||0,mon=e=>+String(e.date).slice(5,7),sv=e=>(isIn(e)?1:-1)*amt(e);
@@ -1730,7 +1733,13 @@ function renderReport(){const M=$('#rpMonth');
   <h4>항목별 남은 돈 (${m}월 말 기준)</h4>
   <table><tr><th class="lb">항목</th><th class="lb">전월이월</th><th class="lb">당월수입</th><th class="lb">당월지출</th><th class="lb">잔액</th></tr>${pRows}
   <tr class="rtot"><td class="lb">합계</td><td class="n">${n(T.prev)}</td><td class="n">${n(T.inc)}</td><td class="n">${n(T.out)}</td><td class="n">${n(T.prev+T.inc-T.out)}</td></tr></table>`}
-$('#rpMonth').addEventListener('change',renderReport);
+$('#rpMonth').addEventListener('change',()=>{LS.set('cl-rpm',{y:year,m:+$('#rpMonth').value});renderReport()});
+/* 보고서: 지난달 · 이번 달 (오늘 날짜 기준, 연도가 다르면 그 연도 장부로 바꿈) */
+function rpGo(back){const d=new Date();d.setDate(1);if(back)d.setMonth(d.getMonth()-1);const y=d.getFullYear(),m=d.getMonth()+1;
+  if(y!==year){if(![...$('#year').options].some(o=>+o.value===y))return toast(`${y}년 장부가 아직 없어요. 위에서 새 연도를 먼저 만들어 주세요.`);
+    const old=LS.get('cl-rpm',null);LS.set('cl-rpm',{y,m});$('#year').value=String(y);$('#year').onchange();if(year!==y)LS.set('cl-rpm',old);else{$('#rpMonth').dataset.y='';renderReport()}return}
+  LS.set('cl-rpm',{y,m});$('#rpMonth').value=String(m);renderReport()}
+$('#rpPrev').onclick=()=>rpGo(true);$('#rpNow').onclick=()=>rpGo(false);
 $('#rpOrg').addEventListener('input',e=>{rpCfg.org=e.target.value;rpSave();renderReport()});
 $('#rpDay').addEventListener('input',e=>{rpCfg.day=e.target.value;rpSave();renderReport()});
 $('#rpCarryAdd').onclick=()=>{setCarry([...carryList(),{cat:'',amount:0}]);renderCarryRows();render();const l=[...document.querySelectorAll('#rpCarryRows .rcAmt')].pop();if(l)l.focus()};
