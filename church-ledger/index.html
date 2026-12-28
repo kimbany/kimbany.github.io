@@ -668,7 +668,7 @@ const incName=id=>{const l=incsOf(budget).find(x=>x.id===id);return l?l.name:'�
 function incTo(l,B){B=B||budget;const ok=k=>{const [c,sb]=String(k).split(':'),C=(B.cats||[]).find(x=>x.id===c);return !!C&&(!sb||(C.subs||[]).some(x=>x.id===sb))};
   if(l.to!==undefined)return l.to&&ok(l.to)?l.to:'';if(lineKind(l)==='budget')return '';
   const r=recs().find(x=>x.inc===l.id&&x.key&&ok(x.key));if(r)return r.key;
-  const n=nz(l.name).replace(/(회비|비|지원|후원|헌금)+$/,'');if(n.length<2)return '';let hit='';
+  const n=nz(l.name).replace(/\(.*?\)/g,'').replace(/(회비|비|지원|후원|헌금)+$/,'');if(n.length<2||/^기타/.test(n))return '';let hit='';
   for(const c of B.cats||[]){for(const x of c.subs||[]){const a=nz(x.name);if(a.length>=2&&(n.includes(a)||a.includes(n)))return c.id+':'+x.id}const a=nz(c.name);if(!hit&&a.length>=2&&(n===a))hit=c.id}return hit}
 /* 항목별 '교회에서 타 올 몫' = 항목 예산 − 그 항목에 쓰는 예상 수입. */
 function shareMap(B,G){const L=incsOf(B),M={},inc={};let un=0,bud=0;
@@ -966,7 +966,7 @@ addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#pv').classList.contains
 function clearForm(){editId=null;ph=[];phRemoved=[];renderPh();$('#ef').reset();$('#eKind').innerHTML='';$('#eDate').value=today().startsWith(String(year))?today():year+'-01-01';$('#eSave').textContent='기록하기';$('#eCancel').classList.add('hide');$('#eDetNew').value='';try{const l=LS.get('cl-last',{});if(l.who)$('#eWho').value=l.who;if(l.pay)$('#ePay').value=l.pay}catch{}applyType()}
 document.querySelectorAll('input[name=eType]').forEach(r=>r.addEventListener('change',applyType));
 document.querySelectorAll('input[name=ePaid]').forEach(r=>r.addEventListener('change',applyPaid));$('#eReimb').addEventListener('change',applyPaid);
-$('#eCat').addEventListener('change',()=>fillDetSelect(''));
+$('#eCat').addEventListener('change',()=>{fillDetSelect('');const t=lineTeam($('#eCat').value);if(t)$('#eTeam').value=t});
 $('#eDet').addEventListener('change',()=>{const n=$('#eDet').value==='__new';$('#eDetNew').classList.toggle('hide',!n);if(n)$('#eDetNew').focus()});
 $('#ef').addEventListener('submit',async ev=>{ev.preventDefault();
   const ty=eType(),[ck,sk]=$('#eCat').value.split(':');const e={id:editId||uid(),type:ty,kind:ty==='in'?selKind():'',inc:ty==='in'?$('#eKind').value:'',date:$('#eDate').value,cat:ck||'',sub:sk||'',amount:num($('#eAmt').value),place:$('#ePlace').value.trim(),purpose:$('#ePurpose').value.trim(),pay:$('#ePay').value,who:$('#eWho').value.trim(),memo:$('#eMemo').value.trim(),
@@ -1078,6 +1078,14 @@ let tdoc={},tmir={},tmUn=[],tmCur=LS.get('cl-team','');
 const teamOpts='<option value="">팀 돈 아님</option>'+TEAMS.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('');
 $('#eTeam').innerHTML=teamOpts;$('#clTeam').innerHTML=teamOpts;
 const teamOfClaim=c=>{const k=String(c.item&&c.item.key||''),t=('team' in c)?c.team:(k.startsWith('team:')?k.slice(5):'');return teamName(t)?t:''};
+// 예산 설정에 팀 이름과 같은 세부 항목(예: 운영비 › 찬양팀)이 있으면 그게 그 팀 예산 줄입니다.
+function teamLine(B,t){const n=nz(teamName(t));if(!n||!B)return '';for(const c of B.cats||[])for(const x of c.subs||[])if(nz(x.name)===n)return c.id+':'+x.id;for(const c of B.cats||[])if(nz(c.name)===n)return c.id;return ''}
+const lineTeam=k=>{if(!k)return '';const [c,sb]=k.split(':'),C=catOf(c),x=sb&&C?(C.subs||[]).find(z=>z.id===sb):null,n=nz(x?x.name:C?C.name:'');return (TEAMS.find(t=>nz(t.name)===n)||{}).id||''};
+// 팀 예산: 팀운영에서 직접 적은 금액(manual)이 먼저, 없으면 예산 설정의 그 팀 줄(현재 예산)
+function teamBud(t){const d=tdoc[t]||{},b=(d.budgets||{})[year],man=!!(d.manual||{})[year];
+  if(man)return{v:+b||0,src:'manual'};
+  if(ledRead()){const k=teamLine(budget,t);if(k)return{v:savedLine(agg(),k).cur,src:'line',key:k}}
+  return{v:+b||0,src:b!=null&&ledRead()?'manual':b!=null?'doc':'none'}}
 function watchTeams(){tmUn.forEach(f=>f());tmUn=[];tdoc={};tmir={};
   if(!db){for(const t of TEAMS)tdoc[t.id]=LS.get('cl-team-'+t.id,{});render();return}
   for(const t of myTeams()){
@@ -1092,6 +1100,7 @@ function teamWant(){const W={};for(const t of TEAMS)W[t.id]={};
   return W}
 // 전체 권한으로 장부를 열면, 팀만 보는 사람들이 보는 목록(teams/{팀}/items)을 장부와 똑같이 맞춥니다.
 let tsT=0;function teamSync(){if(!canWrite||!db||!entOK||!clOK)return;clearTimeout(tsT);tsT=setTimeout(async()=>{if(!canWrite||!entOK||!clOK)return;const W=teamWant();
+  for(const t of TEAMS){const d=tdoc[t.id];if(d&&!((d.manual||{})[year])){const TB=teamBud(t.id);if(TB.src==='line'&&((d.budgets||{})[year])!==TB.v){try{await db.doc('teams/'+t.id).set({...d,name:t.name,budgets:{...(d.budgets||{}),[year]:TB.v}})}catch{}}}}
   for(const t of TEAMS){const have=tmir[t.id],want=W[t.id];if(!have)continue;
     for(const [id,d] of Object.entries(have)){if(want[id])continue;if(d.src==='entry'&&+d.y!==+year)continue;try{await db.doc('teams/'+t.id+'/items/'+id).delete()}catch{}}
     for(const [id,d] of Object.entries(want)){const h=have[id];if(h&&Object.keys(d).every(k=>h[k]===d[k]))continue;try{await db.doc('teams/'+t.id+'/items/'+id).set({...d,at:Date.now()})}catch{}}}},400)}
@@ -1100,20 +1109,20 @@ function renderTeam(){if($('#v-team').classList.contains('hide'))return;const T=
   if(!T.includes(tmCur))tmCur=T[0];
   $('#tmTabs').innerHTML=T.map(t=>`<label><input type="radio" name="tm" value="${t}" ${t===tmCur?'checked':''}><span>${esc(teamName(t))}</span></label>`).join('');
   const direct=!db||(ledRead()&&clRead()),L=(direct?Object.values(teamWant()[tmCur]):Object.values(tmir[tmCur]||{})).filter(x=>+x.y===+year).sort((a,b)=>String(b.date).localeCompare(String(a.date)));
-  const bud=+(((tdoc[tmCur]||{}).budgets||{})[year])||0,sum=f=>L.filter(f).reduce((a,x)=>a+(+x.amount||0),0);
+  const TB=teamBud(tmCur),bud=TB.v,sum=f=>L.filter(f).reduce((a,x)=>a+(+x.amount||0),0);
   const out=sum(x=>x.src==='entry'&&x.type!=='in'),inn=sum(x=>x.src==='entry'&&x.type==='in'),W=L.filter(x=>x.src==='claim'),wait=sum(x=>x.src==='claim'),rem=bud+inn-out;
   $('#tmSum').innerHTML=`<div><span>${year}년 ${esc(teamName(tmCur))} 예산</span><b>${won(bud)}</b></div><div><span>쓴 돈${inn?` (들어온 돈 +${won(inn)})`:''}</span><b>${won(out)}</b></div>
     <div><span>남은 돈</span><b class="${rem<0?'neg':''}">${won(rem)}</b></div><div><span>처리 기다리는 청구 ${W.length}건</span><b>${won(wait)}</b>${W.length?`<span>다 처리되면 남는 돈 ${won(rem-wait)}</span>`:''}</div>`;
   $('#tmBudF').classList.toggle('hide',!canWrite);$('#tmBudL').textContent=`${year}년 ${teamName(tmCur)} 예산`;
   if(document.activeElement!==$('#tmBud'))$('#tmBud').value=bud?fmt(bud):'';
-  $('#tmBudNote').textContent=bud?'':'아직 팀 예산을 안 적었어요.';
+  $('#tmBudNote').textContent=TB.src==='line'?`예산 설정의 ${keyName(TB.key)} 예산이에요. 여기서 따로 적으면 그 금액을 써요.`:TB.src==='manual'?'팀운영에서 직접 적은 금액이에요.':bud?'':'아직 팀 예산을 안 적었어요. 예산 설정에 팀 이름과 같은 세부 항목(예: 운영비 › 찬양팀)을 만들어도 돼요.';
   $('#tmInfo').textContent=`${L.length}건`;
   $('#tmEmpty').classList.toggle('hide',L.length>0);$('#tmt').classList.toggle('hide',!L.length);
   const st=x=>x.src==='entry'?(x.type==='in'?'<span class="clst done">들어온 돈</span>':'<span class="clst done">쓴 돈</span>'):x.status==='reject'?'<span class="clst rej">청구 · 반려</span>':'<span class="clst wait">청구 · 처리 중</span>';
   $('#tmt tbody').innerHTML=L.map(x=>`<tr><td>${st(x)}</td><td>${esc(String(x.date).replace(/-/g,'.'))}</td><td>${esc(x.who||'-')}</td><td>${esc(x.title||'')}${x.desc?`<div class="why">${esc(x.desc)}</div>`:''}${x.status==='reject'&&x.reject?`<div class="why" style="color:var(--red)">반려 사유: ${esc(x.reject)}</div>`:''}</td><td class="n"><b>${x.type==='in'?'+':''}${won(x.amount)}</b></td></tr>`).join('')}
 $('#tmTabs').addEventListener('change',e=>{if(e.target.name!=='tm')return;tmCur=e.target.value;LS.set('cl-team',tmCur);renderTeam()});
 $('#tmBud').addEventListener('input',e=>amtFmt(e.target));
-$('#tmBudSave').onclick=async()=>{const t=tmCur,v=num($('#tmBud').value),d={...(tdoc[t]||{}),name:teamName(t)};d.budgets={...(d.budgets||{}),[year]:v};
+$('#tmBudSave').onclick=async()=>{const t=tmCur,v=num($('#tmBud').value),d={...(tdoc[t]||{}),name:teamName(t)};d.budgets={...(d.budgets||{}),[year]:v};d.manual={...(d.manual||{}),[year]:!!v};
   try{if(db)await db.doc('teams/'+t).set(d);else{LS.set('cl-team-'+t,d);tdoc[t]=d}$('#tmBud').blur();renderTeam();toast(`${year}년 ${teamName(t)} 예산을 ${won(v)}으로 저장했어요.`)}catch(err){saveErr(err)}};
 
 /* ---------- 예산 청구 (관리) ---------- */
@@ -1190,7 +1199,7 @@ async function openClaim(key){const c=claims.find(x=>x.key===key);if(!c)return;c
   // 처리한 청구서는 지출 내역에 넣은 항목, 아니면 청구인이 고른 항목. 큰 항목만 골랐고 세부 항목이 하나뿐이면 그걸로.
   let pre=ik&&ik!=='~'&&opts.includes(ik)?ik:'';
   if(!pre&&ik&&ik!=='~'){const sub=opts.filter(v=>v.startsWith(ik+':'));if(sub.length===1)pre=sub[0]}
-  if(!pre&&String(ik||'').startsWith('team:'))pre=opts.find(v=>v&&/부서/.test(bKeyName(clBud,v)))||'';
+  if(!pre&&String(ik||'').startsWith('team:')){const tl=teamLine(clBud,ik.slice(5));pre=tl&&opts.includes(tl)?tl:opts.find(v=>v&&/부서/.test(bKeyName(clBud,v)))||''}
   $('#clItem').value=pre;$('#clItemOk').checked=done;clItemMark();$('#clTeam').value=teamOfClaim(c);
   $('#clItemOrig').textContent=`청구한 사람이 고른 항목: ${c.item&&c.item.label||'-'}`+(clBudY!==year?` · ${clBudY}년 예산 항목에서 고릅니다`:'');
   $('#clNote').value=c.note||'';$('#clReply').value=c.reply||'';$('#clPaid').value=fmt(c.paid??c.amount);clPaidNote();$('#clDone').value=c.doneAt||(today().startsWith(String(year))?today():c.date);
@@ -1249,7 +1258,7 @@ $('#clRejUndo').onclick=async()=>{const c=clCur;if(!c)return;const n={...c,statu
   try{await putClaim(n);await putClIdx(n);toast('반려를 취소했습니다. 처리 안 함으로 돌아갔어요.');$('#clM').classList.add('hide');clCur=null;render()}catch(err){saveErr(err)}};
 
 function clItemMark(){$('#clItemBox').classList.toggle('ok',!!$('#clItem').value&&$('#clItemOk').checked)}
-$('#clItem').addEventListener('change',()=>{$('#clItemOk').checked=!!$('#clItem').value;clItemMark()});
+$('#clItem').addEventListener('change',()=>{$('#clItemOk').checked=!!$('#clItem').value;clItemMark();const t=lineTeam(clBudY===year?$('#clItem').value:'');if(t)$('#clTeam').value=t});
 $('#clItemOk').addEventListener('change',()=>{if($('#clItemOk').checked&&!$('#clItem').value){$('#clItemOk').checked=false;toast('먼저 항목을 골라 주세요.');$('#clItem').focus()}clItemMark()});
 
 function clPaidNote(){const c=clCur;if(!c)return;const p=num($('#clPaid').value),d=p-(+c.amount);
@@ -1493,23 +1502,41 @@ $('#pinF').addEventListener('submit',async e=>{e.preventDefault();const a=$('#pi
 
 /* ---------- 예산표 붙여넣기 ---------- */
 let impData=null,impExisting=null;
-function parseBudget(txt){const cats=[],incs=[];let cur=null,sec='out',ci=null;
-  for(const line of String(txt).replace(/\r/g,'').split('\n')){const c=line.split('\t').map(x=>x.trim()),all=c.join(' ').trim();if(!all)continue;
-    const hi=c.findIndex(x=>/결산/.test(x)),bi=c.findIndex(x=>/예산/.test(x)&&!/결산|수입|지출/.test(x));
-    if(hi>=0&&bi>=0){ci={prev:hi,bud:bi,note:c.findIndex(x=>/비고/.test(x))};continue}
-    if(c[0]==='항목')continue;
-    if(/수입\s*예산/.test(all)&&!/\d{3}/.test(all)){sec='in';cur=null;continue}
-    if(/지출\s*예산/.test(all)&&!/\d{3}/.test(all)){sec='out';cur=null;continue}
-    if(/합계/.test(c[0]||'')||/합계/.test(c[1]||''))continue;
+// 엑셀에서 복사한 표(탭으로 나뉨) 읽기. 칸 안에 줄바꿈이 있으면 엑셀이 "…" 로 감싸므로 그것도 한 칸으로 읽습니다.
+function tsvRows(txt){const rows=[];let row=[],cell='',q=false;const t=String(txt).replace(/\r/g,'');
+  for(let i=0;i<t.length;i++){const ch=t[i];
+    if(q){if(ch==='"'&&t[i+1]==='"'){cell+='"';i++}else if(ch==='"')q=false;else cell+=ch;continue}
+    if(ch==='"'&&!cell.trim())q=true;else if(ch==='\t'){row.push(cell);cell=''}else if(ch==='\n'){row.push(cell);rows.push(row);row=[];cell=''}else cell+=ch}
+  row.push(cell);rows.push(row);return rows}
+// 예산표 붙여넣기: '항목 · 세부내역 · 예산 · 비고' 머리줄이 있으면 그 칸 위치대로 읽고(문서 위쪽 결재란 등은 건너뜀),
+// 없으면 항목 · 세부 항목 · 예산 세 칸으로 읽습니다. 세부 항목 밑의 더 작은 항목(예: 기타 › 올포원)은 그 세부 항목의 비고에 적습니다.
+function parseBudget(txt){const cats=[],incs=[];let cur=null,curSub=null,sec='out',ci=null;
+  const R=tsvRows(txt).map(r=>r.map(x=>String(x).replace(/\s+/g,' ').trim()));
+  const isHead=c=>c.findIndex(x=>/^항목/.test(x))>=0&&c.findIndex(x=>/예산/.test(x)&&!/결산|수입|지출/.test(x))>=0;
+  const hasHead=R.some(isHead);let started=!hasHead;
+  const fin=()=>{if(curSub&&curSub.parts.length){const P=curSub.parts.map(p=>`${p.name} ${fmt(p.amt)}${p.note?` (${p.note})`:''}`).join(' · ');curSub.note=[curSub.note,P].filter(Boolean).join(' / ')}if(curSub)delete curSub.parts;curSub=null};
+  for(const c of R){const all=c.join(' ').trim();if(!all)continue;
+    if(isHead(c)){const ii=c.findIndex(x=>/^항목/.test(x)),si=c.findIndex(x=>/세부/.test(x));
+      ci={item:ii,sub:si>=0?si:ii+1,prev:c.findIndex(x=>/결산/.test(x)),bud:c.findIndex(x=>/예산/.test(x)&&!/결산|수입|지출/.test(x)),note:c.findIndex(x=>/비고/.test(x))};started=true;continue}
+    if(/수입\s*예산/.test(all)&&!/\d{3}/.test(all)){fin();sec='in';cur=null;continue}
+    if(/지출\s*예산/.test(all)&&!/\d{3}/.test(all)){fin();sec='out';cur=null;continue}
+    if(/수지\s*요약/.test(all)&&!/\d{3}/.test(all)){fin();sec='skip';continue}
+    if(!started||sec==='skip')continue;
+    const I=ci||{item:0,sub:1,bud:2,prev:-1,note:-1};
+    if(!ci&&c[0]==='항목')continue;
     const val=i=>i>=0?Math.max(0,+String(c[i]||'').replace(/[^\d-]/g,'')||0):0;
-    const bud=ci?val(ci.bud):val(2),prev=ci?val(ci.prev):undefined,note=ci&&ci.note>=0?(c[ci.note]||''):'';
-    const o=x=>{const r={...x,budget:bud};if(prev!==undefined)r.prev=prev;if(note)r.note=note;return r};
-    if(sec==='in'&&ci){const n=c[0]||c[1];if(n)incs.push(o({name:n}));continue}
-    const cn=c[0]||'',sn=c[1]||'';
-    if(cn){cur=cats.find(x=>x.name===cn);if(!cur){cur={name:cn,subs:[]};cats.push(cur)}if(ci&&!sn){Object.assign(cur,o({}))}}
+    const cn=c[I.item]||'',sn=I.sub!==I.item?(c[I.sub]||''):'';
+    if(/합계|잔액/.test(cn)||/합계|잔액/.test(sn))continue;
+    const bud=val(I.bud),prev=I.prev>=0?val(I.prev):undefined,note=I.note>=0?(c[I.note]||''):'';
+    // 세부 항목 밑의 작은 항목 칸 (예산 칸과 비고 칸 사이)
+    const ssOK=ci&&I.note>I.bud+2,ssN=ssOK?(c[I.bud+1]||''):'',ssA=ssOK?val(I.bud+2):0;
+    const o=(x,nt)=>{const r={...x,budget:bud};if(prev!==undefined)r.prev=prev;if(nt)r.note=nt;return r};
+    if(sec==='in'){const n=cn||sn;if(n&&ci)incs.push(o({name:n},note));continue}
+    if(!cn&&!sn){if(ssN&&curSub)curSub.parts.push({name:ssN,amt:ssA,note});continue}
+    if(cn){fin();cur=cats.find(x=>x.name===cn);if(!cur){cur={name:cn,subs:[]};cats.push(cur)}if(ci&&!sn)Object.assign(cur,o({},note))}
     if(!sn||!cur)continue;
-    cur.subs.push(o({name:sn}))}
-  const out=cats.filter(c=>c.subs.length||(ci&&c.budget));out.incs=incs;return out}
+    fin();curSub=o({name:sn},ssN?'':note);curSub.parts=ssN?[{name:ssN,amt:ssA,note}]:[];cur.subs.push(curSub)}
+  fin();const out=cats.filter(c=>c.subs.length||(ci&&c.budget));out.incs=incs;return out}
 async function readBudget(y){if(db){const s=await db.doc('ledger/'+y).get();return s.exists?s.data():null}return LS.get('cl-b-'+y,null)}
 function renderImp(){const cats=impData=parseBudget($('#impTxt').value);
   $('#impPrev').classList.toggle('hide',!cats.length);if(!cats.length)return;
@@ -1531,7 +1558,7 @@ $('#impSave').onclick=async()=>{const y=+$('#impYear').value,b=$('#impSave');
     const subs=c.subs.map(x=>{const os=(oc&&oc.subs||[]).find(o=>o.name===x.name);return{...x,id:os?os.id:uid()}});
     const r={id,name:c.name,budget:subs.length?subs.reduce((a,x)=>a+x.budget,0):c.budget||0,subs};if(c.prev!==undefined&&!subs.length)r.prev=c.prev;if(c.note)r.note=c.note;return r});
   const oldI=incsOf(impExisting),used=new Set();let incs=impExisting&&impExisting.incs||null;
-  if(impData.incs&&impData.incs.length)incs=impData.incs.map(l=>{const o=oldI.find(x=>!used.has(x.id)&&nz(x.name)===nz(l.name))||oldI.find(x=>!used.has(x.id)&&lineKind(x)===lineKind(l)&&lineKind(l)!=='etc');if(o)used.add(o.id);return{...l,id:o?o.id:uid()}});
+  if(impData.incs&&impData.incs.length)incs=impData.incs.map(l=>{const o=oldI.find(x=>!used.has(x.id)&&nz(x.name)===nz(l.name))||oldI.find(x=>!used.has(x.id)&&lineKind(x)===lineKind(l)&&lineKind(l)!=='etc');if(o)used.add(o.id);return{...(o&&o.to!==undefined?{to:o.to}:{}),...l,id:o?o.id:uid()}});
   const keep=old.filter(o=>!cats.some(c=>c.id===o.id));
   const total=cats.reduce((a,c)=>a+c.budget,0);
   b.disabled=true;
