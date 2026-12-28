@@ -96,5 +96,16 @@ window.connectFirebase = async (config) => {
       return A.updatePassword(u, toPassword(pin));
     },
     signOut: () => A.signOut(auth),
+    // 회원 탈퇴: 지금 구글 계정의 로그인 정보를 지웁니다. 오래전에 로그인했으면 구글 확인을 한 번 더 받습니다.
+    deleteMe: async () => {
+      const u = auth.currentUser;
+      if (!u || u.email === LEDGER) return;
+      try { await A.deleteUser(u); }
+      catch (e) {
+        if (!e || e.code !== 'auth/requires-recent-login') throw e;
+        await A.reauthenticateWithPopup(u, new A.GoogleAuthProvider());
+        await A.deleteUser(u);
+      }
+    },
   };
 };
