@@ -623,15 +623,20 @@ const SAVED_Y=(()=>{try{return +JSON.parse(localStorage.getItem('cl-year'))||0}c
 let budget={total:0,cats:[]},draft=null,entries=[],transfers=[],rosters={},editId=null,unsub=[],canWrite=true,entOK=false;
 
 /* ---------- 권한 (구글 계정마다) ---------- */
-const TEAMS=[{id:'levi',name:'레위팀'},{id:'praise',name:'찬양팀'},{id:'media',name:'미디어팀'}];
-const teamName=id=>(TEAMS.find(t=>t.id===id)||{}).name||'';
+// 팀운영의 팀들 (운영비의 같은 이름 세부 항목이 그 팀 예산). 미디어팀은 찬양팀에 포함.
+const TEAMS=[{id:'exec',name:'임원단'},{id:'serve',name:'섬김이'},{id:'praise',name:'찬양팀 (미디어팀 포함)',match:['찬양팀','미디어팀']},{id:'levi',name:'레위팀',match:['레위팀','새신자팀']}];
+const tmId=id=>id==='media'?'praise':id||''; // 예전에 미디어팀으로 적은 것은 찬양팀으로 봅니다
+const teamName=id=>(TEAMS.find(t=>t.id===tmId(id))||{}).name||'';
+const tmNorm=x=>String(x||'').replace(/\(.*?\)/g,'').replace(/\s/g,'').replace(/비$/,'');
+const tmMatch=t=>(t.match||[t.name]).map(tmNorm);
+const teamOfName=n=>(TEAMS.find(t=>tmMatch(t).includes(tmNorm(n)))||{}).id||'';
 const MENUS=[['budget','예산 설정'],['monthly','월별 현황'],['entries','수입·지출'],['hold','보유 예산'],['claims','예산 청구'],['retreat','수련회비'],['report','회계 보고서']];
 const ROLES={full:'전체 권한',view:'전체 보기',part:'특정 권한',pending:'요청 중',off:'막기'};
 const OWNER_H='b2ba0d8f23945e83c7666b7e85c984ba2c82512d9e0dcbd04b1c17143130a0d5'; // 관리자 구글 이메일의 SHA-256 (firestore.rules 와 같아야 함)
 let me={role:'full',owner:false,pin:false,menus:[],teams:[],email:''},meSig='';
 const ledRead=()=>me.role!=='part'||me.menus.length>0;
 const clRead=()=>me.role!=='part'||me.menus.includes('claims');
-const myTeams=()=>TEAMS.map(t=>t.id).filter(t=>me.role!=='part'||me.teams.includes(t));
+const myTeams=()=>TEAMS.map(t=>t.id).filter(t=>me.role!=='part'||me.teams.map(tmId).includes(t));
 const menuOK=v=>v==='settings'||(v==='team'?myTeams().length>0:me.role!=='part'||me.menus.includes(v));
 // 보기 전용일 때도 쓸 수 있는 칸 · 버튼 (검색 · 거르기 · 보기 · PDF 등). 나머지는 모두 막습니다.
 const RO_OK='#fType,#fMonth,#fCat,#fDet,#fQ,#csvCopy,#csvDl,#clF,#clCopy,[data-clo],[data-clpdf],#clPdf,#clX,#clAcc,#pvX,.hcaret,[data-pv],#clBar,#waitBar,#rpMonth,#rpOrg,#rpDay,#rpPrint,#rv-calc input,#rv-calc select,#rv-calc button,input[name=tm],input[name=theme],[data-tk],#tlAll,#rcvX,#recX,#recRunX,#logout';
@@ -1019,7 +1024,7 @@ $('#et').addEventListener('click',async ev=>{const ed=ev.target.dataset.ed,dl=ev
   if(pv){const e=entries.find(x=>x.id===pv);if(e)openViewer(e);return}
   if(rb){const e=entries.find(x=>x.id===rb);if(!e)return;ev.target.disabled=true;
     try{await store.saveEntry(year,{...e,reimbursed:true,reimbursedAt:today()});toast((e.payer||'')+'님께 '+won(e.amount)+' 이체 완료로 표시했습니다.')}catch(err){saveErr(err)}return}
-  if(ed){const e=entries.find(x=>x.id===ed);if(!e)return;editId=e.id;document.querySelector(`input[name=eType][value=${isIn(e)?'in':'out'}]`).checked=true;applyType();fillKindSelect();if(isIn(e))$('#eKind').value=incOf(e);applyType();$('#eDate').value=e.date;$('#eCat').value=keyOf(e);$('#eAmt').value=(+e.amount).toLocaleString('ko-KR');$('#ePlace').value=e.place||'';$('#ePurpose').value=e.purpose||'';$('#ePay').value=e.pay||'카드';$('#eWho').value=e.who||'';$('#eMemo').value=e.memo||'';$('#eTeam').value=e.team||'';
+  if(ed){const e=entries.find(x=>x.id===ed);if(!e)return;editId=e.id;document.querySelector(`input[name=eType][value=${isIn(e)?'in':'out'}]`).checked=true;applyType();fillKindSelect();if(isIn(e))$('#eKind').value=incOf(e);applyType();$('#eDate').value=e.date;$('#eCat').value=keyOf(e);$('#eAmt').value=(+e.amount).toLocaleString('ko-KR');$('#ePlace').value=e.place||'';$('#ePurpose').value=e.purpose||'';$('#ePay').value=e.pay||'카드';$('#eWho').value=e.who||'';$('#eMemo').value=e.memo||'';$('#eTeam').value=tmId(e.team);
     fillDetSelect(e.detail||'');$('#eDetNew').value='';loadPh(e);
     document.querySelector(`input[name=ePaid][value=${e.prepaid?'other':'self'}]`).checked=true;$('#ePayer').value=e.payer||'';$('#eReimb').value=e.reimbursed?'done':'';$('#eReimbAt').value=e.reimbursedAt||'';
     applyType();$('#eSave').textContent='수정 저장';$('#eCancel').classList.remove('hide');$('#ef').scrollIntoView({behavior:'smooth',block:'start'});$('#eAmt').focus()}
@@ -1110,10 +1115,10 @@ let tdoc={},tmir={},tmUn=[],tmCur=LS.get('cl-team','');
 const teamOpts='<option value="">팀 돈 아님</option>'+TEAMS.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('');
 $('#eTeam').innerHTML=teamOpts;$('#clTeam').innerHTML=teamOpts;
 pick2($('#eCat'));pick2($('#hCat'));pick2($('#clItem'));
-const teamOfClaim=c=>{const k=String(c.item&&c.item.key||''),t=('team' in c)?c.team:(k.startsWith('team:')?k.slice(5):'');return teamName(t)?t:''};
+const teamOfClaim=c=>{const k=String(c.item&&c.item.key||''),t=tmId(('team' in c)?c.team:(k.startsWith('team:')?k.slice(5):''));return teamName(t)?t:''};
 // 예산 설정에 팀 이름과 같은 세부 항목(예: 운영비 › 찬양팀)이 있으면 그게 그 팀 예산 줄입니다.
-function teamLine(B,t){const n=nz(teamName(t));if(!n||!B)return '';for(const c of B.cats||[])for(const x of c.subs||[])if(nz(x.name)===n)return c.id+':'+x.id;for(const c of B.cats||[])if(nz(c.name)===n)return c.id;return ''}
-const lineTeam=k=>{if(!k)return '';const [c,sb]=k.split(':'),C=catOf(c),x=sb&&C?(C.subs||[]).find(z=>z.id===sb):null,n=nz(x?x.name:C?C.name:'');return (TEAMS.find(t=>nz(t.name)===n)||{}).id||''};
+function teamLine(B,t){const T=TEAMS.find(x=>x.id===t);if(!T||!B)return '';const M=tmMatch(T);for(const c of B.cats||[])for(const x of c.subs||[])if(M.includes(tmNorm(x.name)))return c.id+':'+x.id;for(const c of B.cats||[])if(M.includes(tmNorm(c.name)))return c.id;return ''}
+const lineTeam=k=>{if(!k)return '';const [c,sb]=k.split(':'),C=catOf(c),x=sb&&C?(C.subs||[]).find(z=>z.id===sb):null;return teamOfName(x?x.name:C?C.name:'')};
 // 팀 예산: 팀운영에서 직접 적은 금액(manual)이 먼저, 없으면 예산 설정의 그 팀 줄(현재 예산)
 function teamBud(t){const d=tdoc[t]||{},b=(d.budgets||{})[year],man=!!(d.manual||{})[year];
   if(man)return{v:+b||0,src:'manual'};
@@ -1128,7 +1133,7 @@ function watchTeams(){tmUn.forEach(f=>f());tmUn=[];tdoc={};tmir={};
 function teamYears(){if(ledRead())return;const add=Object.values(tdoc).flatMap(d=>Object.keys(d&&d.budgets||{}).map(Number)).filter(y=>y>2000&&!years.includes(y));if(add.length){years.push(...add);fillYears()}}
 // 장부(지출 기록 · 예산 청구)에서 팀별 목록을 만듭니다.
 function teamWant(){const W={};for(const t of TEAMS)W[t.id]={};
-  for(const e of entries)if(e.team&&W[e.team])W[e.team]['e_'+e.id]={src:'entry',ref:e.id,y:year,date:e.date||'',amount:+e.amount||0,type:isIn(e)?'in':'out',title:e.claim?'예산 청구':label(e),desc:[e.purpose,e.place].filter(Boolean).join(' · '),who:e.prepaid?(e.payer||''):(e.who||''),status:'done',reject:''};
+  for(const e of entries){const tt=tmId(e.team);if(tt&&W[tt])W[tt]['e_'+e.id]={src:'entry',ref:e.id,y:year,date:e.date||'',amount:+e.amount||0,type:isIn(e)?'in':'out',title:e.claim?'예산 청구':label(e),desc:[e.purpose,e.place].filter(Boolean).join(' · '),who:e.prepaid?(e.payer||''):(e.who||''),status:'done',reject:''}}
   for(const c of claims){const t=teamOfClaim(c);if(!t||c.status==='done')continue;W[t]['c_'+c.cid]={src:'claim',ref:c.cid,y:+String(c.date).slice(0,4)||0,date:c.date||'',amount:+c.amount||0,type:'out',title:'예산 청구',desc:c.desc||'',who:c.name||'',status:c.status==='reject'?'reject':'wait',reject:c.reject||''}}
   return W}
 // 전체 권한으로 장부를 열면, 팀만 보는 사람들이 보는 목록(teams/{팀}/items)을 장부와 똑같이 맞춥니다.
@@ -1170,7 +1175,7 @@ async function pubItems(){if(!canWrite)return;const cy=new Date().getFullYear(),
   if(Y===year)B=budget;else if(pubCache.y===Y&&Date.now()-pubCache.t<60000)B=pubCache.b;
   else{try{B=db?((await db.doc('ledger/'+Y).get()).data()||null):LS.get('cl-b-'+Y,null)}catch{B=null}pubCache={y:Y,b:B,t:Date.now()}}
   if(!B||!(B.cats||[]).length)return;
-  const isTm=x=>TEAMS.some(t=>nz(t.name)===nz(x.name)),items=B.cats.flatMap(c=>[{key:c.id,label:c.name},...(c.subs||[]).filter(x=>!isTm(x)).map(x=>({key:c.id+':'+x.id,label:c.name+' › '+x.name}))]);
+  const isTm=x=>!!teamOfName(x.name),items=B.cats.flatMap(c=>[{key:c.id,label:c.name},...(c.subs||[]).filter(x=>!isTm(x)).map(x=>({key:c.id+':'+x.id,label:c.name+' › '+x.name}))]);
   const d={year:Y,items,teams:TEAMS.map(t=>({key:'team:'+t.id,label:'팀운영 › '+t.name}))},j=JSON.stringify(d);if(j===pubLast)return;pubLast=j;
   if(db)db.doc('public/items').set({...d,at:Date.now()}).catch(()=>{pubLast=''});else LS.set('cl-pubitems',d)}
 const clTel=t=>{t=String(t||'').replace(/\D/g,'');return t.length===11?t.replace(/(\d{3})(\d{4})(\d{4})/,'$1-$2-$3'):t};
@@ -1232,7 +1237,7 @@ async function openClaim(key){const c=claims.find(x=>x.key===key);if(!c)return;c
   // 처리한 청구서는 지출 내역에 넣은 항목, 아니면 청구인이 고른 항목. 큰 항목만 골랐고 세부 항목이 하나뿐이면 그걸로.
   let pre=ik&&ik!=='~'&&opts.includes(ik)?ik:'';
   if(!pre&&ik&&ik!=='~'){const sub=opts.filter(v=>v.startsWith(ik+':'));if(sub.length===1)pre=sub[0]}
-  if(!pre&&String(ik||'').startsWith('team:')){const tl=teamLine(clBud,ik.slice(5));pre=tl&&opts.includes(tl)?tl:opts.find(v=>v&&/부서/.test(bKeyName(clBud,v)))||''}
+  if(!pre&&String(ik||'').startsWith('team:')){const tl=teamLine(clBud,tmId(ik.slice(5)));pre=tl&&opts.includes(tl)?tl:opts.find(v=>v&&/부서/.test(bKeyName(clBud,v)))||''}
   $('#clItem').value=pre;if(!pre&&ik&&ik!=='~'&&!String(ik).startsWith('team:'))$('#clItem').p2group(ik);$('#clItemOk').checked=done;clItemMark();$('#clTeam').value=teamOfClaim(c);
   $('#clItemOrig').textContent=`청구한 사람이 고른 항목: ${c.item&&c.item.label||'-'}`+(clBudY!==year?` · ${clBudY}년 예산 항목에서 고릅니다`:'');
   $('#clNote').value=c.note||'';$('#clReply').value=c.reply||'';$('#clPaid').value=fmt(c.paid??c.amount);clPaidNote();$('#clDone').value=c.doneAt||(today().startsWith(String(year))?today():c.date);

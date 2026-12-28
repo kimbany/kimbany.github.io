@@ -195,9 +195,9 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
       <div style="flex:1 1 180px"><label for="cAmt">청구 금액 (원) *</label><input id="cAmt" class="amt" inputmode="numeric" required placeholder="0"></div></div>
     <div><label for="cItem">내용 (항목) *</label><select id="cItem" required></select>
       <div class="phguide" style="margin-top:8px"><b>💡 항목 고르는 법</b><ul>
-        <li><b>레위팀(새신자팀) · 찬양팀 · 미디어팀</b>에서 쓴 돈은 아래쪽 <b>팀운영 › 그 팀</b>을 고르세요. 그 팀 예산에서 빠져요.</li>
+        <li><b>임원단 · 섬김이 · 찬양팀(미디어팀 포함) · 레위팀(새신자팀)</b>에서 쓴 돈은 <b>팀운영</b>에서 그 팀을 고르세요. 그 팀 예산에서 빠져요.</li>
         <li>먼저 <b>큰 항목</b>(예: 행사비)을 고르고, 옆 칸에서 <b>세부 항목</b>(예: 겨울수련회)을 고르세요. 세부를 모르면 <b>세부는 잘 몰라요</b>를 고르면 돼요.</li>
-        <li>그 밖의 <b>부서</b>(임원단 · 섬김이 · 홍보국 등)에서 쓴 돈은 <b>운영비</b>에서 그 부서를 고르세요. 없으면 <b>운영비 › 세부는 잘 몰라요</b>를 고르고,
+        <li>그 밖의 <b>부서</b>(홍보국 등)에서 쓴 돈은 <b>운영비 › 세부는 잘 몰라요</b>를 고르고,
           아래 <b>"무엇에 썼나요"</b>에 <b>부서 이름</b>을 꼭 같이 적어 주세요. (예: 홍보국 현수막 인쇄)</li>
         <li>어디에 넣을지 모르겠으면 <b>잘 모르겠어요</b>를 고르세요.</li></ul></div></div>
     <div><label for="cDesc">무엇에 썼나요</label><input id="cDesc" placeholder="예: 찬양팀 악보 인쇄 / 여름수련회 간식 구입 (○○마트)"></div>
@@ -334,14 +334,14 @@ function pick2(sel,opt={}){if(!sel||sel.dataset.p2)return;sel.dataset.p2='1';
   new MutationObserver(build).observe(sel,{childList:true,subtree:true,characterData:true});
   if(sel.form)sel.form.addEventListener('reset',()=>setTimeout(()=>{pend=null;sync()}));
   build()}
-const TEAMS_DEF=[{key:'team:levi',label:'팀운영 › 레위팀'},{key:'team:praise',label:'팀운영 › 찬양팀'},{key:'team:media',label:'팀운영 › 미디어팀'}];
+const TEAMS_DEF=[{key:'team:exec',label:'팀운영 › 임원단'},{key:'team:serve',label:'팀운영 › 섬김이'},{key:'team:praise',label:'팀운영 › 찬양팀 (미디어팀 포함)'},{key:'team:levi',label:'팀운영 › 레위팀'}];
 pick2($('#cItem'),{selfLabel:'세부는 잘 몰라요'});
 function fillItems(sel){const v=sel??$('#cItem').value,L=items&&items.items||[],T=items&&items.teams||TEAMS_DEF;
   $('#cItem').innerHTML='<option value="">고르세요</option>'+L.map(x=>`<option value="${esc(x.key)}">${esc(x.label)}</option>`).join('')
     +(T.length?`<optgroup label="팀운영 (그 팀 예산)">${T.map(x=>`<option value="${esc(x.key)}">${esc(x.label)}</option>`).join('')}</optgroup>`:'')+'<option value="~">잘 모르겠어요 (재정부에서 정함)</option>';
   if(v&&![...$('#cItem').options].some(o=>o.value===v)&&edit)$('#cItem').insertAdjacentHTML('beforeend',`<option value="${esc(v)}">${esc(edit.item&&edit.item.label||v)}</option>`);
   $('#cItem').value=v||''}
-const teamOf=d=>{const k=String(d&&d.item&&d.item.key||'');return d&&('team' in d)?d.team||'':k.startsWith('team:')?k.slice(5):''};
+const teamOf=d=>{const k=String(d&&d.item&&d.item.key||'');const t=d&&('team' in d)?d.team||'':k.startsWith('team:')?k.slice(5):'';return t==='media'?'praise':t};
 // 팀 목록 맞추기 (실패해도 청구서는 그대로 · 재정부가 장부를 열면 다시 맞춰짐)
 async function teamMirror(old,d){const a=teamOf(old),b=teamOf(d),cid=(d||old).cid;
   try{if(a&&a!==b)await S.delTeam(a,'c_'+cid);
