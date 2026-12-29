@@ -196,6 +196,14 @@ describe("대행사 글 → 보고 기간 실제 숫자로 확인", () => {
     expect(r.claims[0].actual.join(" ")).toContain("7일 중 3일만");
   });
 
+  it("종류를 모르는 캠페인(지운 캠페인 · 엑셀 업로드)이 섞여 있어도 아는 것만으로 확인하고 뺀 것을 알려 준다", () => {
+    const c = (name: string, kind: "POWERLINK" | "SHOPPING" | null, spend: number) => ({ name, platform: "NAVER_SA" as const, kind, spend: D(spend), revenue: D(0), purchases: D(0), clicks: D(0), impressions: D(0) });
+    const f = facts({ platforms: ["NAVER_SA"], metaAds: [], naverCampaigns: [c("PL_사과", "POWERLINK", 500_000), c("지운캠페인", null, 30_000), c("쇼핑_전체", "SHOPPING", 5_500_000)] });
+    const r = verifyPeriodText("1) 파워링크\n○총 지출 : 약 50만원", f);
+    expect(r.claims[0].verdict).toBe("MATCH");
+    expect(r.claims[0].actual.join(" ")).toContain("지운캠페인");
+  });
+
   it("캠페인 종류 정보가 없으면 파워링크 숫자를 전체 광고와 섞지 않고 '다음 수집 뒤'로 안내", () => {
     const f = facts({ platforms: ["NAVER_SA"], metaAds: [], naverCampaigns: [{ name: "A", platform: "NAVER_SA", kind: null, spend: D(1), revenue: D(0), purchases: D(0), clicks: D(0), impressions: D(0) }] });
     const r = verifyPeriodText("1) 파워링크\n○총 지출 : 약 50만원", f);

@@ -59,14 +59,19 @@ export async function loadPeriodFacts(
     platforms.includes("NAVER_SA") ? prisma.adDailyStat.findMany({ where: groupWhere(prevRange) }) : Promise.resolve([]),
   ]);
   // 검색광고 캠페인 종류 (WEB_SITE=파워링크, SHOPPING=쇼핑검색)
-  const types = new Map(
-    (saAccounts.length ? await prisma.campaign.findMany({ where: { adAccountId: { in: saAccounts.map((a) => a.id) } } }) : []).map((x) => [x.externalId, x.type ?? null]),
-  );
+  const campaignList = saAccounts.length ? await prisma.campaign.findMany({ where: { adAccountId: { in: saAccounts.map((a) => a.id) } } }) : [];
+  const typeById = new Map(campaignList.map((x) => [x.externalId, x.type ?? null]));
+  const typeByName = new Map(campaignList.map((x) => [x.name, x.type ?? null]));
+  // ID 로 → 이름으로(엑셀로 올린 숫자는 ID 대신 이름) → 이름에 '쇼핑' · '파워링크'가 있으면 그것으로
+  const typeOf = (id: string | null | undefined, name: string | null | undefined) =>
+    (id ? typeById.get(id) : undefined) ??
+    (name ? typeByName.get(name) : undefined) ??
+    (name && /쇼핑|shopping/i.test(name) ? "SHOPPING" : name && /파워\s*링크|powerlink/i.test(name) ? "WEB_SITE" : null);
   const group = (rows: typeof campRows) => {
     const camps = new Map<string, NaverCampaignFact>();
     for (const r of rows) {
       const k = `${r.platform}|${r.entityId}`;
-      const t = r.platform === "NAVER_SA" ? types.get(r.level === "adgroup" ? (r.parentId ?? "") : r.entityId) : null;
+      const t = r.platform === "NAVER_SA" ? (r.level === "adgroup" ? typeOf(r.parentId, r.parentName) : typeOf(r.entityId, r.entityName)) : null;
       const a = camps.get(k) ?? { name: r.entityName, parent: r.level === "adgroup" ? (r.parentName ?? undefined) : undefined, platform: r.platform as AdPlatformKey, kind: t === "WEB_SITE" ? "POWERLINK" : t === "SHOPPING" ? "SHOPPING" : t ? "OTHER" : null, spend: D(0), revenue: D(0), purchases: D(0), clicks: D(0), impressions: D(0) };
       const add = (x: Decimal, y: unknown) => x.plus(D(String(y ?? 0)));
       camps.set(k, { ...a, spend: add(a.spend, r.spend), revenue: add(a.revenue, r.conversionRevenue), purchases: add(a.purchases, r.conversions), clicks: add(a.clicks, r.clicks), impressions: add(a.impressions, r.impressions) });

@@ -289,6 +289,8 @@ interface Scope {
   meta: boolean;
   /** 상품별일 때 그 상품의 실제 매출 (스마트스토어) */
   productSales?: { sales: Decimal; orders: Decimal; names: string[] };
+  /** 결과에 같이 적을 안내 (예: 종류를 몰라 뺀 캠페인) */
+  note?: string;
 }
 function scopeFor(f: PeriodFacts, side: PeriodSide, channel: Channel, product: string | null): Scope {
   if (product) {
@@ -327,7 +329,8 @@ function scopeFor(f: PeriodFacts, side: PeriodSide, channel: Channel, product: s
     if (!hits.length && !productSales) {
       const why: string[] = [];
       if (runsMeta) why.push(f.metaAds.length ? `메타 광고 이름에 '${product}'가 없어요` : "메타 광고별 숫자가 아직 없어요 (다음 자동 수집 뒤 다시 검증해 주세요)");
-      const kindUnknown = (channel === "POWERLINK" || channel === "SHOPPING") && naverList.some((c) => c.platform === "NAVER_SA" && c.kind === null);
+      const saList = naverList.filter((c) => c.platform === "NAVER_SA");
+      const kindUnknown = (channel === "POWERLINK" || channel === "SHOPPING") && saList.length > 0 && saList.every((c) => c.kind === null);
       if (groupPartial && groupsAll.some((g) => naverOk(g) && has(g.name)))
         why.push(`광고그룹 '${product}' 숫자가 이 기간 ${periodDays}일 중 ${groupDays}일만 있어 합계를 내지 않았어요 (지난 기간은 자동 수집으로 채우는 중이에요)`);
       else if (kindUnknown) why.push("검색광고 캠페인 종류(파워링크 · 쇼핑검색) 정보가 아직 없어요. 다음 자동 수집(매시 7분) 뒤 다시 검증해 주세요");
@@ -359,9 +362,19 @@ function scopeFor(f: PeriodFacts, side: PeriodSide, channel: Channel, product: s
     const list = (side === f.cur ? f.naverCampaigns : f.naverCampaignsPrev) ?? [];
     const sa = list.filter((c) => c.platform === "NAVER_SA");
     if (!sa.length) return { label: name, ads: null, why: "검색광고 캠페인 숫자가 이 기간에 없어요.", meta: false };
-    if (sa.some((c) => c.kind === null)) return { label: name, ads: null, why: "검색광고 캠페인 종류(파워링크 · 쇼핑검색) 정보가 아직 없어요. 다음 자동 수집(매시 7분) 뒤 다시 검증해 주세요.", meta: false };
+    const unknown = sa.filter((c) => c.kind === null);
+    if (unknown.length === sa.length) return { label: name, ads: null, why: "검색광고 캠페인 종류(파워링크 · 쇼핑검색) 정보가 아직 없어요. 다음 자동 수집(매시 7분) 뒤 다시 검증해 주세요.", meta: false };
     const hit = sa.filter((c) => c.kind === channel);
-    return { label: `검색광고 중 ${name} 캠페인 ${hit.length}개`, ads: hit.reduce<AdNums>((a, b) => addAd(a, b), ZERO), adNames: hit.map((h) => h.name), meta: false };
+    const unknownSpend = unknown.reduce((a, c) => a.plus(c.spend), D(0));
+    return {
+      label: `검색광고 중 ${name} 캠페인 ${hit.length}개`,
+      ads: hit.reduce<AdNums>((a, b) => addAd(a, b), ZERO),
+      adNames: hit.map((h) => h.name),
+      meta: false,
+      note: unknown.length
+        ? `종류(파워링크 · 쇼핑검색)를 알 수 없는 검색광고 캠페인 ${unknown.length}개(광고비 ${won(unknownSpend)})는 빼고 셌어요: ${unknown.slice(0, 4).map((c) => c.name).join(", ")}${unknown.length > 4 ? " 외" : ""}. 지운 캠페인이거나 엑셀로 올린 숫자일 수 있어요.`
+        : undefined,
+    };
   }
   if (channel === "META") return pick("META");
   if (channel === "SA") return pick("NAVER_SA");
@@ -471,6 +484,7 @@ export function verifyPeriodText(text: string, f: PeriodFacts): VerificationResu
     const actual: string[] = [];
     const verdicts: Verdict[] = [];
     const notes: string[] = [];
+    if (scope.note) notes.push(scope.note);
     for (const s of nums) {
       const isRate = ["ROAS", "CTR", "CVR"].includes(s.metric);
       if (s.change) {
