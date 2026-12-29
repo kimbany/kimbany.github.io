@@ -78,8 +78,45 @@ async function runSaStats(job: { id: string; brandId: string; targetId: string; 
       }
     }
   }
+  // 광고그룹 단위 (상품별 확인용: 쇼핑검색은 보통 광고그룹이 상품). 실패해도 캠페인 숫자는 저장했으니 작업은 성공으로 둔다
+  let groupNote = "";
+  try {
+    const groups = new Map<string, { name: string; campaignId: string }>();
+    for (const c of campaigns) for (const g of await l.client.adgroups(c.nccCampaignId)) groups.set(g.nccAdgroupId, { name: g.name, campaignId: g.nccCampaignId });
+    const gids = [...groups.keys()];
+    let gRows = 0;
+    for (const day of eachDay({ start, end })) {
+      for (let i = 0; i < gids.length; i += 50) {
+        const res = await l.client.stats({ ids: gids.slice(i, i + 50), fields: [...STAT_FIELDS], since: day, until: day, timeIncrement: "allDays" });
+        for (const r of res.data ?? []) {
+          const m = mapStatRow(r);
+          const g = groups.get(m.entityId);
+          if (!g) continue;
+          const where = { platform: "NAVER_SA" as const, adAccountId: account.id, statDate: new Date(day), level: "adgroup", entityId: m.entityId, breakdown: "", breakdownValue: "" };
+          const data = {
+            entityName: g.name,
+            parentId: g.campaignId,
+            parentName: names.get(g.campaignId) ?? null,
+            impressions: m.impressions,
+            clicks: m.clicks,
+            spend: m.spend,
+            conversions: m.conversions,
+            conversionRevenue: m.conversionRevenue,
+            freshness: day >= addDays(today, -2) ? ("PROVISIONAL" as const) : ("FRESH" as const),
+            collectedAt: new Date(),
+            attributionNote: "검색광고 API /stats 광고그룹 (salesAmt=VAT 포함)",
+          };
+          await prisma.adDailyStat.upsert({ where: { platform_adAccountId_statDate_level_entityId_breakdown_breakdownValue: where }, update: data, create: { ...where, brandId: job.brandId, source: "API", ...data } });
+          gRows++;
+        }
+      }
+    }
+    groupNote = ` · 광고그룹 ${groups.size}개 ${gRows}줄`;
+  } catch (e) {
+    groupNote = ` · 광고그룹 숫자 실패: ${String((redact({ m: (e as Error).message }) as { m: string }).m).slice(0, 120)}`;
+  }
   await prisma.adAccount.update({ where: { id: account.id }, data: { freshness: "FRESH", lastSyncedAt: new Date() } });
-  await log(job.id, "info", `${start}~${end} 통계 ${rows}줄 저장`);
+  await log(job.id, "info", `${start}~${end} 통계 ${rows}줄 저장${groupNote}`);
 }
 
 async function runCommerceOrders(job: { id: string; brandId: string; targetId: string; rangeStart: Date | null; rangeEnd: Date | null }) {
@@ -308,8 +345,8 @@ export async function scheduleJobs(now = new Date()) {
 async function scheduleBackfill(c: { id: string; brandId: string }, kind: string) {
   const total = Number(process.env.BACKFILL_DAYS ?? 60);
   const today = seoulToday();
-  // 메타는 받는 숫자가 늘 때마다 지난 기간을 한 번 더 받는다 (backfill4: 광고별 숫자)
-  const marker = `${kind}:${c.id}:${kind === "META_STATS" ? "backfill4" : "backfill"}`;
+  // 받는 숫자가 늘 때마다 지난 기간을 한 번 더 받는다 (메타 backfill4: 광고별, 검색광고 backfill2: 광고그룹별)
+  const marker = `${kind}:${c.id}:${kind === "META_STATS" ? "backfill4" : kind === "SA_STATS" ? "backfill2" : "backfill"}`;
   if (await prisma.syncJob.findFirst({ where: { dedupeKey: `${marker}:0` } })) return 0;
   let n = 0;
   for (let i = 0; i * 15 < total; i++) {

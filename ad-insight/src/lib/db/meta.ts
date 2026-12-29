@@ -1162,6 +1162,12 @@ export const MODELS: Record<string, ModelMeta> = {
         "optional": true,
         "kind": "scalar"
       },
+      "parentId": {
+        "type": "String",
+        "list": false,
+        "optional": true,
+        "kind": "scalar"
+      },
       "breakdown": {
         "type": "String",
         "list": false,

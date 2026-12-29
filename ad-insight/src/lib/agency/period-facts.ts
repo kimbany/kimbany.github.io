@@ -44,7 +44,8 @@ export async function loadPeriodFacts(
   const range = { gte: new Date(cur.start), lte: new Date(cur.end) };
   const prevRange = { gte: new Date(prev.start), lte: new Date(prev.end) };
   const campWhere = (statDate: typeof range) => ({ brandId, platform: { in: naver }, level: "campaign", breakdown: "", statDate, source: { in: activeSources() } });
-  const [c, p, adRows, campRows, campPrevRows, orders, saAccounts] = await Promise.all([
+  const groupWhere = (statDate: typeof range) => ({ brandId, platform: "NAVER_SA" as const, level: "adgroup", breakdown: "", statDate, source: { in: activeSources() } });
+  const [c, p, adRows, campRows, campPrevRows, orders, saAccounts, grpRows, grpPrevRows] = await Promise.all([
     side(brandId, cur.start, cur.end, platforms),
     side(brandId, prev.start, prev.end, platforms),
     platforms.includes("META")
@@ -54,6 +55,8 @@ export async function loadPeriodFacts(
     naver.length ? prisma.adDailyStat.findMany({ where: campWhere(prevRange) }) : Promise.resolve([]),
     prisma.commerceProductOrder.findMany({ where: { brandId, orderDay: range } }),
     platforms.includes("NAVER_SA") ? prisma.adAccount.findMany({ where: { brandId, platform: "NAVER_SA" } }) : Promise.resolve([]),
+    platforms.includes("NAVER_SA") ? prisma.adDailyStat.findMany({ where: groupWhere(range) }) : Promise.resolve([]),
+    platforms.includes("NAVER_SA") ? prisma.adDailyStat.findMany({ where: groupWhere(prevRange) }) : Promise.resolve([]),
   ]);
   // 검색광고 캠페인 종류 (WEB_SITE=파워링크, SHOPPING=쇼핑검색)
   const types = new Map(
@@ -63,8 +66,8 @@ export async function loadPeriodFacts(
     const camps = new Map<string, NaverCampaignFact>();
     for (const r of rows) {
       const k = `${r.platform}|${r.entityId}`;
-      const t = r.platform === "NAVER_SA" ? types.get(r.entityId) : null;
-      const a = camps.get(k) ?? { name: r.entityName, platform: r.platform as AdPlatformKey, kind: t === "WEB_SITE" ? "POWERLINK" : t === "SHOPPING" ? "SHOPPING" : t ? "OTHER" : null, spend: D(0), revenue: D(0), purchases: D(0), clicks: D(0), impressions: D(0) };
+      const t = r.platform === "NAVER_SA" ? types.get(r.level === "adgroup" ? (r.parentId ?? "") : r.entityId) : null;
+      const a = camps.get(k) ?? { name: r.entityName, parent: r.level === "adgroup" ? (r.parentName ?? undefined) : undefined, platform: r.platform as AdPlatformKey, kind: t === "WEB_SITE" ? "POWERLINK" : t === "SHOPPING" ? "SHOPPING" : t ? "OTHER" : null, spend: D(0), revenue: D(0), purchases: D(0), clicks: D(0), impressions: D(0) };
       const add = (x: Decimal, y: unknown) => x.plus(D(String(y ?? 0)));
       camps.set(k, { ...a, spend: add(a.spend, r.spend), revenue: add(a.revenue, r.conversionRevenue), purchases: add(a.purchases, r.conversions), clicks: add(a.clicks, r.clicks), impressions: add(a.impressions, r.impressions) });
     }
@@ -80,5 +83,5 @@ export async function loadPeriodFacts(
     const n: AdNums = { spend: add(a.spend, r.spend), revenue: add(a.revenue, r.conversionRevenue), purchases: add(a.purchases, r.conversions), clicks: add(a.clicks, r.clicks), impressions: add(a.impressions, r.impressions) };
     by.set(r.entityId, { ...a, ...n });
   }
-  return { brandName: brand?.name ?? brandId, platforms, cur: c, prev: p, metaAds: [...by.values()], naverCampaigns: group(campRows), naverCampaignsPrev: group(campPrevRows), productSales, rangeFrom };
+  return { brandName: brand?.name ?? brandId, platforms, cur: c, prev: p, metaAds: [...by.values()], naverCampaigns: group(campRows), naverCampaignsPrev: group(campPrevRows), naverAdgroups: group(grpRows), naverAdgroupsPrev: group(grpPrevRows), productSales, rangeFrom };
 }

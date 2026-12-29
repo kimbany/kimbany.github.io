@@ -39,6 +39,8 @@ export interface MetaAdFact extends AdNums {
 /** 네이버 캠페인 합계. kind: 검색광고 캠페인 종류 (WEB_SITE=파워링크, SHOPPING=쇼핑검색, 모르면 null) */
 export interface NaverCampaignFact extends AdNums {
   name: string;
+  /** 광고그룹이면 속한 캠페인 이름 */
+  parent?: string;
   platform: AdPlatformKey;
   kind: "POWERLINK" | "SHOPPING" | "OTHER" | null;
 }
@@ -53,6 +55,9 @@ export interface PeriodFacts {
   naverCampaigns?: NaverCampaignFact[];
   /** 비교 기간의 네이버 캠페인별 합계 (파워링크 · 쇼핑검색 변화 확인용) */
   naverCampaignsPrev?: NaverCampaignFact[];
+  /** 검색광고 광고그룹별 합계 (쇼핑검색은 보통 광고그룹이 상품) */
+  naverAdgroups?: NaverCampaignFact[];
+  naverAdgroupsPrev?: NaverCampaignFact[];
   /** 스마트스토어 상품별 실제 매출 (보고 기간, 커머스 API 주문) */
   productSales?: { name: string; sales: Decimal; orders: Decimal }[];
   rangeFrom: "form" | "text" | "default";
@@ -297,7 +302,10 @@ function scopeFor(f: PeriodFacts, side: PeriodSide, channel: Channel, product: s
         (channel === "SHOPPING" && c.platform === "NAVER_SA" && c.kind === "SHOPPING"));
     const metaHit = runsMeta ? f.metaAds.filter((a) => has(a.name)) : [];
     const naverList = side === f.cur ? (f.naverCampaigns ?? []) : (f.naverCampaignsPrev ?? []);
-    const naverHit = naverList.filter((c) => naverOk(c) && has(c.name));
+    const groupList = side === f.cur ? (f.naverAdgroups ?? []) : (f.naverAdgroupsPrev ?? []);
+    // 광고그룹 이름에서 먼저 찾고, 광고그룹이 안 걸린 캠페인만 캠페인 이름으로 (겹쳐 세지 않게)
+    const groupHit = groupList.filter((g) => naverOk(g) && has(g.name));
+    const naverHit = [...groupHit, ...naverList.filter((c) => naverOk(c) && has(c.name) && !groupHit.some((g) => g.parent === c.name))];
     const salesHit = (f.productSales ?? []).filter((p) => has(p.name));
     const hits = [...metaHit, ...naverHit];
     const productSales = salesHit.length
@@ -305,7 +313,8 @@ function scopeFor(f: PeriodFacts, side: PeriodSide, channel: Channel, product: s
       : undefined;
     const parts = [
       ...(metaHit.length ? [`메타 광고 ${metaHit.length}개`] : []),
-      ...(naverHit.length ? [`네이버 캠페인 ${naverHit.length}개`] : []),
+      ...(groupHit.length ? [`네이버 광고그룹 ${groupHit.length}개`] : []),
+      ...(naverHit.length > groupHit.length ? [`네이버 캠페인 ${naverHit.length - groupHit.length}개`] : []),
       ...(productSales ? [`스마트스토어 상품 ${salesHit.length}개`] : []),
     ];
     if (!hits.length && !productSales) {
@@ -316,7 +325,7 @@ function scopeFor(f: PeriodFacts, side: PeriodSide, channel: Channel, product: s
       else if (channel !== "META" && f.platforms.some((p) => p !== "META"))
         why.push(
           naverList.length
-            ? `네이버 ${channel === "ALL" ? "광고" : CHANNEL_NAME[channel]} 캠페인 이름에 '${product}'가 없어요 (상품별 광고 숫자는 캠페인 단위까지만 받고 있어요)`
+            ? `네이버 ${channel === "ALL" ? "광고" : CHANNEL_NAME[channel]} 캠페인 · 광고그룹 이름에 '${product}'가 없어요${groupList.length ? "" : " (광고그룹별 숫자는 다음 자동 수집 뒤부터 있어요)"}`
             : "네이버 광고 캠페인 숫자가 이 기간에 없어요",
         );
       why.push((f.productSales ?? []).length ? `스마트스토어 상품 이름에도 '${product}'가 없어요` : "상품별 매출(스마트스토어 주문)이 이 기간에 없어요");
@@ -326,7 +335,7 @@ function scopeFor(f: PeriodFacts, side: PeriodSide, channel: Channel, product: s
       label: `이름에 '${product}'가 들어간 ${parts.join(" · ")}`,
       ads: hits.length ? hits.reduce<AdNums>((a, b) => addAd(a, b), ZERO) : null,
       why: hits.length ? undefined : `'${product}'라는 이름의 광고(캠페인)는 없어요. 상품 매출만 확인했어요.`,
-      adNames: [...hits.map((h) => h.name), ...salesHit.map((p) => p.name)],
+      adNames: [...hits.map((h) => ("parent" in h && h.parent ? `${h.parent} › ${h.name}` : h.name)), ...salesHit.map((p) => p.name)],
       meta: metaHit.length > 0 && !naverHit.length,
       productSales,
     };
@@ -418,7 +427,7 @@ export function verifyPeriodText(text: string, f: PeriodFacts): VerificationResu
   const omitted: string[] = [];
   const curLabel = rangeLabel(f.cur.start, f.cur.end);
   const prevLabel = rangeLabel(f.prev.start, f.prev.end);
-  const tokens = productTokens([...(f.platforms.includes("META") ? f.metaAds.map((a) => a.name) : []), ...(f.naverCampaigns ?? []).map((c) => c.name)]);
+  const tokens = productTokens([...(f.platforms.includes("META") ? f.metaAds.map((a) => a.name) : []), ...(f.naverCampaigns ?? []).map((c) => c.name), ...(f.naverAdgroups ?? []).map((c) => c.name)]);
   const causalSentences: string[] = [];
 
   // 줄마다 소제목(파워링크 · 쇼핑검색 …)과 이름표(○세부 지출 · ○ROAS)를 기억해 아래 줄에 적용

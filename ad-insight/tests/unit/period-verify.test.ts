@@ -94,7 +94,7 @@ describe("대행사 글 → 보고 기간 실제 숫자로 확인", () => {
     expect(r.claims[3].actual.join(" ")).toContain("광고비 70,000원");
     const why = r.claims[2].actual.join(" ");
     expect(why).not.toContain("메타");
-    expect(why).toContain("네이버 광고 캠페인 이름에 '배'가 없어요");
+    expect(why).toContain("네이버 광고 캠페인 · 광고그룹 이름에 '배'가 없어요");
   });
 
   it("소제목(1) 파워링크 / 2) 쇼핑검색)을 기억해 그 아래 숫자는 그 광고로 확인한다 — 실제 대행사 글", () => {
@@ -165,6 +165,21 @@ describe("대행사 글 → 보고 기간 실제 숫자로 확인", () => {
     expect(by("감홍사과").checked).toContain("쇼핑_감홍사과");
     expect(by("샤인머스캣").verdict).toBe("MATCH");
     expect(by("홍시").verdict).toBe("MATCH");
+  });
+
+  it("쇼핑검색 상품은 광고그룹 이름으로 찾는다 (캠페인 이름에 상품이 없을 때)", () => {
+    const g = (name: string, spend: number, revenue: number) => ({ name, parent: "쇼핑검색_전체", platform: "NAVER_SA" as const, kind: "SHOPPING" as const, spend: D(spend), revenue: D(revenue), purchases: D(1), clicks: D(10), impressions: D(100) });
+    const f = facts({
+      platforms: ["NAVER_SA"],
+      metaAds: [],
+      naverCampaigns: [{ name: "쇼핑검색_전체", platform: "NAVER_SA", kind: "SHOPPING", spend: D(5_500_000), revenue: D(4_000_000), purchases: D(50), clicks: D(5000), impressions: D(90000) }],
+      naverAdgroups: [g("감홍사과", 640_000, 563_200), g("샤인머스캣 2kg", 500_000, 320_000), g("기타", 4_360_000, 3_116_800)],
+      productSales: [],
+    });
+    const r = verifyPeriodText("2) 쇼핑검색\n○세부지출\n감홍사과 : 약 64만원  / ROAS 88%\n샤인머스캣 : 약 50만원 / ROAS 64%", f);
+    expect(r.claims.map((c) => c.verdict)).toEqual(["MATCH", "MATCH"]);
+    expect(r.claims[0].checked).toContain("네이버 광고그룹 1개");
+    expect(r.claims[0].checked).toContain("쇼핑검색_전체 › 감홍사과");
   });
 
   it("캠페인 종류 정보가 없으면 파워링크 숫자를 전체 광고와 섞지 않고 '다음 수집 뒤'로 안내", () => {
