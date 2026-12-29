@@ -343,7 +343,8 @@ export async function scheduleJobs(now = new Date()) {
 
 /** 처음 연결한 인증정보는 지난 기간을 한 번 채운다 (15일씩 나눠 BACKFILL_DAYS 일, 기본 60일). 이미 넣었으면 건너뜀 */
 async function scheduleBackfill(c: { id: string; brandId: string }, kind: string) {
-  const total = Number(process.env.BACKFILL_DAYS ?? 60);
+  // 검색광고 광고그룹은 대행사 보고서가 두세 달을 말하는 경우가 많아 120일
+  const total = kind === "SA_STATS" ? Math.max(120, Number(process.env.BACKFILL_DAYS ?? 60)) : Number(process.env.BACKFILL_DAYS ?? 60);
   const today = seoulToday();
   // 받는 숫자가 늘 때마다 지난 기간을 한 번 더 받는다 (메타 backfill4: 광고별, 검색광고 backfill2: 광고그룹별)
   const marker = `${kind}:${c.id}:${kind === "META_STATS" ? "backfill4" : kind === "SA_STATS" ? "backfill2" : "backfill"}`;

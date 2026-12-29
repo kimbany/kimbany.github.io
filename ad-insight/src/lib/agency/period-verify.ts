@@ -58,6 +58,8 @@ export interface PeriodFacts {
   /** 검색광고 광고그룹별 합계 (쇼핑검색은 보통 광고그룹이 상품) */
   naverAdgroups?: NaverCampaignFact[];
   naverAdgroupsPrev?: NaverCampaignFact[];
+  /** 광고그룹 숫자가 있는 날 수 (기간의 모든 날에 있어야 상품 합계에 씀) */
+  adgroupDays?: { cur: number; prev: number };
   /** 스마트스토어 상품별 실제 매출 (보고 기간, 커머스 API 주문) */
   productSales?: { name: string; sales: Decimal; orders: Decimal }[];
   rangeFrom: "form" | "text" | "default";
@@ -302,7 +304,12 @@ function scopeFor(f: PeriodFacts, side: PeriodSide, channel: Channel, product: s
         (channel === "SHOPPING" && c.platform === "NAVER_SA" && c.kind === "SHOPPING"));
     const metaHit = runsMeta ? f.metaAds.filter((a) => has(a.name)) : [];
     const naverList = side === f.cur ? (f.naverCampaigns ?? []) : (f.naverCampaignsPrev ?? []);
-    const groupList = side === f.cur ? (f.naverAdgroups ?? []) : (f.naverAdgroupsPrev ?? []);
+    const periodDays = Math.round((Date.parse(side.end) - Date.parse(side.start)) / 86_400_000) + 1;
+    const groupDays = (side === f.cur ? f.adgroupDays?.cur : f.adgroupDays?.prev) ?? periodDays;
+    const groupsAll = side === f.cur ? (f.naverAdgroups ?? []) : (f.naverAdgroupsPrev ?? []);
+    // 빠진 날이 있으면 상품 광고비가 실제보다 적게 나오므로 쓰지 않는다
+    const groupPartial = groupsAll.length > 0 && groupDays < periodDays;
+    const groupList = groupPartial ? [] : groupsAll;
     // 광고그룹 이름에서 먼저 찾고, 광고그룹이 안 걸린 캠페인만 캠페인 이름으로 (겹쳐 세지 않게)
     const groupHit = groupList.filter((g) => naverOk(g) && has(g.name));
     const naverHit = [...groupHit, ...naverList.filter((c) => naverOk(c) && has(c.name) && !groupHit.some((g) => g.parent === c.name))];
@@ -321,7 +328,9 @@ function scopeFor(f: PeriodFacts, side: PeriodSide, channel: Channel, product: s
       const why: string[] = [];
       if (runsMeta) why.push(f.metaAds.length ? `메타 광고 이름에 '${product}'가 없어요` : "메타 광고별 숫자가 아직 없어요 (다음 자동 수집 뒤 다시 검증해 주세요)");
       const kindUnknown = (channel === "POWERLINK" || channel === "SHOPPING") && naverList.some((c) => c.platform === "NAVER_SA" && c.kind === null);
-      if (kindUnknown) why.push("검색광고 캠페인 종류(파워링크 · 쇼핑검색) 정보가 아직 없어요. 다음 자동 수집(매시 7분) 뒤 다시 검증해 주세요");
+      if (groupPartial && groupsAll.some((g) => naverOk(g) && has(g.name)))
+        why.push(`광고그룹 '${product}' 숫자가 이 기간 ${periodDays}일 중 ${groupDays}일만 있어 합계를 내지 않았어요 (지난 기간은 자동 수집으로 채우는 중이에요)`);
+      else if (kindUnknown) why.push("검색광고 캠페인 종류(파워링크 · 쇼핑검색) 정보가 아직 없어요. 다음 자동 수집(매시 7분) 뒤 다시 검증해 주세요");
       else if (channel !== "META" && f.platforms.some((p) => p !== "META"))
         why.push(
           naverList.length

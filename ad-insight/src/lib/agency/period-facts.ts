@@ -83,5 +83,6 @@ export async function loadPeriodFacts(
     const n: AdNums = { spend: add(a.spend, r.spend), revenue: add(a.revenue, r.conversionRevenue), purchases: add(a.purchases, r.conversions), clicks: add(a.clicks, r.clicks), impressions: add(a.impressions, r.impressions) };
     by.set(r.entityId, { ...a, ...n });
   }
-  return { brandName: brand?.name ?? brandId, platforms, cur: c, prev: p, metaAds: [...by.values()], naverCampaigns: group(campRows), naverCampaignsPrev: group(campPrevRows), naverAdgroups: group(grpRows), naverAdgroupsPrev: group(grpPrevRows), productSales, rangeFrom };
+  return { brandName: brand?.name ?? brandId, platforms, cur: c, prev: p, metaAds: [...by.values()], naverCampaigns: group(campRows), naverCampaignsPrev: group(campPrevRows), naverAdgroups: group(grpRows), naverAdgroupsPrev: group(grpPrevRows),
+    adgroupDays: { cur: new Set(grpRows.map((r) => r.statDate.toISOString().slice(0, 10))).size, prev: new Set(grpPrevRows.map((r) => r.statDate.toISOString().slice(0, 10))).size }, productSales, rangeFrom };
 }

@@ -182,6 +182,20 @@ describe("대행사 글 → 보고 기간 실제 숫자로 확인", () => {
     expect(r.claims[0].checked).toContain("쇼핑검색_전체 › 감홍사과");
   });
 
+  it("광고그룹 숫자가 기간 중 일부 날만 있으면 상품 합계를 내지 않는다", () => {
+    const f = facts({
+      platforms: ["NAVER_SA"],
+      metaAds: [],
+      naverCampaigns: [{ name: "쇼핑검색_전체", platform: "NAVER_SA", kind: "SHOPPING", spend: D(5_500_000), revenue: D(4_000_000), purchases: D(50), clicks: D(5000), impressions: D(90000) }],
+      naverAdgroups: [{ name: "감홍사과", parent: "쇼핑검색_전체", platform: "NAVER_SA", kind: "SHOPPING", spend: D(300_000), revenue: D(200_000), purchases: D(1), clicks: D(10), impressions: D(100) }],
+      adgroupDays: { cur: 3, prev: 0 },
+      productSales: [],
+    });
+    const r = verifyPeriodText("2) 쇼핑검색\n감홍사과 : 약 64만원", f);
+    expect(r.claims[0].verdict).toBe("UNVERIFIABLE");
+    expect(r.claims[0].actual.join(" ")).toContain("7일 중 3일만");
+  });
+
   it("캠페인 종류 정보가 없으면 파워링크 숫자를 전체 광고와 섞지 않고 '다음 수집 뒤'로 안내", () => {
     const f = facts({ platforms: ["NAVER_SA"], metaAds: [], naverCampaigns: [{ name: "A", platform: "NAVER_SA", kind: null, spend: D(1), revenue: D(0), purchases: D(0), clicks: D(0), impressions: D(0) }] });
     const r = verifyPeriodText("1) 파워링크\n○총 지출 : 약 50만원", f);
