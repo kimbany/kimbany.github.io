@@ -32,6 +32,34 @@ export async function claimJob(workerId: string) {
   return null;
 }
 
+/**
+ * "지금 수집" 버튼: 이 인증정보의 대기 작업(지난 기간 채우기 포함)을 바로 처리한다.
+ * 시간 안에 못 끝낸 작업은 대기열에 남아 다음 매시 7분 수집에서 이어 받는다.
+ * 작업 하나를 시작하려면 25초 이상 남아 있어야 한다 (요청이 중간에 끊기지 않게).
+ */
+export async function runNowFor(c: { id: string; brandId: string; kind: string }, budgetMs = 100_000) {
+  const started = Date.now();
+  const kind = jobKindOf(c.kind);
+  if (!kind) return { ran: 0, left: 0 };
+  await scheduleBackfill(c, kind);
+  let ran = 0;
+  while (Date.now() - started < budgetMs - 25_000) {
+    const candidates = await prisma.syncJob.findMany({ where: { targetId: c.id, status: "QUEUED", runAfter: { lte: new Date() } }, orderBy: { runAfter: "asc" }, take: 5 });
+    let job = null;
+    for (const x of candidates) {
+      if (await compareAndUpdate("syncJob", x.id, (r) => r.status === "QUEUED", { status: "RUNNING", lockedBy: `manual-${started}`, lockedAt: new Date(), attempts: x.attempts + 1 })) {
+        job = await prisma.syncJob.findUnique({ where: { id: x.id } });
+        break;
+      }
+    }
+    if (!job) break;
+    await runJob(job);
+    ran++;
+  }
+  const left = (await prisma.syncJob.findMany({ where: { targetId: c.id, status: "QUEUED" } })).length;
+  return { ran, left };
+}
+
 /** 오래 RUNNING 으로 멈춘 작업(worker 가 죽은 경우)을 다시 대기열로 */
 export async function releaseStale(minutes = 30) {
   return prisma.syncJob.updateMany({ where: { status: "RUNNING", lockedAt: { lt: new Date(Date.now() - minutes * 60_000) } }, data: { status: "QUEUED", lockedBy: null, lockedAt: null } });

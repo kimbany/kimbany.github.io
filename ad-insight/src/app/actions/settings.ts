@@ -1,5 +1,6 @@
 "use server";
 import { jobKindOf } from "@/lib/sync/kinds";
+import { runNowFor } from "@/lib/sync/runner";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -131,6 +132,8 @@ export async function requestSync(form: FormData) {
   const running = await prisma.syncJob.findFirst({ where: { dedupeKey, status: { in: ["QUEUED", "RUNNING"] } } });
   if (!running) await prisma.syncJob.create({ data: { kind, brandId: c.brandId, targetId: c.id, dedupeKey } });
   await prisma.auditLog.create({ data: { userId: s.uid, action: "SYNC_REQUEST", target: c.id } });
+  // 누르는 즉시 받아 온다 (최대 약 1분 40초). 못 끝낸 것은 다음 매시 7분에 이어서
+  const { ran, left } = await runNowFor(c);
   revalidatePath("/data");
-  redirect("/data?sync=queued#jobs");
+  redirect(`/data?sync=${left ? "partial" : "done"}&ran=${ran}&left=${left}#jobs`);
 }

@@ -1,4 +1,5 @@
 import { deleteCredential, requestSync, testCredential } from "@/app/actions/settings";
+import { SyncButton } from "@/components/settings/sync-button";
 import { AiModelForm, BrandTargetsForm, CredentialForm } from "@/components/settings/forms";
 import { Badge, Button, Card, CardHeader, EasyNote, PageHeader } from "@/components/ui/primitives";
 import { aiConfigured } from "@/lib/ai/client";
@@ -58,7 +59,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                         </a>
                       ) : null}
                       <form action={testCredential}><input type="hidden" name="id" value={c.id} /><Button size="sm">연결 테스트</Button></form>
-                      <form action={requestSync}><input type="hidden" name="id" value={c.id} /><Button size="sm" disabled={!c.lastTestOk}>지금 수집</Button></form>
+                      <form action={requestSync}><input type="hidden" name="id" value={c.id} /><SyncButton disabled={!c.lastTestOk} /></form>
                       <form action={deleteCredential}><input type="hidden" name="id" value={c.id} /><Button size="sm">삭제</Button></form>
                     </div>
                   ) : null}

@@ -26,8 +26,8 @@ const JOB_STATUS: Record<string, { label: string; tone: "good" | "bad" | "info" 
 };
 const kst = (d: Date) => d.toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
 
-export default async function DataPage({ searchParams }: { searchParams: Promise<{ sync?: string }> }) {
-  const { sync } = await searchParams;
+export default async function DataPage({ searchParams }: { searchParams: Promise<{ sync?: string; ran?: string; left?: string }> }) {
+  const { sync, ran, left } = await searchParams;
   const { session, brands, brandIds } = await getScope();
   const imports = await prisma.dataImport.findMany({ where: { brandId: { in: brandIds } }, orderBy: { createdAt: "desc" }, take: 50 });
   const accounts = await prisma.adAccount.findMany({ where: { brandId: { in: brandIds } } });
@@ -115,10 +115,18 @@ export default async function DataPage({ searchParams }: { searchParams: Promise
       </Card>
       <Card>
         <div id="jobs" />
-        <CardHeader title="광고 계정 · 자동 수집 작업" desc="수집은 매시 7분에 자동으로 실행돼요. '지금 수집'을 누르면 다음 실행 때 먼저 가져와요." />
+        <CardHeader title="광고 계정 · 자동 수집 작업" desc="수집은 매시 7분에 자동으로 실행돼요. 설정의 '지금 수집'을 누르면 기다리지 않고 바로 가져와요." />
         {sync === "queued" ? (
           <p className="mx-4 rounded-md bg-primary/10 px-3 py-2 text-[13px]">
             수집을 예약했어요. <b>다음 매시 7분</b>에 가져오고, 끝나면 아래에 <b>완료</b>로 바뀌어요. 몇 분 뒤 새로고침해 보세요.
+          </p>
+        ) : sync === "done" ? (
+          <p className="mx-4 rounded-md bg-primary/10 px-3 py-2 text-[13px]">
+            바로 받아 왔어요 (작업 {Number(ran) || 0}개 완료). 이제 대시보드 · 대행사 검증에 반영돼요.
+          </p>
+        ) : sync === "partial" ? (
+          <p className="mx-4 rounded-md bg-primary/10 px-3 py-2 text-[13px]">
+            작업 {Number(ran) || 0}개를 바로 받아 왔어요. 지난 기간이 길어서 <b>{Number(left) || 0}개가 남았어요</b>. 설정에서 &lsquo;지금 수집&rsquo;을 한 번 더 누르거나, 매시 7분 자동 수집을 기다리면 이어서 받아요.
           </p>
         ) : null}
         <div className="grid gap-4 p-4 text-[13px] md:grid-cols-2">
