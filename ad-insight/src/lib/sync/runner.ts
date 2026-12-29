@@ -51,6 +51,15 @@ async function runSaStats(job: { id: string; brandId: string; targetId: string; 
   const campaigns = await l.client.campaigns();
   await log(job.id, "info", `캠페인 ${campaigns.length}개`);
   const names = new Map(campaigns.map((c) => [c.nccCampaignId, c.name]));
+  // 캠페인 종류(파워링크=WEB_SITE · 쇼핑검색=SHOPPING …)를 저장해 둔다 (대행사 글의 '파워링크 지출' 같은 말을 확인할 때 씀)
+  for (const c of campaigns) {
+    const data = { name: c.name, type: c.campaignTp ?? null, status: c.userLock ? "OFF" : "ON", collectedAt: new Date() };
+    await prisma.campaign.upsert({
+      where: { adAccountId_externalId: { adAccountId: account.id, externalId: c.nccCampaignId } },
+      update: data,
+      create: { adAccountId: account.id, externalId: c.nccCampaignId, source: "API", ...data },
+    });
+  }
   const ids = campaigns.map((c) => c.nccCampaignId);
   let rows = 0;
   for (const day of eachDay({ start, end })) {

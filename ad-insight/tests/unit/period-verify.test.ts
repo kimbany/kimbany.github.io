@@ -85,7 +85,7 @@ describe("대행사 글 → 보고 기간 실제 숫자로 확인", () => {
         store: { sales: D(3_000_000), orders: D(90), visits: D(7000) },
         metaSplit: null,
       },
-      naverCampaigns: [{ name: "레몬_파워링크", platform: "NAVER_SA", spend: D(70_000), revenue: D(210_000), purchases: D(9), clicks: D(100), impressions: D(3000) }],
+      naverCampaigns: [{ name: "레몬_파워링크", platform: "NAVER_SA", kind: "POWERLINK", spend: D(70_000), revenue: D(210_000), purchases: D(9), clicks: D(100), impressions: D(3000) }],
       productSales: [{ name: "귤타민 사과 비타민 30포", sales: D(290_000), orders: D(12) }],
     });
     const r = verifyPeriodText("○총 지출 : 약 50만원\n사과 : 약 29만원\n배 : 약 12만원\n레몬 : 약 7만원", naver);
@@ -95,6 +95,83 @@ describe("대행사 글 → 보고 기간 실제 숫자로 확인", () => {
     const why = r.claims[2].actual.join(" ");
     expect(why).not.toContain("메타");
     expect(why).toContain("네이버 광고 캠페인 이름에 '배'가 없어요");
+  });
+
+  it("소제목(1) 파워링크 / 2) 쇼핑검색)을 기억해 그 아래 숫자는 그 광고로 확인한다 — 실제 대행사 글", () => {
+    const camp = (name: string, kind: "POWERLINK" | "SHOPPING", spend: number, revenue: number) => ({ name, platform: "NAVER_SA" as const, kind, spend: D(spend), revenue: D(revenue), purchases: D(1), clicks: D(100), impressions: D(1000) });
+    const f = facts({
+      platforms: ["NAVER_SA", "NAVER_GFA"],
+      metaAds: [],
+      cur: {
+        start: "2026-10-01",
+        end: "2026-11-30",
+        ads: { NAVER_SA: { spend: D(6_000_000), revenue: D(4_100_000), purchases: D(90), clicks: D(9000), impressions: D(300000) }, NAVER_GFA: { spend: D(2_349_482), revenue: D(900_000), purchases: D(10), clicks: D(500), impressions: D(90000) } },
+        store: { sales: D(9_000_000), orders: D(300), visits: D(20000) },
+        metaSplit: null,
+      },
+      naverCampaigns: [
+        camp("PL_사과", "POWERLINK", 290_000, 0),
+        camp("PL_배", "POWERLINK", 120_000, 0),
+        camp("PL_레몬", "POWERLINK", 70_000, 0),
+        camp("쇼핑_감홍사과", "SHOPPING", 640_000, 563_200),
+        camp("쇼핑_샤인머스캣", "SHOPPING", 500_000, 320_000),
+        camp("쇼핑_홍시", "SHOPPING", 490_000, 343_000),
+        camp("쇼핑_기타", "SHOPPING", 3_870_000, 2_873_800),
+      ],
+      productSales: [],
+    });
+    const text = `10.01~11.31 =
+
+1. 파워링크/쇼핑검색/gfa
+
+1) 파워링크
+○총 지출 : 약 50만원
+○세부 지출
+
+사과 : 약 29만원
+배 : 약 12만원
+레몬 : 약 7만원
+
+○ROAS
+0%
+
+2) 쇼핑검색
+○총 지출 : 약 550만원
+○세부지출 
+
+감홍사과 : 약 64만원  / ROAS 88%
+샤인머스캣 : 약 50만원 / ROAS 64%
+홍시 : 약 49만원 / ROAS 70%
+
+
+2. 세팅상 개선되어야 할 점
+
+1) 파워링크 중단
+
+- 쇼핑검색부터 잡고, 추후 진입`;
+    expect(detectRange(text, "2026-12-29")).toEqual({ start: "2026-10-01", end: "2026-11-30" });
+    const r = verifyPeriodText(text, f);
+    const by = (start: string) => r.claims.find((c) => c.sentence.startsWith(start))!;
+    expect(by("○총 지출 : 약 50만원").checked).toContain("파워링크 캠페인 3개");
+    expect(by("○총 지출 : 약 50만원").verdict).toBe("MATCH");
+    expect(by("사과").checked).toContain("PL_사과");
+    expect(by("사과").verdict).toBe("MATCH");
+    expect(by("레몬").verdict).toBe("MATCH");
+    expect(by("0%").verdict).toBe("MATCH");
+    expect(by("0%").actual.join(" ")).toContain("ROAS");
+    expect(by("○총 지출 : 약 550만원").checked).toContain("쇼핑검색 캠페인 4개");
+    expect(by("○총 지출 : 약 550만원").verdict).toBe("MATCH");
+    expect(by("감홍사과").verdict).toBe("MATCH");
+    expect(by("감홍사과").checked).toContain("쇼핑_감홍사과");
+    expect(by("샤인머스캣").verdict).toBe("MATCH");
+    expect(by("홍시").verdict).toBe("MATCH");
+  });
+
+  it("캠페인 종류 정보가 없으면 파워링크 숫자를 전체 광고와 섞지 않고 '다음 수집 뒤'로 안내", () => {
+    const f = facts({ platforms: ["NAVER_SA"], metaAds: [], naverCampaigns: [{ name: "A", platform: "NAVER_SA", kind: null, spend: D(1), revenue: D(0), purchases: D(0), clicks: D(0), impressions: D(0) }] });
+    const r = verifyPeriodText("1) 파워링크\n○총 지출 : 약 50만원", f);
+    expect(r.claims[0].verdict).toBe("UNVERIFIABLE");
+    expect(r.claims[0].actual.join(" ")).toContain("캠페인 종류");
   });
 
   it("숫자가 없으면 확인할 것이 없다고 알려 준다", () => {

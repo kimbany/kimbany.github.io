@@ -36,6 +36,12 @@ export interface MetaAdFact extends AdNums {
   name: string;
   campaign: string | null;
 }
+/** 네이버 캠페인 합계. kind: 검색광고 캠페인 종류 (WEB_SITE=파워링크, SHOPPING=쇼핑검색, 모르면 null) */
+export interface NaverCampaignFact extends AdNums {
+  name: string;
+  platform: AdPlatformKey;
+  kind: "POWERLINK" | "SHOPPING" | "OTHER" | null;
+}
 export interface PeriodFacts {
   brandName: string;
   platforms: AdPlatformKey[];
@@ -44,7 +50,9 @@ export interface PeriodFacts {
   /** 메타 광고별 합계 (보고 기간). 광고 이름에 상품명이 들어 있어 상품별 확인에 쓴다 */
   metaAds: MetaAdFact[];
   /** 네이버 광고(검색광고 · GFA) 캠페인별 합계 (보고 기간). 캠페인 이름으로 상품을 찾는다 */
-  naverCampaigns?: (AdNums & { name: string; platform: AdPlatformKey })[];
+  naverCampaigns?: NaverCampaignFact[];
+  /** 비교 기간의 네이버 캠페인별 합계 (파워링크 · 쇼핑검색 변화 확인용) */
+  naverCampaignsPrev?: NaverCampaignFact[];
   /** 스마트스토어 상품별 실제 매출 (보고 기간, 커머스 API 주문) */
   productSales?: { name: string; sales: Decimal; orders: Decimal }[];
   rangeFrom: "form" | "text" | "default";
@@ -55,6 +63,8 @@ export interface PeriodFacts {
 const pad = (n: number) => String(n).padStart(2, "0");
 function ymd(y: number, m: number, d: number) {
   if (m < 1 || m > 12 || d < 1 || d > 31) return null;
+  // "11.31" 처럼 없는 날은 그 달 마지막 날로
+  d = Math.min(d, new Date(Date.UTC(y, m, 0)).getUTCDate());
   return `${y}-${pad(m)}-${pad(d)}`;
 }
 /** 글에 적힌 기간 ("12/14~12/20", "12월 14일 ~ 20일", "2026-12-14 ~ 2026-12-20"). 없으면 null */
@@ -112,7 +122,7 @@ const LABELS: [Metric, RegExp][] = [
   ["IMPRESSIONS", /노출/],
 ];
 const CHANGE_AFTER = /^\s*(?:p|%p)?\s*(?:정도\s*)?(상승|증가|늘|올랐|개선|성장|향상|하락|감소|줄|떨어|악화)/;
-const CAUSAL = ["덕분", "효과로", "효과가", "견인", "주도", "힘입어", "영향으로", "때문"];
+const CAUSAL = ["덕분", "효과로", "효과가", "견인", "주도", "힘입어", "영향으로", "때문에"];
 const HYPE = ["대폭", "매우", "압도적", "최고", "폭발", "급증", "탁월", "역대", "확실", "성공적"];
 
 interface Num {
@@ -145,7 +155,7 @@ interface Said {
   change?: "up" | "down";
 }
 
-function readNumbers(sentence: string, channel: Channel, hasProduct: boolean): Said[] {
+function readNumbers(sentence: string, channel: Channel, hasProduct: boolean, hint: Metric | null = null): Said[] {
   const nums = numbersIn(sentence);
   const out: Said[] = [];
   let prevEnd = 0;
@@ -166,12 +176,18 @@ function readNumbers(sentence: string, channel: Channel, hasProduct: boolean): S
         label = k;
       }
     }
-    if (label === "SALES" && (channel === "META" || channel === "SA" || channel === "GFA" || hasProduct) && !/자사몰|전체|총|실\s*매출|스토어/.test(before)) label = "AD_REVENUE";
+    if (label === "SALES" && (channel !== "ALL" || hasProduct) && !/자사몰|전체|총|실\s*매출|스토어/.test(before)) label = "AD_REVENUE";
     let metric: Metric | null = label;
     if (n.unit === "배") metric = "ROAS";
+    // 이름표가 없으면 바로 위 소제목("○세부 지출", "○ROAS")을 따른다
+    if (!metric && hint) {
+      const hintMoney = ["SPEND", "AD_REVENUE", "SALES", "CPC", "CPA"].includes(hint);
+      const hintRate = ["ROAS", "CTR", "CVR"].includes(hint);
+      if ((hintMoney && n.unit === "원") || (hintRate && n.unit === "%") || (!hintMoney && !hintRate && ["건", "명", "회"].includes(n.unit))) metric = hint;
+    }
     if (!metric) {
+      // 이름표 없는 "50건"(예: 리뷰 30~50건)은 무엇의 건수인지 몰라 건너뛴다
       if (n.unit === "원") metric = "MONEY";
-      else if (n.unit === "건") metric = "PURCHASES";
       else continue;
     }
     // 단위가 이름표와 안 맞으면 버린다 (예: "광고비 32% 상승"은 변화율로만)
@@ -187,12 +203,44 @@ function readNumbers(sentence: string, channel: Channel, hasProduct: boolean): S
   return out;
 }
 
-type Channel = "META" | "SA" | "GFA" | "ALL";
+type Channel = "META" | "SA" | "POWERLINK" | "SHOPPING" | "GFA" | "ALL";
+const CHANNEL_RE: [Exclude<Channel, "ALL">, RegExp][] = [
+  ["META", /메타|페이스북|인스타|meta|facebook|\bFB\b/i],
+  ["POWERLINK", /파워\s*링크/],
+  ["SHOPPING", /쇼핑\s*검색/],
+  ["GFA", /GFA|디스플레이|성과형|애드\s*부스트|ADVoost/i],
+  ["SA", /검색\s*광고|\bSA\b/i],
+];
+function channelsIn(s: string): Exclude<Channel, "ALL">[] {
+  return CHANNEL_RE.filter(([, re]) => re.test(s)).map(([c]) => c);
+}
 function channelOf(s: string): Channel {
-  if (/메타|페이스북|인스타|meta|facebook|\bFB\b/i.test(s)) return "META";
-  if (/검색\s*광고|파워링크|쇼핑\s*검색|\bSA\b/i.test(s)) return "SA";
-  if (/GFA|디스플레이|성과형/i.test(s)) return "GFA";
-  return "ALL";
+  const list = channelsIn(s);
+  return list.length === 1 ? list[0] : list.includes("POWERLINK") && list.length === 2 && list.includes("SA") ? "POWERLINK" : list.includes("SHOPPING") && list.length === 2 && list.includes("SA") ? "SHOPPING" : list.length ? "ALL" : "ALL";
+}
+const CHANNEL_NAME: Record<Channel, string> = { META: "메타 광고", SA: "검색광고", POWERLINK: "파워링크", SHOPPING: "쇼핑검색", GFA: "GFA", ALL: "" };
+
+/**
+ * 소제목 줄인지: "1) 파워링크", "2) 쇼핑검색", "4) GFA" → 그 아래 줄은 그 광고 이야기.
+ * "○세부 지출", "○ROAS" 처럼 숫자 없는 이름표 줄 → 아래 줄의 이름 없는 숫자가 그 지표.
+ * 번호 붙은 다른 제목("2. 세팅상 개선되어야 할 점") → 범위를 전체로 되돌림.
+ */
+function headingOf(line: string): { section?: Channel; hint?: Metric | null } | null {
+  if (line.length > 40 || numbersIn(line).length) return null;
+  const marker = /^\s*(\d+\s*[).]|[①-⑩]|[가-하]\s*[).]|■|▶|►|#+|\[)/.test(line);
+  const chans = channelsIn(line);
+  const bare = line.replace(/^\s*(\d+\s*[).]|[①-⑩]|[가-하]\s*[).]|■|▶|►|#+|[○●◆◇□\-·•*])\s*/, "");
+  if (chans.length) {
+    const rest = CHANNEL_RE.reduce((t, [, re]) => t.replace(new RegExp(re.source, `${re.flags.replace("g", "")}g`), ""), bare).replace(/[\s/,·&+()[\]-]/g, "");
+    if (marker || rest.length <= 4) return { section: chans.length === 1 ? chans[0] : "ALL", hint: null };
+    return null;
+  }
+  if (marker) return { section: "ALL", hint: null };
+  if (bare.length <= 15) {
+    const m = LABELS.find(([, re]) => re.test(bare));
+    if (m) return { hint: m[0] };
+  }
+  return null;
 }
 
 /** 광고 이름에서 상품명 후보 (예: "[전환] 261120_시나노골드_02" → 시나노골드) */
@@ -239,10 +287,17 @@ function scopeFor(f: PeriodFacts, side: PeriodSide, channel: Channel, product: s
   if (product) {
     const key = product.replace(/\s/g, "");
     const has = (name: string) => name.replace(/\s/g, "").includes(key);
-    const runsMeta = f.platforms.includes("META") && channel !== "SA" && channel !== "GFA";
-    const naverOk = (p: AdPlatformKey) => f.platforms.includes(p) && (channel === "ALL" || (channel === "SA" && p === "NAVER_SA") || (channel === "GFA" && p === "NAVER_GFA"));
+    const runsMeta = f.platforms.includes("META") && (channel === "ALL" || channel === "META");
+    const naverOk = (c: { platform: AdPlatformKey; kind: NaverCampaignFact["kind"] }) =>
+      f.platforms.includes(c.platform) &&
+      (channel === "ALL" ||
+        (channel === "SA" && c.platform === "NAVER_SA") ||
+        (channel === "GFA" && c.platform === "NAVER_GFA") ||
+        (channel === "POWERLINK" && c.platform === "NAVER_SA" && c.kind === "POWERLINK") ||
+        (channel === "SHOPPING" && c.platform === "NAVER_SA" && c.kind === "SHOPPING"));
     const metaHit = runsMeta ? f.metaAds.filter((a) => has(a.name)) : [];
-    const naverHit = (f.naverCampaigns ?? []).filter((c) => naverOk(c.platform) && has(c.name));
+    const naverList = side === f.cur ? (f.naverCampaigns ?? []) : (f.naverCampaignsPrev ?? []);
+    const naverHit = naverList.filter((c) => naverOk(c) && has(c.name));
     const salesHit = (f.productSales ?? []).filter((p) => has(p.name));
     const hits = [...metaHit, ...naverHit];
     const productSales = salesHit.length
@@ -256,7 +311,14 @@ function scopeFor(f: PeriodFacts, side: PeriodSide, channel: Channel, product: s
     if (!hits.length && !productSales) {
       const why: string[] = [];
       if (runsMeta) why.push(f.metaAds.length ? `메타 광고 이름에 '${product}'가 없어요` : "메타 광고별 숫자가 아직 없어요 (다음 자동 수집 뒤 다시 검증해 주세요)");
-      if (f.platforms.some((p) => p !== "META" && naverOk(p))) why.push((f.naverCampaigns ?? []).length ? `네이버 광고 캠페인 이름에 '${product}'가 없어요` : "네이버 광고 캠페인 숫자가 이 기간에 없어요");
+      const kindUnknown = (channel === "POWERLINK" || channel === "SHOPPING") && naverList.some((c) => c.platform === "NAVER_SA" && c.kind === null);
+      if (kindUnknown) why.push("검색광고 캠페인 종류(파워링크 · 쇼핑검색) 정보가 아직 없어요. 다음 자동 수집(매시 7분) 뒤 다시 검증해 주세요");
+      else if (channel !== "META" && f.platforms.some((p) => p !== "META"))
+        why.push(
+          naverList.length
+            ? `네이버 ${channel === "ALL" ? "광고" : CHANNEL_NAME[channel]} 캠페인 이름에 '${product}'가 없어요 (상품별 광고 숫자는 캠페인 단위까지만 받고 있어요)`
+            : "네이버 광고 캠페인 숫자가 이 기간에 없어요",
+        );
       why.push((f.productSales ?? []).length ? `스마트스토어 상품 이름에도 '${product}'가 없어요` : "상품별 매출(스마트스토어 주문)이 이 기간에 없어요");
       return { label: `'${product}'`, ads: null, why: `${why.join(" · ")}. 대행사가 쓴 이름과 광고 · 상품 이름이 다를 수 있어요.`, meta: runsMeta };
     }
@@ -273,6 +335,16 @@ function scopeFor(f: PeriodFacts, side: PeriodSide, channel: Channel, product: s
     const v = side.ads[k];
     return { label: AD_PLATFORM_LABEL[k], ads: v ?? null, why: v ? undefined : `${AD_PLATFORM_LABEL[k]} 숫자가 이 기간에 다 있지 않아요.`, meta: k === "META" };
   };
+  if (channel === "POWERLINK" || channel === "SHOPPING") {
+    const name = CHANNEL_NAME[channel];
+    if (!f.platforms.includes("NAVER_SA")) return { label: name, ads: null, why: "브랜드 설정에 검색광고가 없어요.", meta: false };
+    const list = (side === f.cur ? f.naverCampaigns : f.naverCampaignsPrev) ?? [];
+    const sa = list.filter((c) => c.platform === "NAVER_SA");
+    if (!sa.length) return { label: name, ads: null, why: "검색광고 캠페인 숫자가 이 기간에 없어요.", meta: false };
+    if (sa.some((c) => c.kind === null)) return { label: name, ads: null, why: "검색광고 캠페인 종류(파워링크 · 쇼핑검색) 정보가 아직 없어요. 다음 자동 수집(매시 7분) 뒤 다시 검증해 주세요.", meta: false };
+    const hit = sa.filter((c) => c.kind === channel);
+    return { label: `검색광고 중 ${name} 캠페인 ${hit.length}개`, ads: hit.reduce<AdNums>((a, b) => addAd(a, b), ZERO), adNames: hit.map((h) => h.name), meta: false };
+  }
   if (channel === "META") return pick("META");
   if (channel === "SA") return pick("NAVER_SA");
   if (channel === "GFA") return pick("NAVER_GFA");
@@ -349,11 +421,28 @@ export function verifyPeriodText(text: string, f: PeriodFacts): VerificationResu
   const tokens = productTokens([...(f.platforms.includes("META") ? f.metaAds.map((a) => a.name) : []), ...(f.naverCampaigns ?? []).map((c) => c.name)]);
   const causalSentences: string[] = [];
 
-  splitSentences(text).forEach((sentence, idx) => {
+  // 줄마다 소제목(파워링크 · 쇼핑검색 …)과 이름표(○세부 지출 · ○ROAS)를 기억해 아래 줄에 적용
+  const units: { sentence: string; section: Channel; hint: Metric | null }[] = [];
+  let section: Channel = "ALL";
+  let hint: Metric | null = null;
+  for (const raw of text.replace(/\r/g, "").split("\n")) {
+    const line = raw.trim();
+    if (!line) continue;
+    const h = headingOf(line);
+    if (h) {
+      if (h.section !== undefined) section = h.section;
+      if (h.hint !== undefined) hint = h.hint;
+      continue;
+    }
+    for (const sentence of splitSentences(line)) units.push({ sentence, section, hint });
+  }
+
+  units.forEach(({ sentence, section, hint }, idx) => {
     if (sentence.length > 400) return;
-    const channel = channelOf(sentence);
-    const products = channel === "SA" || channel === "GFA" ? [] : productsIn(sentence, tokens);
-    const nums = readNumbers(sentence, channel, products.length > 0);
+    const own = channelOf(sentence);
+    const channel = own !== "ALL" ? own : section;
+    const products = productsIn(sentence, tokens);
+    const nums = readNumbers(sentence, channel, products.length > 0, hint);
     const causal = CAUSAL.filter((w) => sentence.includes(w));
     if (causal.length) causalSentences.push(sentence);
     if (!nums.length) return;

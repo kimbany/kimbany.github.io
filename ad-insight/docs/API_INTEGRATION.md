@@ -12,7 +12,7 @@
 
 | 호출 | 용도 |
 | --- | --- |
-| GET /ncc/campaigns | 캠페인 목록 (campaignTp, status, userLock, dailyBudget …) |
+| GET /ncc/campaigns | 캠페인 목록 (campaignTp, status, userLock, dailyBudget …) → 매 수집 때 `Campaign` 에 이름 · `type`(campaignTp: WEB_SITE=파워링크, SHOPPING=쇼핑검색) 저장. 대행사 글의 "파워링크 지출"을 확인할 때 씀 |
 | GET /ncc/adgroups?nccCampaignId= | 광고그룹 |
 | GET /ncc/keywords?nccAdgroupId= | 키워드 |
 | GET /ncc/ads?nccAdgroupId= | 소재 |

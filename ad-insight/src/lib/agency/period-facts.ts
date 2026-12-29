@@ -5,7 +5,7 @@ import { activeSources } from "@/lib/data/mode";
 import { expectedPlatforms, getPeriodSummary } from "@/lib/data/summary";
 import { aggregateByProduct } from "@/lib/sync/commerce-aggregate";
 import type { AdPlatformKey } from "@/lib/data/ad-platforms";
-import type { AdNums, MetaAdFact, MetaSplit, PeriodFacts, PeriodSide } from "./period-verify";
+import type { AdNums, MetaAdFact, MetaSplit, NaverCampaignFact, PeriodFacts, PeriodSide } from "./period-verify";
 
 const KEY = { NAVER_SA: "sa", NAVER_GFA: "gfa", META: "meta" } as const;
 
@@ -42,24 +42,34 @@ export async function loadPeriodFacts(
   const platforms = expectedPlatforms(brand ?? undefined);
   const naver = platforms.filter((k): k is Exclude<AdPlatformKey, "META"> => k !== "META");
   const range = { gte: new Date(cur.start), lte: new Date(cur.end) };
-  const [c, p, adRows, campRows, orders] = await Promise.all([
+  const prevRange = { gte: new Date(prev.start), lte: new Date(prev.end) };
+  const campWhere = (statDate: typeof range) => ({ brandId, platform: { in: naver }, level: "campaign", breakdown: "", statDate, source: { in: activeSources() } });
+  const [c, p, adRows, campRows, campPrevRows, orders, saAccounts] = await Promise.all([
     side(brandId, cur.start, cur.end, platforms),
     side(brandId, prev.start, prev.end, platforms),
     platforms.includes("META")
       ? prisma.adDailyStat.findMany({ where: { brandId, platform: "META", level: "ad", breakdown: "", statDate: range, source: { in: activeSources() } } })
       : Promise.resolve([]),
-    naver.length
-      ? prisma.adDailyStat.findMany({ where: { brandId, platform: { in: naver }, level: "campaign", breakdown: "", statDate: range, source: { in: activeSources() } } })
-      : Promise.resolve([]),
+    naver.length ? prisma.adDailyStat.findMany({ where: campWhere(range) }) : Promise.resolve([]),
+    naver.length ? prisma.adDailyStat.findMany({ where: campWhere(prevRange) }) : Promise.resolve([]),
     prisma.commerceProductOrder.findMany({ where: { brandId, orderDay: range } }),
+    platforms.includes("NAVER_SA") ? prisma.adAccount.findMany({ where: { brandId, platform: "NAVER_SA" } }) : Promise.resolve([]),
   ]);
-  const camps = new Map<string, AdNums & { name: string; platform: AdPlatformKey }>();
-  for (const r of campRows) {
-    const k = `${r.platform}|${r.entityName}`;
-    const a = camps.get(k) ?? { name: r.entityName, platform: r.platform as AdPlatformKey, spend: D(0), revenue: D(0), purchases: D(0), clicks: D(0), impressions: D(0) };
-    const add = (x: Decimal, y: unknown) => x.plus(D(String(y ?? 0)));
-    camps.set(k, { ...a, spend: add(a.spend, r.spend), revenue: add(a.revenue, r.conversionRevenue), purchases: add(a.purchases, r.conversions), clicks: add(a.clicks, r.clicks), impressions: add(a.impressions, r.impressions) });
-  }
+  // 검색광고 캠페인 종류 (WEB_SITE=파워링크, SHOPPING=쇼핑검색)
+  const types = new Map(
+    (saAccounts.length ? await prisma.campaign.findMany({ where: { adAccountId: { in: saAccounts.map((a) => a.id) } } }) : []).map((x) => [x.externalId, x.type ?? null]),
+  );
+  const group = (rows: typeof campRows) => {
+    const camps = new Map<string, NaverCampaignFact>();
+    for (const r of rows) {
+      const k = `${r.platform}|${r.entityId}`;
+      const t = r.platform === "NAVER_SA" ? types.get(r.entityId) : null;
+      const a = camps.get(k) ?? { name: r.entityName, platform: r.platform as AdPlatformKey, kind: t === "WEB_SITE" ? "POWERLINK" : t === "SHOPPING" ? "SHOPPING" : t ? "OTHER" : null, spend: D(0), revenue: D(0), purchases: D(0), clicks: D(0), impressions: D(0) };
+      const add = (x: Decimal, y: unknown) => x.plus(D(String(y ?? 0)));
+      camps.set(k, { ...a, spend: add(a.spend, r.spend), revenue: add(a.revenue, r.conversionRevenue), purchases: add(a.purchases, r.conversions), clicks: add(a.clicks, r.clicks), impressions: add(a.impressions, r.impressions) });
+    }
+    return [...camps.values()];
+  };
   const productSales = [
     ...aggregateByProduct(orders.map((o) => ({ productName: o.productName, status: o.status, quantity: o.quantity, totalPayment: o.totalPayment === null ? null : o.totalPayment.toString() }))),
   ].map(([name, v]) => ({ name, sales: v.gross, orders: D(v.payments) }));
@@ -70,5 +80,5 @@ export async function loadPeriodFacts(
     const n: AdNums = { spend: add(a.spend, r.spend), revenue: add(a.revenue, r.conversionRevenue), purchases: add(a.purchases, r.conversions), clicks: add(a.clicks, r.clicks), impressions: add(a.impressions, r.impressions) };
     by.set(r.entityId, { ...a, ...n });
   }
-  return { brandName: brand?.name ?? brandId, platforms, cur: c, prev: p, metaAds: [...by.values()], naverCampaigns: [...camps.values()], productSales, rangeFrom };
+  return { brandName: brand?.name ?? brandId, platforms, cur: c, prev: p, metaAds: [...by.values()], naverCampaigns: group(campRows), naverCampaignsPrev: group(campPrevRows), productSales, rangeFrom };
 }
