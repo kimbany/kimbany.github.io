@@ -116,13 +116,13 @@ export function AgencyForm({ brands, defaultBrand, periodDefaults, sampleText }:
         <input type="file" className="hidden" accept=".xlsx,.xls,.csv,.html,.htm,.txt,.pdf,.png,.jpg,.jpeg" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
       </label>
       <details className="rounded-md border border-line px-3 py-2 text-[13px]">
-        <summary className="cursor-pointer text-muted">비교 기간 (기본: 등록된 이벤트 기준)</summary>
+        <summary className="cursor-pointer text-muted">기간 (비워 두면: 글에 적힌 날짜 → 없으면 지난주 월~일. 비교는 바로 앞 같은 길이 기간)</summary>
         <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
           {[
-            ["preStart", "비교(전) 시작"],
-            ["preEnd", "비교(전) 끝"],
-            ["postStart", "보고(후) 시작"],
-            ["postEnd", "보고(후) 끝"],
+            ["postStart", "보고 기간 시작"],
+            ["postEnd", "보고 기간 끝"],
+            ["preStart", "비교 기간 시작"],
+            ["preEnd", "비교 기간 끝"],
           ].map(([k, l]) => (
             <div key={k}>
               <Label htmlFor={k}>{l}</Label>

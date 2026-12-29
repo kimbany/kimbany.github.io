@@ -71,6 +71,10 @@
   저장: AdDailyStat `clickConversions` · `clickRevenue` · `viewConversions` · `viewRevenue`.
   지난 기간은 `META_STATS:<id>:backfill3` 으로 60일을 한 번 더 받는다.
 
+- **광고 단위** (상품별 확인용): 같은 insights 에 `level=ad`, fields 에 `ad_id` · `ad_name` 을 더해 받는다 (같은 허용 경로 GET /act_{id}/insights).
+  AdDailyStat `level="ad"`, `entityName`=광고 이름, `parentName`=캠페인 이름. 합계 · 대시보드는 `level="campaign"` 만 쓰므로 겹쳐 세지 않는다.
+  실패해도 캠페인 숫자 저장은 성공으로 둔다. 지난 기간은 `backfill4` 로 60일을 한 번 더 받는다.
+
 ## 3-2. 카페24 (몽프루이 자사몰) — `src/lib/integrations/cafe24`
 공식 문서: developers.cafe24.com (Admin API 인증 OAuth 2.0, getOrders 스펙, Cafe24 Analytics API 베타), 2026-12 확인
 - **읽기 전용.** 허용 목록: `POST /api/v2/oauth/token`, `GET /api/v2/admin/orders`, `GET https://ca-api.cafe24data.com/visitors/view`.

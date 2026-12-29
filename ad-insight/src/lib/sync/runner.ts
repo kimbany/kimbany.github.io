@@ -169,8 +169,38 @@ async function runMetaStats(job: { id: string; brandId: string; targetId: string
     await prisma.adDailyStat.upsert({ where: { platform_adAccountId_statDate_level_entityId_breakdown_breakdownValue: where }, update: data, create: { ...where, brandId: job.brandId, source: "API", ...data } });
     n++;
   }
+  // 광고 단위 (상품별 확인용). 실패해도 캠페인 숫자는 이미 저장했으니 작업은 성공으로 둔다
+  let adNote = "";
+  try {
+    const adRows = await l.client.dailyAdInsights(start, end);
+    for (const r of adRows) {
+      const m = mapInsightRow(r);
+      if (!r.ad_id) continue;
+      const where = { platform: "META" as const, adAccountId: account.id, statDate: new Date(m.date), level: "ad", entityId: r.ad_id, breakdown: "", breakdownValue: "" };
+      const data = {
+        entityName: r.ad_name ?? "(광고 이름 없음)",
+        parentName: r.campaign_name ?? null,
+        impressions: m.impressions,
+        clicks: m.clicks,
+        spend: m.spend,
+        conversions: m.conversions,
+        conversionRevenue: m.conversionRevenue,
+        clickConversions: m.clickConversions,
+        clickRevenue: m.clickRevenue,
+        viewConversions: m.viewConversions,
+        viewRevenue: m.viewRevenue,
+        freshness: m.date >= addDays(today, -7) ? ("PROVISIONAL" as const) : ("FRESH" as const),
+        collectedAt: new Date(),
+        attributionNote: `메타 광고 단위 (구매=${m.purchaseType ?? "없음"})`,
+      };
+      await prisma.adDailyStat.upsert({ where: { platform_adAccountId_statDate_level_entityId_breakdown_breakdownValue: where }, update: data, create: { ...where, brandId: job.brandId, source: "API", ...data } });
+    }
+    adNote = ` · 광고별 ${adRows.length}줄`;
+  } catch (e) {
+    adNote = ` · 광고별 숫자 실패: ${String((redact({ m: (e as Error).message }) as { m: string }).m).slice(0, 120)}`;
+  }
   await prisma.adAccount.update({ where: { id: account.id }, data: { freshness: "FRESH", lastSyncedAt: new Date() } });
-  await log(job.id, "info", `${start}~${end} 메타 캠페인 · 일별 ${n}줄 저장${types.size ? ` (구매 기준: ${[...types].join(", ")})` : ""}`);
+  await log(job.id, "info", `${start}~${end} 메타 캠페인 · 일별 ${n}줄 저장${adNote}${types.size ? ` (구매 기준: ${[...types].join(", ")})` : ""}`);
 }
 
 /**
@@ -269,8 +299,8 @@ export async function scheduleJobs(now = new Date()) {
 async function scheduleBackfill(c: { id: string; brandId: string }, kind: string) {
   const total = Number(process.env.BACKFILL_DAYS ?? 60);
   const today = seoulToday();
-  // 메타는 '클릭 · 조회 구매'를 받기 시작하면서 지난 기간을 한 번 더 받는다 (backfill3: 구매 0건인 날 처리를 고친 뒤)
-  const marker = `${kind}:${c.id}:${kind === "META_STATS" ? "backfill3" : "backfill"}`;
+  // 메타는 받는 숫자가 늘 때마다 지난 기간을 한 번 더 받는다 (backfill4: 광고별 숫자)
+  const marker = `${kind}:${c.id}:${kind === "META_STATS" ? "backfill4" : "backfill"}`;
   if (await prisma.syncJob.findFirst({ where: { dedupeKey: `${marker}:0` } })) return 0;
   let n = 0;
   for (let i = 0; i * 15 < total; i++) {

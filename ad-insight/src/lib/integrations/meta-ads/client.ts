@@ -59,6 +59,9 @@ export const INSIGHT_FIELDS = [
   "date_stop",
 ] as const;
 
+/** 광고 단위 (상품별 확인용: 광고 이름에 상품명이 들어 있음) */
+export const AD_INSIGHT_FIELDS = ["ad_id", "ad_name", ...INSIGHT_FIELDS] as const;
+
 export interface ActionStat {
   action_type: string;
   /** 기본 기여 기간(광고 세트 설정, 보통 클릭 후 7일 + 조회 후 1일)의 값 */
@@ -71,6 +74,8 @@ export interface ActionStat {
 /** 구매를 나눠 받을 기여 기간 (메타 문서: default = ["7d_click","1d_view"]) */
 export const ATTRIBUTION_WINDOWS = ["7d_click", "1d_view"] as const;
 export interface InsightRow {
+  ad_id?: string;
+  ad_name?: string;
   campaign_id?: string;
   campaign_name?: string;
   spend?: string;
@@ -191,13 +196,22 @@ export class MetaAdsClient {
   }
 
   /** 캠페인별 하루 성과 (since ~ until, until 포함). 여러 쪽이면 after 커서로 끝까지 */
-  async dailyCampaignInsights(since: string, until: string): Promise<InsightRow[]> {
+  dailyCampaignInsights(since: string, until: string): Promise<InsightRow[]> {
+    return this.dailyInsights("campaign", since, until);
+  }
+
+  /** 광고별 하루 성과 (같은 insights 조회, level=ad) */
+  dailyAdInsights(since: string, until: string): Promise<InsightRow[]> {
+    return this.dailyInsights("ad", since, until);
+  }
+
+  private async dailyInsights(level: "campaign" | "ad", since: string, until: string): Promise<InsightRow[]> {
     const path = `/${META_API_VERSION}/${this.accountId}/insights`;
     const base = {
-      level: "campaign",
+      level,
       time_range: JSON.stringify({ since, until }),
       time_increment: "1",
-      fields: INSIGHT_FIELDS.join(","),
+      fields: (level === "ad" ? AD_INSIGHT_FIELDS : INSIGHT_FIELDS).join(","),
       // 구매를 '클릭 후 7일' · '조회 후 1일'로 나눠 받는다. 각 값의 value 는 그대로 기본 기여 기간 값
       action_attribution_windows: JSON.stringify(ATTRIBUTION_WINDOWS),
       limit: "500",

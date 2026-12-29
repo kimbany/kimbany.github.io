@@ -292,6 +292,8 @@ model AdDailyStat {
   level         String
   entityId      String
   entityName    String
+  /// 광고 단위(level "ad") 줄일 때 그 광고가 속한 캠페인 이름 (메타)
+  parentName    String?
   /// 추가 분해 (기기 · 매체 · 시간대 · 연령 · 성별 · 게재위치). 없으면 ""
   breakdown     String         @default("")
   breakdownValue String        @default("")

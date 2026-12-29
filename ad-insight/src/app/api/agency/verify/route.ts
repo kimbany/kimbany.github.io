@@ -5,7 +5,11 @@ import { assertBrandAccess, requireRole } from "@/lib/auth/session";
 import { enhanceWithAi } from "@/lib/agency/ai";
 import { loadMetaFacts } from "@/lib/agency/meta-facts";
 import { parseMetaReport, verifyMetaReport } from "@/lib/agency/meta-report";
+import { loadPeriodFacts } from "@/lib/agency/period-facts";
+import { detectRange, verifyPeriodText } from "@/lib/agency/period-verify";
 import { verifyAgencyReport } from "@/lib/agency/verify";
+import { addDays, seoulToday } from "@/lib/data/period";
+import { expectedPlatforms } from "@/lib/data/summary";
 import { withErrors } from "@/lib/api/handler";
 import { loadVerificationFacts } from "@/lib/data/event-facts";
 import { extractReportText } from "@/lib/files/extract-text";
@@ -80,9 +84,53 @@ export const POST = withErrors(async (req: Request) => {
 
   const window =
     f.preStart && f.preEnd && f.postStart && f.postEnd ? { preStart: f.preStart, preEnd: f.preEnd, postStart: f.postStart, postEnd: f.postEnd } : undefined;
-  const facts = await loadVerificationFacts(f.brandId, window);
+  const brand = await prisma.brand.findUnique({ where: { id: f.brandId } });
+  // 메타 광고를 하는 브랜드이거나 행사(전 · 후) 비교가 없으면: 보고 기간의 실제 숫자로 문장마다 확인
+  const facts = expectedPlatforms(brand ?? undefined).includes("META") ? null : await loadVerificationFacts(f.brandId, window);
   step("facts");
-  if (!facts) return NextResponse.json({ error: "비교할 기간 데이터가 없어요. 이벤트를 등록하거나 비교 기간을 입력해 주세요." }, { status: 400 });
+  if (!facts?.comparison) {
+    const today = process.env.APP_TODAY ?? seoulToday();
+    let rangeFrom: "form" | "text" | "default" = "form";
+    let cur = f.postStart && f.postEnd && f.postStart <= f.postEnd ? { start: f.postStart, end: f.postEnd } : null;
+    if (!cur) {
+      cur = detectRange(text, today);
+      rangeFrom = cur ? "text" : "default";
+    }
+    if (!cur) {
+      // 지난주 월 ~ 일
+      const dow = new Date(`${today}T00:00:00Z`).getUTCDay();
+      const lastSun = addDays(today, -(dow === 0 ? 7 : dow));
+      cur = { start: addDays(lastSun, -6), end: lastSun };
+    }
+    const len = Math.round((Date.parse(cur.end) - Date.parse(cur.start)) / 86_400_000) + 1;
+    const prev = f.preStart && f.preEnd && f.preStart <= f.preEnd && rangeFrom === "form" ? { start: f.preStart, end: f.preEnd } : { start: addDays(cur.start, -len), end: addDays(cur.start, -1) };
+    const pf = await loadPeriodFacts(f.brandId, cur, prev, rangeFrom);
+    step("period facts");
+    const result = verifyPeriodText(text, pf);
+    let ai = null;
+    let aiError: string | null = null;
+    try {
+      ai = await enhanceWithAi(f.brandId, text, result);
+    } catch {
+      aiError = "AI 보충 설명을 만들지 못했어요. 규칙 기반 결과만 보여 드려요.";
+    }
+    const report = await prisma.agencyReport.create({
+      data: {
+        brandId: f.brandId,
+        title: f.title?.trim() || `대행사 설명 ${cur.start}~${cur.end}`,
+        inputType,
+        fileName,
+        extractedText: text.length > 200_000 ? `${text.slice(0, 200_000)}\n…(이하 생략: 보관용으로 앞부분만 저장)` : text,
+        periodStart: new Date(cur.start),
+        periodEnd: new Date(cur.end),
+        compareStart: new Date(prev.start),
+        compareEnd: new Date(prev.end),
+        verifications: { create: { result: JSON.parse(JSON.stringify({ ...result, ai, aiError })), provider: ai ? "rules+openai" : "rules" } },
+      },
+    });
+    await prisma.auditLog.create({ data: { userId: session.uid, action: "AGENCY_VERIFY", target: report.id, detail: { kind: "period" } } });
+    return NextResponse.json({ id: report.id });
+  }
 
   const result = verifyAgencyReport(text, facts);
   let ai = null;

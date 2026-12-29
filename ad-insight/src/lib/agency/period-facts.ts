@@ -1,0 +1,56 @@
+import "server-only";
+import { D, type Decimal } from "@/lib/calc/decimal";
+import { prisma } from "@/lib/db/client";
+import { activeSources } from "@/lib/data/mode";
+import { expectedPlatforms, getPeriodSummary } from "@/lib/data/summary";
+import type { AdNums, MetaAdFact, MetaSplit, PeriodFacts, PeriodSide } from "./period-verify";
+
+const KEY = { NAVER_SA: "sa", NAVER_GFA: "gfa", META: "meta" } as const;
+
+async function side(brandId: string, start: string, end: string, platforms: PeriodFacts["platforms"]): Promise<PeriodSide> {
+  const [s, metaRows] = await Promise.all([
+    getPeriodSummary([brandId], { start, end }),
+    platforms.includes("META")
+      ? prisma.adDailyStat.findMany({ where: { brandId, platform: "META", level: "campaign", breakdown: "", statDate: { gte: new Date(start), lte: new Date(end) } } })
+      : Promise.resolve([]),
+  ]);
+  const ads: PeriodSide["ads"] = {};
+  for (const k of platforms) {
+    const m = s[KEY[k]];
+    const ok = m.spend.value !== null;
+    const v = (x: { value: Decimal | null }) => x.value ?? D(0);
+    ads[k] = ok ? { spend: v(m.spend), revenue: v(m.conversionRevenue), purchases: v(m.conversions), clicks: v(m.clicks), impressions: v(m.impressions) } : null;
+  }
+  let metaSplit: MetaSplit | null = null;
+  if (metaRows.length && metaRows.every((r) => r.clickConversions != null && r.viewConversions != null)) {
+    const add = (k: "clickConversions" | "clickRevenue" | "viewConversions" | "viewRevenue") => metaRows.reduce((a, r) => a.plus(D(String(r[k] ?? 0))), D(0));
+    metaSplit = { clickPurchases: add("clickConversions"), clickValue: add("clickRevenue"), viewPurchases: add("viewConversions"), viewValue: add("viewRevenue") };
+  }
+  return { start, end, ads, store: { sales: s.store.grossSales.value, orders: s.store.paymentCount.value, visits: s.store.visits.value }, metaSplit };
+}
+
+/** 보고 기간 · 비교 기간의 실제 숫자 (광고 · 자사몰) + 메타 광고별 합계 */
+export async function loadPeriodFacts(
+  brandId: string,
+  cur: { start: string; end: string },
+  prev: { start: string; end: string },
+  rangeFrom: PeriodFacts["rangeFrom"],
+): Promise<PeriodFacts> {
+  const brand = await prisma.brand.findUnique({ where: { id: brandId } });
+  const platforms = expectedPlatforms(brand ?? undefined);
+  const [c, p, adRows] = await Promise.all([
+    side(brandId, cur.start, cur.end, platforms),
+    side(brandId, prev.start, prev.end, platforms),
+    prisma.adDailyStat.findMany({
+      where: { brandId, platform: "META", level: "ad", breakdown: "", statDate: { gte: new Date(cur.start), lte: new Date(cur.end) }, source: { in: activeSources() } },
+    }),
+  ]);
+  const by = new Map<string, MetaAdFact>();
+  for (const r of adRows) {
+    const a = by.get(r.entityId) ?? { name: r.entityName, campaign: r.parentName ?? null, spend: D(0), revenue: D(0), purchases: D(0), clicks: D(0), impressions: D(0) };
+    const add = (x: Decimal, y: unknown) => x.plus(D(String(y ?? 0)));
+    const n: AdNums = { spend: add(a.spend, r.spend), revenue: add(a.revenue, r.conversionRevenue), purchases: add(a.purchases, r.conversions), clicks: add(a.clicks, r.clicks), impressions: add(a.impressions, r.impressions) };
+    by.set(r.entityId, { ...a, ...n });
+  }
+  return { brandName: brand?.name ?? brandId, platforms, cur: c, prev: p, metaAds: [...by.values()], rangeFrom };
+}

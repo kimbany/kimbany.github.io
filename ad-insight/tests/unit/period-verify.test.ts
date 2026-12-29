@@ -1,0 +1,82 @@
+import { describe, expect, it } from "vitest";
+import { D } from "@/lib/calc/decimal";
+import { detectRange, type PeriodFacts, productTokens, verifyPeriodText } from "@/lib/agency/period-verify";
+
+const ad = (name: string, spend: number, revenue: number, purchases = 5) => ({ name, campaign: "[자사몰] 전환_전체상품", spend: D(spend), revenue: D(revenue), purchases: D(purchases), clicks: D(100), impressions: D(5000) });
+function facts(over: Partial<PeriodFacts> = {}): PeriodFacts {
+  return {
+    brandName: "몽프루이",
+    platforms: ["META"],
+    rangeFrom: "text",
+    cur: {
+      start: "2026-12-14",
+      end: "2026-12-20",
+      ads: { META: { spend: D(1_000_000), revenue: D(700_000), purchases: D(30), clicks: D(1000), impressions: D(40000) } },
+      store: { sales: D(2_000_000), orders: D(60), visits: D(5000) },
+      metaSplit: { clickPurchases: D(20), clickValue: D(450_000), viewPurchases: D(10), viewValue: D(250_000) },
+    },
+    prev: {
+      start: "2026-12-07",
+      end: "2026-12-13",
+      ads: { META: { spend: D(800_000), revenue: D(640_000), purchases: D(25), clicks: D(900), impressions: D(35000) } },
+      store: { sales: D(1_950_000), orders: D(58), visits: D(4800) },
+      metaSplit: null,
+    },
+    metaAds: [ad("[전환] 261210_감홍사과_01", 400_000, 352_000), ad("[전환] 261212_감홍사과_02", 240_000, 211_200), ad("[전환] 261216_샤인머스켓_01", 500_000, 320_000)],
+    ...over,
+  };
+}
+
+describe("대행사 글 → 보고 기간 실제 숫자로 확인", () => {
+  it("글에서 기간을 찾는다", () => {
+    expect(detectRange("12/14~12/20 주간 리포트", "2026-12-29")).toEqual({ start: "2026-12-14", end: "2026-12-20" });
+    expect(detectRange("12월 14일 ~ 20일 성과", "2026-12-29")).toEqual({ start: "2026-12-14", end: "2026-12-20" });
+    expect(detectRange("2026-11-30 ~ 2026-12-06", "2026-12-29")).toEqual({ start: "2026-11-30", end: "2026-12-06" });
+    // 올해 1월에 12월 이야기를 하면 작년
+    expect(detectRange("12/14~12/20", "2027-01-05")).toEqual({ start: "2026-12-14", end: "2026-12-20" });
+    expect(detectRange("ROAS 88% 입니다", "2026-12-29")).toBeNull();
+  });
+
+  it("광고 이름에서 상품명 후보를 뽑는다", () => {
+    expect(productTokens(["[전환] 261120_시나노골드_02", "[트래픽] 261126_블랙프라이데이_01", "[전환] 261116_샤인머스켓01_선물용"])).toEqual(expect.arrayContaining(["시나노골드", "블랙프라이데이"]));
+    expect(productTokens(["[전환] 261120_시나노골드_02"])).not.toContain("전환");
+  });
+
+  it("상품별: '감홍사과 : 약 64만원 / ROAS 88%' → 광고 이름에 감홍사과가 든 광고 합계와 대조", () => {
+    const r = verifyPeriodText("감홍사과 : 약 64만원 / ROAS 88%", facts());
+    const c = r.claims[0];
+    expect(c.verdict).toBe("MATCH");
+    expect(c.checked).toContain("감홍사과");
+    expect(c.actual.join(" ")).toContain("광고비 640,000원");
+  });
+
+  it("숫자가 다르면 계산 오류, 조금 다르면 집계 기준 차이", () => {
+    const r = verifyPeriodText("샤인머스켓 : 약 50만원 / ROAS 64%\n홍시 : 약 49만원 / ROAS 70%\n메타 광고비 1,050,000원", facts());
+    expect(r.claims[0].verdict).toBe("MATCH");
+    // 홍시는 광고가 없음 → 확인 불가
+    expect(r.claims[1].verdict).toBe("UNVERIFIABLE");
+    expect(r.claims[1].actual.join(" ")).toContain("광고 이름에 '홍시'");
+    expect(r.claims[2].verdict).toBe("BASIS_DIFF");
+    expect(verifyPeriodText("메타 광고비 150만원", facts()).claims[0].verdict).toBe("CALC_ERROR");
+  });
+
+  it("전 기간 대비 변화: 방향이 반대면 계산 오류", () => {
+    expect(verifyPeriodText("광고비는 전주 대비 25% 증가했습니다", facts()).claims[0].verdict).toBe("MATCH");
+    expect(verifyPeriodText("자사몰 매출이 지난주보다 20% 감소했습니다", facts()).claims[0].verdict).toBe("CALC_ERROR");
+  });
+
+  it("메타 ROAS 는 클릭만 친 값도 같이, 큰 그림 점검 · 표", () => {
+    const r = verifyPeriodText("메타 ROAS 70% 입니다. 신규 소재 덕분에 매출이 크게 늘었습니다.", facts());
+    expect(r.claims[0].verdict).toBe("MATCH");
+    expect(r.claims[0].actual.join(" ")).toContain("클릭해서 산 것만 치면 ROAS 45%");
+    expect(r.checks.map((c) => c.key)).toEqual(expect.arrayContaining(["click-vs-view", "spend-vs-sales", "causal"]));
+    expect(r.attribution?.total.clickPurchases).toBe("20");
+    expect(r.mustWatch[0].title).toContain("ROAS 70%");
+  });
+
+  it("숫자가 없으면 확인할 것이 없다고 알려 준다", () => {
+    const r = verifyPeriodText("이번 주도 열심히 운영했습니다.", facts({ rangeFrom: "default" }));
+    expect(r.claims).toHaveLength(0);
+    expect(r.omittedNegatives.join(" ")).toContain("지난주");
+  });
+});
