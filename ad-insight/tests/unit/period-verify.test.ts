@@ -74,6 +74,29 @@ describe("대행사 글 → 보고 기간 실제 숫자로 확인", () => {
     expect(r.mustWatch[0].title).toContain("ROAS 70%");
   });
 
+  it("네이버 광고 브랜드는 메타를 찾지 않고, 캠페인 이름 · 스마트스토어 상품 매출로 확인한다", () => {
+    const naver = facts({
+      platforms: ["NAVER_SA", "NAVER_GFA"],
+      metaAds: [],
+      cur: {
+        start: "2026-12-14",
+        end: "2026-12-20",
+        ads: { NAVER_SA: { spend: D(300_000), revenue: D(900_000), purchases: D(40), clicks: D(800), impressions: D(20000) }, NAVER_GFA: { spend: D(200_000), revenue: D(300_000), purchases: D(10), clicks: D(500), impressions: D(90000) } },
+        store: { sales: D(3_000_000), orders: D(90), visits: D(7000) },
+        metaSplit: null,
+      },
+      naverCampaigns: [{ name: "레몬_파워링크", platform: "NAVER_SA", spend: D(70_000), revenue: D(210_000), purchases: D(9), clicks: D(100), impressions: D(3000) }],
+      productSales: [{ name: "귤타민 사과 비타민 30포", sales: D(290_000), orders: D(12) }],
+    });
+    const r = verifyPeriodText("○총 지출 : 약 50만원\n사과 : 약 29만원\n배 : 약 12만원\n레몬 : 약 7만원", naver);
+    expect(r.claims.map((c) => c.verdict)).toEqual(["MATCH", "MATCH", "UNVERIFIABLE", "MATCH"]);
+    expect(r.claims[1].actual.join(" ")).toContain("실제 상품 매출(스마트스토어)");
+    expect(r.claims[3].actual.join(" ")).toContain("광고비 70,000원");
+    const why = r.claims[2].actual.join(" ");
+    expect(why).not.toContain("메타");
+    expect(why).toContain("네이버 광고 캠페인 이름에 '배'가 없어요");
+  });
+
   it("숫자가 없으면 확인할 것이 없다고 알려 준다", () => {
     const r = verifyPeriodText("이번 주도 열심히 운영했습니다.", facts({ rangeFrom: "default" }));
     expect(r.claims).toHaveLength(0);

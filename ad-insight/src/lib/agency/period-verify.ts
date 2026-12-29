@@ -43,6 +43,10 @@ export interface PeriodFacts {
   prev: PeriodSide;
   /** 메타 광고별 합계 (보고 기간). 광고 이름에 상품명이 들어 있어 상품별 확인에 쓴다 */
   metaAds: MetaAdFact[];
+  /** 네이버 광고(검색광고 · GFA) 캠페인별 합계 (보고 기간). 캠페인 이름으로 상품을 찾는다 */
+  naverCampaigns?: (AdNums & { name: string; platform: AdPlatformKey })[];
+  /** 스마트스토어 상품별 실제 매출 (보고 기간, 커머스 API 주문) */
+  productSales?: { name: string; sales: Decimal; orders: Decimal }[];
   rangeFrom: "form" | "text" | "default";
 }
 
@@ -228,13 +232,42 @@ interface Scope {
   /** 상품별일 때 묶은 광고 이름 */
   adNames?: string[];
   meta: boolean;
+  /** 상품별일 때 그 상품의 실제 매출 (스마트스토어) */
+  productSales?: { sales: Decimal; orders: Decimal; names: string[] };
 }
 function scopeFor(f: PeriodFacts, side: PeriodSide, channel: Channel, product: string | null): Scope {
   if (product) {
-    const hit = f.metaAds.filter((a) => a.name.replace(/\s/g, "").includes(product.replace(/\s/g, "")));
-    if (!f.metaAds.length) return { label: `'${product}'`, ads: null, why: "메타 광고별 숫자가 아직 없어요 (다음 자동 수집 뒤 다시 검증해 주세요).", meta: true };
-    if (!hit.length) return { label: `'${product}'`, ads: null, why: `메타 광고 이름에 '${product}'가 들어간 광고가 없어요. 대행사가 쓴 상품 이름과 광고 이름이 다를 수 있어요.`, meta: true };
-    return { label: `메타 광고 중 이름에 '${product}'가 들어간 ${hit.length}개`, ads: hit.reduce<AdNums>((a, b) => addAd(a, b), ZERO), adNames: hit.map((h) => h.name), meta: true };
+    const key = product.replace(/\s/g, "");
+    const has = (name: string) => name.replace(/\s/g, "").includes(key);
+    const runsMeta = f.platforms.includes("META") && channel !== "SA" && channel !== "GFA";
+    const naverOk = (p: AdPlatformKey) => f.platforms.includes(p) && (channel === "ALL" || (channel === "SA" && p === "NAVER_SA") || (channel === "GFA" && p === "NAVER_GFA"));
+    const metaHit = runsMeta ? f.metaAds.filter((a) => has(a.name)) : [];
+    const naverHit = (f.naverCampaigns ?? []).filter((c) => naverOk(c.platform) && has(c.name));
+    const salesHit = (f.productSales ?? []).filter((p) => has(p.name));
+    const hits = [...metaHit, ...naverHit];
+    const productSales = salesHit.length
+      ? { sales: salesHit.reduce((a, b) => a.plus(b.sales), D(0)), orders: salesHit.reduce((a, b) => a.plus(b.orders), D(0)), names: salesHit.map((p) => p.name) }
+      : undefined;
+    const parts = [
+      ...(metaHit.length ? [`메타 광고 ${metaHit.length}개`] : []),
+      ...(naverHit.length ? [`네이버 캠페인 ${naverHit.length}개`] : []),
+      ...(productSales ? [`스마트스토어 상품 ${salesHit.length}개`] : []),
+    ];
+    if (!hits.length && !productSales) {
+      const why: string[] = [];
+      if (runsMeta) why.push(f.metaAds.length ? `메타 광고 이름에 '${product}'가 없어요` : "메타 광고별 숫자가 아직 없어요 (다음 자동 수집 뒤 다시 검증해 주세요)");
+      if (f.platforms.some((p) => p !== "META" && naverOk(p))) why.push((f.naverCampaigns ?? []).length ? `네이버 광고 캠페인 이름에 '${product}'가 없어요` : "네이버 광고 캠페인 숫자가 이 기간에 없어요");
+      why.push((f.productSales ?? []).length ? `스마트스토어 상품 이름에도 '${product}'가 없어요` : "상품별 매출(스마트스토어 주문)이 이 기간에 없어요");
+      return { label: `'${product}'`, ads: null, why: `${why.join(" · ")}. 대행사가 쓴 이름과 광고 · 상품 이름이 다를 수 있어요.`, meta: runsMeta };
+    }
+    return {
+      label: `이름에 '${product}'가 들어간 ${parts.join(" · ")}`,
+      ads: hits.length ? hits.reduce<AdNums>((a, b) => addAd(a, b), ZERO) : null,
+      why: hits.length ? undefined : `'${product}'라는 이름의 광고(캠페인)는 없어요. 상품 매출만 확인했어요.`,
+      adNames: [...hits.map((h) => h.name), ...salesHit.map((p) => p.name)],
+      meta: metaHit.length > 0 && !naverHit.length,
+      productSales,
+    };
   }
   const pick = (k: AdPlatformKey): Scope => {
     const v = side.ads[k];
@@ -255,9 +288,9 @@ function actualOf(metric: Metric, s: Scope, side: PeriodSide): Calc | null {
   const store = (v: Decimal | null) => (v === null ? null : ({ ok: true, value: v } as Calc));
   switch (metric) {
     case "SALES":
-      return store(side.store.sales);
+      return s.productSales ? store(s.productSales.sales) : store(side.store.sales);
     case "ORDERS":
-      return store(side.store.orders);
+      return s.productSales ? store(s.productSales.orders) : store(side.store.orders);
     case "VISITS":
       return store(side.store.visits);
   }
@@ -313,7 +346,7 @@ export function verifyPeriodText(text: string, f: PeriodFacts): VerificationResu
   const omitted: string[] = [];
   const curLabel = rangeLabel(f.cur.start, f.cur.end);
   const prevLabel = rangeLabel(f.prev.start, f.prev.end);
-  const tokens = productTokens(f.metaAds.map((a) => a.name));
+  const tokens = productTokens([...(f.platforms.includes("META") ? f.metaAds.map((a) => a.name) : []), ...(f.naverCampaigns ?? []).map((c) => c.name)]);
   const causalSentences: string[] = [];
 
   splitSentences(text).forEach((sentence, idx) => {
@@ -359,25 +392,29 @@ export function verifyPeriodText(text: string, f: PeriodFacts): VerificationResu
         continue;
       }
       if (s.metric === "MONEY") {
-        // 무엇의 금액인지 안 적힌 경우: 광고비 · 광고 매출 중 가까운 쪽
+        // 무엇의 금액인지 안 적힌 경우: 광고비 · 광고 매출 · (상품이면) 실제 상품 매출 중 가까운 쪽
+        const cands: [string, Decimal][] = [];
         const sp = actualOf("SPEND", scope, f.cur);
         const rv = actualOf("AD_REVENUE", scope, f.cur);
-        if (!sp?.ok || !rv?.ok) {
+        if (sp?.ok) cands.push(["광고비", sp.value]);
+        if (rv?.ok) cands.push(["광고 매출", rv.value]);
+        if (scope.productSales) cands.push(["실제 상품 매출(스마트스토어)", scope.productSales.sales]);
+        if (!cands.length) {
           verdicts.push("UNVERIFIABLE");
           actual.push(`${s.raw}: ${scope.why ?? "비교할 숫자가 없어요."}`);
           continue;
         }
-        const best = Math.abs(sp.value.toNumber() - s.value) <= Math.abs(rv.value.toNumber() - s.value) ? (["SPEND", sp.value] as const) : (["AD_REVENUE", rv.value] as const);
-        const v = judge({ ...s, metric: best[0] }, best[1], rough, false);
-        verdicts.push(v === "MATCH" ? "MATCH" : v);
-        actual.push(`${s.raw} (무엇의 금액인지 안 적혀 있어요): 광고비 ${won(sp.value)} · 광고 매출 ${won(rv.value)} → ${METRIC_NAME[best[0]].split("(")[0]}와 ${v === "MATCH" ? "같아요" : "차이가 있어요"}`);
-        if (v !== "MATCH") notes.push("금액이 광고비인지 광고 매출인지 적어 달라고 하면 확인이 쉬워요.");
+        const best = cands.reduce((a, b) => (Math.abs(b[1].toNumber() - s.value) < Math.abs(a[1].toNumber() - s.value) ? b : a));
+        const v = judge(s, best[1], rough, false);
+        verdicts.push(v);
+        actual.push(`${s.raw} (무엇의 금액인지 안 적혀 있어요): ${cands.map(([n, x]) => `${n} ${won(x)}`).join(" · ")} → ${best[0]}와 ${v === "MATCH" ? "같아요" : "가장 가깝지만 차이가 있어요"}`);
+        if (v !== "MATCH") notes.push("금액이 광고비인지 매출인지 적어 달라고 하면 확인이 쉬워요.");
         continue;
       }
       const a = actualOf(s.metric, scope, f.cur);
       if (!a) {
         verdicts.push("UNVERIFIABLE");
-        actual.push(`${METRIC_NAME[s.metric]}: ${["SALES", "ORDERS", "VISITS"].includes(s.metric) ? "자사몰 숫자가 이 기간에 다 있지 않아요." : (scope.why ?? "비교할 숫자가 없어요.")}`);
+        actual.push(`${METRIC_NAME[s.metric]}: ${["SALES", "ORDERS", "VISITS"].includes(s.metric) ? "스토어(자사몰) 숫자가 이 기간에 다 있지 않아요." : (scope.why ?? "비교할 숫자가 없어요.")}`);
         continue;
       }
       if (!a.ok) {
@@ -530,8 +567,10 @@ export function verifyPeriodText(text: string, f: PeriodFacts): VerificationResu
   const basis = [
     `보고 기간 ${curLabel}, 비교 기간 ${prevLabel}`,
     ...f.platforms.map((k) => `${AD_PLATFORM_LABEL[k]}: ${f.cur.ads[k] ? "사이트에 들어온 숫자(API · 업로드)" : "이 기간 숫자 없음"}`),
-    "자사몰: 결제 완료 주문 · 결제금액 · 방문 (카페24 · 스마트스토어)",
-    ...(f.metaAds.length ? [`메타 광고별 숫자 ${f.metaAds.length}개 (상품별 확인은 광고 이름에 상품명이 들어 있는지로 묶음)`] : []),
+    "스토어 · 자사몰: 결제 완료 주문 · 결제금액 · 방문 (카페24 · 스마트스토어)",
+    ...(f.platforms.includes("META") && f.metaAds.length ? [`메타 광고별 숫자 ${f.metaAds.length}개 (상품별 확인은 광고 이름에 상품명이 들어 있는지로 묶음)`] : []),
+    ...((f.naverCampaigns ?? []).length ? [`네이버 광고 캠페인 ${f.naverCampaigns!.length}개 (상품별 확인은 캠페인 이름으로 묶음)`] : []),
+    ...((f.productSales ?? []).length ? [`스마트스토어 상품 ${f.productSales!.length}개의 실제 매출 (주문 기준)`] : []),
   ];
   return { attribution, headline, summaryEasy, claims, checks, mustWatch, omittedNegatives: omitted, asks, basis, provider: "rules" };
 }
