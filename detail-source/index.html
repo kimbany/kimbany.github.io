@@ -83,6 +83,9 @@ textarea { display: block; resize: vertical; font-size: 13px; word-break: break-
 .bar h2 { margin: 0 auto 0 0; font-size: 15px; }
 .scroll { height: 440px; overflow: auto; border-radius: 0 0 12px 12px; }
 #code { width: 100%; padding: 12px; border: 0; resize: none; background: transparent; font: 12.5px/1.6 ui-monospace, Consolas, Menlo, monospace; word-break: normal; white-space: pre; }
+#code:focus-visible { outline-offset: -2px; }
+#codeNote { margin: 0; padding: 8px 12px; border-bottom: 1px solid var(--border); }
+#codeNote:empty { display: none; }
 #preview { background: #fff; color: #555; }
 #preview img { display: block; max-width: 100%; margin: 0 auto; }
 #preview .empty, #preview .missing { margin: 0; padding: 28px 16px; text-align: center; }
@@ -131,10 +134,13 @@ textarea { display: block; resize: vertical; font-size: 13px; word-break: break-
     <section class="pane" aria-labelledby="codeTitle">
         <div class="bar">
             <h2 id="codeTitle">소스</h2>
-            <button class="btn" type="button" id="save" disabled>.txt로 저장</button>
+            <button class="btn" type="button" id="reset" hidden>수정 취소</button>
+            <button class="btn" type="button" id="save" disabled>.txt 저장</button>
+            <button class="btn" type="button" id="saveHtml" disabled>.html 저장</button>
             <button class="btn main" type="button" id="copy" disabled>복사하기</button>
         </div>
-        <textarea id="code" class="scroll" readonly spellcheck="false" aria-labelledby="codeTitle" placeholder="이미지 링크를 넣으면 소스가 여기에 만들어집니다."></textarea>
+        <p class="note" id="codeNote" role="status"></p>
+        <textarea id="code" class="scroll" autocomplete="off" spellcheck="false" aria-labelledby="codeTitle" placeholder="이미지 링크를 넣으면 소스가 여기에 만들어집니다."></textarea>
     </section>
 
     <section class="pane" aria-labelledby="previewTitle">
@@ -279,20 +285,35 @@ textarea { display: block; resize: vertical; font-size: 13px; word-break: break-
         }
         return nodes[url];
     }
-    function showPreview(urls) {
-        var box = $('preview');
-        if (!urls.length) {
+    // 소스를 그대로 그린다. 직접 고친 소스도 들어오므로 실행되는 것은 걷어낸다.
+    var shown = null;
+    function showPreview(html) {
+        if (html === shown) return;
+        shown = html;
+        var box = $('preview'), top = box.scrollTop;
+        if (!html.trim()) {
             var p = document.createElement('p');
             p.className = 'empty';
-            p.textContent = '이미지 링크를 넣으면 상세페이지가 여기에 보입니다.';
+            p.textContent = link ? '소스가 비어 있습니다.' : '이미지 링크를 넣으면 상세페이지가 여기에 보입니다.';
             box.replaceChildren(p);
             return;
         }
-        var want = urls.map(node);
-        var same = box.children.length === want.length && want.every(function (n, i) { return box.children[i] === n; });
-        if (same) return;
-        var top = box.scrollTop;
-        box.replaceChildren.apply(box, want);
+        var body = new DOMParser().parseFromString(html, 'text/html').body, used = {};
+        body.querySelectorAll('script,style,link,meta,base,iframe,object,embed,form').forEach(function (el) { el.remove(); });
+        body.querySelectorAll('*').forEach(function (el) {
+            Array.from(el.attributes).forEach(function (at) {
+                if (/^on/i.test(at.name) || /^\s*javascript:/i.test(at.value) || at.name === 'id') el.removeAttribute(at.name);
+            });
+            if (el.tagName === 'A') { el.target = '_blank'; el.rel = 'noopener'; }
+        });
+        body.querySelectorAll('img').forEach(function (img) {
+            var url = img.getAttribute('src') || '';
+            var plain = Array.from(img.attributes).every(function (at) { return at.name === 'src' || at.name === 'alt'; });
+            if (!plain || !url || used[url]) return;
+            used[url] = true;
+            img.replaceWith(node(url));
+        });
+        box.replaceChildren.apply(box, Array.from(body.childNodes));
         box.scrollTop = top;
     }
 
@@ -337,16 +358,35 @@ textarea { display: block; resize: vertical; font-size: 13px; word-break: break-
         check(url).then(function () { if (el.dataset.url === url) showState(el, url); });
     }
 
+    var made = '';        // 설정으로 만든 소스
+    var edited = false;   // 사용자가 소스를 직접 고쳤는지
+    function showEdited(changed) {
+        $('reset').hidden = !edited;
+        $('reset').textContent = changed ? '설정대로 다시 만들기' : '수정 취소';
+        $('codeNote').className = changed ? 'note bad' : 'note';
+        $('codeNote').textContent = !edited ? '' : changed
+            ? '바꾼 설정이 아직 소스에 들어가지 않았습니다. 다시 만들면 직접 수정한 내용은 지워집니다.'
+            : '직접 수정한 소스입니다. 복사와 저장에 그대로 들어갑니다.';
+    }
+    function showOutput() {
+        var html = $('code').value;
+        $('copy').disabled = $('save').disabled = $('saveHtml').disabled = !html.trim();
+        showPreview(html);
+    }
+    function dropEdit() { edited = false; showEdited(false); }
+
     function renderOutput(list) {
         var b = brand();
         var details = link ? list.map(function (n) { return urlOf(n, typeOf(n)); }) : [];
-        var ready = details.length > 0;
-        $('code').value = ready ? source(b, details) : '';
-        $('copy').disabled = $('save').disabled = !ready;
-        showPreview(ready ? [].concat(
-            COMMON.map(function (p) { return HOST + p; }),
-            b.banners.map(function (p) { return HOST + p; }),
-            details, HOST + b.footer) : []);
+        var next = details.length ? source(b, details) : '';
+        if (edited) {
+            // 직접 고친 소스는 덮어쓰지 않는다
+            if (next) showEdited(next !== made);
+        } else {
+            made = next;
+            $('code').value = next;
+        }
+        showOutput();
         var other = link && Object.values(BRANDS).find(function (x) { return x !== b && link.prefix.indexOf('/' + x.folder + '/') >= 0; });
         $('brandNote').textContent = other ? '링크는 ' + other.name + ' 폴더(' + other.folder + ')입니다. 브랜드를 확인해 주세요.' : '';
     }
@@ -370,6 +410,7 @@ textarea { display: block; resize: vertical; font-size: 13px; word-break: break-
         if (link) {
             if (!before || before.prefix !== link.prefix) {
                 types = {};
+                dropEdit();
                 $('first').value = Math.min(link.number, 1);
                 $('last').value = Math.max(link.number, 1);
                 Object.keys(BRANDS).forEach(function (k) {
@@ -403,8 +444,19 @@ textarea { display: block; resize: vertical; font-size: 13px; word-break: break-
     $('detect').addEventListener('click', function () {
         // 방금 올린 이미지도 잡히도록 '없음'과 불러오기 실패 기록을 지운다
         Object.keys(known).forEach(function (u) { if (!known[u]) { delete known[u]; delete nodes[u]; } });
+        shown = null;
         detect();
     });
+
+    var typing;
+    $('code').addEventListener('input', function () {
+        var was = edited;
+        edited = $('code').value !== made;
+        if (edited !== was) { showEdited(false); if (!edited) renderOutput(range()); }
+        clearTimeout(typing);
+        typing = setTimeout(showOutput, 400);
+    });
+    $('reset').addEventListener('click', function () { dropEdit(); renderOutput(range()); });
 
     function flash(btn, text) {
         if (!btn.dataset.label) btn.dataset.label = btn.textContent;
@@ -418,14 +470,17 @@ textarea { display: block; resize: vertical; font-size: 13px; word-break: break-
         catch (e) { $('code').select(); ok = document.execCommand('copy'); }
         flash($('copy'), ok ? '복사했습니다' : '복사 실패');
     });
-    $('save').addEventListener('click', function () {
+    function save(btn, ext, mime, head) {
         var a = document.createElement('a');
-        a.href = URL.createObjectURL(new Blob([$('code').value], { type: 'text/plain;charset=utf-8' }));
-        a.download = (link.prefix.split('/').pop().replace(/[_-]+$/, '') || 'detail') + '.txt';
+        a.href = URL.createObjectURL(new Blob([head + $('code').value], { type: mime + ';charset=utf-8' }));
+        a.download = ((link ? link.prefix : '').split('/').pop().replace(/[_-]+$/, '') || 'detail') + '.' + ext;
         a.click();
         setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
-        flash($('save'), '저장했습니다');
-    });
+        flash(btn, '저장했습니다');
+    }
+    $('save').addEventListener('click', function () { save($('save'), 'txt', 'text/plain', ''); });
+    // BOM: 저장한 파일을 브라우저로 바로 열어도 한글이 깨지지 않게 한다
+    $('saveHtml').addEventListener('click', function () { save($('saveHtml'), 'html', 'text/html', '\uFEFF'); });
 
     render();
 })();
