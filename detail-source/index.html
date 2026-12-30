@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>상세페이지 소스 만들기</title>
+<style>
+:root {
+    --bg: #f5f6f8; --surface: #fff; --border: #dfe2e7; --text: #16181d; --muted: #646a74;
+    --accent: #3b6cf6; --on-accent: #fff; --bad: #c93a32; --ok: #1c8450; --soft: #eceef2;
+}
+@media (prefers-color-scheme: dark) {
+    :root {
+        --bg: #0e1015; --surface: #171a21; --border: #2c313b; --text: #e8eaee; --muted: #9aa1ad;
+        --accent: #7ba0ff; --on-accent: #0e1015; --bad: #ff8a82; --ok: #62cf98; --soft: #222630;
+    }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+    margin: 0; background: var(--bg); color: var(--text); line-height: 1.5; font-size: 14px;
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Segoe UI", "Malgun Gothic", sans-serif;
+    word-break: keep-all;
+}
+button, input, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: default; opacity: .45; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+header { padding: 20px 20px 0; }
+h1 { margin: 0; font-size: 21px; letter-spacing: -.02em; }
+header a { color: var(--muted); font-size: 13px; }
+
+main { display: grid; gap: 16px; padding: 16px 20px 32px; grid-template-columns: minmax(0, 1fr); }
+section { min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
+@media (min-width: 900px) {
+    main { grid-template-columns: 340px minmax(0, 1fr); }
+    #settings { grid-row: span 2; align-self: start; }
+}
+@media (min-width: 1240px) {
+    body { height: 100vh; display: flex; flex-direction: column; }
+    main { flex: 1; min-height: 0; grid-template-columns: 340px minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+    #settings { grid-row: auto; align-self: stretch; overflow: auto; }
+    main .pane { display: flex; flex-direction: column; }
+    main .pane .scroll { flex: 1; height: auto; min-height: 0; }
+}
+
+#settings { padding: 16px; }
+.field { margin-bottom: 18px; }
+.label { display: block; margin-bottom: 6px; font-weight: 650; }
+input[type=number], textarea { width: 100%; padding: 9px 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; }
+textarea { display: block; resize: vertical; font-size: 13px; word-break: break-all; }
+.note { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
+.note.bad { color: var(--bad); }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+.seg { display: inline-flex; padding: 3px; background: var(--soft); border-radius: 9px; }
+.seg.wide { display: flex; }
+.seg label { position: relative; flex: 1; }
+.seg input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.seg span { display: block; padding: 4px 13px; border-radius: 7px; text-align: center; color: var(--muted); }
+.seg.wide span { padding: 7px 12px; }
+.seg input:checked + span { background: var(--accent); color: var(--on-accent); font-weight: 650; }
+.seg input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.btn { padding: 7px 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; white-space: nowrap; }
+.btn:hover:not(:disabled) { border-color: var(--accent); }
+.btn.main { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 650; }
+.bulk { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+.bulk .label { margin: 0 auto 0 0; }
+.bulk .btn { padding: 3px 9px; font-size: 13px; }
+
+#rows { list-style: none; margin: 0; padding: 0; }
+#rows li { display: flex; align-items: center; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+#rows li:last-child { border: 0; }
+.num { width: 30px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.state { margin-left: auto; font-size: 13px; color: var(--muted); }
+.state.ok { color: var(--ok); }
+.state.no { color: var(--bad); font-weight: 650; }
+
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--border); min-height: 56px; }
+.bar h2 { margin: 0 auto 0 0; font-size: 15px; }
+.scroll { height: 440px; overflow: auto; border-radius: 0 0 12px 12px; }
+#code { width: 100%; padding: 12px; border: 0; resize: none; background: transparent; font: 12.5px/1.6 ui-monospace, Consolas, Menlo, monospace; word-break: normal; white-space: pre; }
+#preview { background: #fff; color: #555; }
+#preview img { display: block; max-width: 100%; margin: 0 auto; }
+#preview .empty, #preview .missing { margin: 0; padding: 28px 16px; text-align: center; }
+#preview .missing { margin: 8px; border: 1px dashed #c93a32; color: #b32d26; border-radius: 8px; word-break: break-all; }
+@media (max-width: 899px) { #preview { height: 75vh; } }
+</style>
+</head>
+<body>
+<header>
+    <h1>상세페이지 소스 만들기</h1>
+    <a href="../index.html">바로가기로 돌아가기</a>
+</header>
+<main>
+    <section id="settings" aria-label="설정">
+        <div class="field">
+            <label class="label" for="url">상세 이미지 링크 하나</label>
+            <textarea id="url" rows="4" spellcheck="false" placeholder="https://akcdn-dajoeun1.cafe24img.com/GY/Detail/Goldkiwi/GY_Goldkiwi_detail_01.jpg"></textarea>
+            <p class="note" id="urlNote" role="status"></p>
+        </div>
+        <div class="field">
+            <span class="label" id="brandLabel">브랜드</span>
+            <div class="seg wide" role="radiogroup" aria-labelledby="brandLabel">
+                <label><input type="radio" name="brand" value="G" checked><span>귤타민</span></label>
+                <label><input type="radio" name="brand" value="M"><span>몽프루이</span></label>
+            </div>
+            <p class="note bad" id="brandNote" role="status"></p>
+        </div>
+        <div class="field">
+            <div class="pair">
+                <div><label class="label" for="first">시작 번호</label><input id="first" type="number" min="0" max="999" value="1"></div>
+                <div><label class="label" for="last">마지막 번호</label><input id="last" type="number" min="0" max="999" value="1"></div>
+            </div>
+            <p class="note bad" id="rangeNote" role="status"></p>
+        </div>
+        <div id="types" hidden>
+            <div class="bulk">
+                <span class="label">번호별 형식</span>
+                <button class="btn" type="button" data-all="jpg">모두 jpg</button>
+                <button class="btn" type="button" data-all="gif">모두 gif</button>
+            </div>
+            <ul id="rows"></ul>
+            <button class="btn" type="button" id="detect" style="width:100%;margin-top:10px">번호와 형식 다시 찾기</button>
+        </div>
+    </section>
+
+    <section class="pane" aria-labelledby="codeTitle">
+        <div class="bar">
+            <h2 id="codeTitle">소스</h2>
+            <button class="btn" type="button" id="save" disabled>.txt로 저장</button>
+            <button class="btn main" type="button" id="copy" disabled>복사하기</button>
+        </div>
+        <textarea id="code" class="scroll" readonly spellcheck="false" aria-labelledby="codeTitle" placeholder="이미지 링크를 넣으면 소스가 여기에 만들어집니다."></textarea>
+    </section>
+
+    <section class="pane" aria-labelledby="previewTitle">
+        <div class="bar"><h2 id="previewTitle">미리보기</h2></div>
+        <div id="preview" class="scroll" tabindex="0" aria-labelledby="previewTitle"></div>
+    </section>
+</main>
+
+<script>
+(function () {
+    'use strict';
+
+    // ── 고정 배너: 배너가 바뀌면 여기만 고치면 된다 ──
+    var HOST = 'https://akcdn-dajoeun1.cafe24img.com';
+    var COMMON = ['/notice/notice_1.png', '/notice/notice_2.png', '/notice/notice_3.png'];
+    var BRANDS = {
+        G: { name: '귤타민', folder: 'GY', banners: ['/notice/G_notice_1.png', '/notice/G_notice_2.png'], footer: '/notice/notice_6.png' },
+        M: { name: '몽프루이', folder: 'MO', banners: ['/notice/M_notice_1.png', '/notice/M_notice_2.png'], footer: '/notice/notice_4.png' }
+    };
+    var MAX_IMAGES = 200;
+
+    var $ = function (id) { return document.getElementById(id); };
+    var link = null;      // { prefix, width, number, ext }
+    var types = {};       // 번호 → 확장자
+    var known = {};       // 주소 → true(있음) / false(없음) / null(확인 못 함)
+    var pending = {};     // 주소 → 확인 중인 Promise
+    var nodes = {};       // 주소 → 미리보기 요소 (gif가 커서 다시 받지 않게 재사용)
+    var run = 0;          // 자동 찾기 순번 (링크가 바뀌면 이전 결과를 버린다)
+
+    function parse(text) {
+        var found = text.match(/https?:\/\/[^\s"'<>?#]+/);
+        var m = found && found[0].match(/^(.*?)(\d{1,3})\.([A-Za-z]+)$/);
+        return m ? { prefix: m[1], width: m[2].length, number: +m[2], ext: m[3] } : null;
+    }
+    function pad(n) { return String(n).padStart(link.width, '0'); }
+    function urlOf(n, ext) { return link.prefix + pad(n) + '.' + ext; }
+    function exts() {
+        return ['jpg', 'gif'].indexOf(link.ext) < 0 ? ['jpg', 'gif', link.ext] : ['jpg', 'gif'];
+    }
+    function typeOf(n) { return types[n] || (exts().length > 2 ? link.ext : 'jpg'); }
+    function brand() { return BRANDS[document.querySelector('[name=brand]:checked').value]; }
+
+    function range() {
+        var a = $('first').valueAsNumber, b = $('last').valueAsNumber;
+        var msg = '';
+        if (!Number.isInteger(a) || !Number.isInteger(b) || a < 0 || b < 0) msg = '번호를 0 이상의 숫자로 넣어 주세요.';
+        else if (b < a) msg = '마지막 번호가 시작 번호보다 작습니다.';
+        else if (b - a >= MAX_IMAGES) msg = '한 번에 ' + MAX_IMAGES + '장까지 만들 수 있습니다.';
+        $('rangeNote').textContent = msg;
+        var list = [];
+        if (!msg) for (var n = a; n <= b; n++) list.push(n);
+        return list;
+    }
+
+    // ── 서버에 이미지가 있는지 확인 (내려받지 않고 HEAD 요청만) ──
+    function check(url) {
+        if (known[url] === true || known[url] === false) return Promise.resolve(known[url]);
+        if (!pending[url]) {
+            pending[url] = fetch(url, { method: 'HEAD', cache: 'no-store' })
+                .then(function (r) { return r.ok ? true : (r.status === 404 ? false : null); }, function () { return null; })
+                .then(function (v) { known[url] = v; delete pending[url]; return v; });
+        }
+        return pending[url];
+    }
+
+    async function detect() {
+        var mine = ++run, list = exts(), hits = [], failed = false, misses = 0;
+        $('urlNote').className = 'note';
+        $('urlNote').textContent = '서버에서 이미지를 찾는 중입니다…';
+        $('detect').disabled = true;
+        for (var from = 0; from < 1000; from += 6) {
+            var chunk = [];
+            for (var n = from; n < from + 6; n++) chunk.push(n);
+            var res = await Promise.all(chunk.map(function (n) {
+                return Promise.all(list.map(function (e) { return check(urlOf(n, e)); }));
+            }));
+            if (mine !== run) return;
+            res.forEach(function (r, i) {
+                if (r.indexOf(null) >= 0) failed = true;
+                var at = r.indexOf(true);
+                if (at >= 0) { hits.push([chunk[i], list[at], r]); misses = 0; } else misses++;
+            });
+            if (failed || (from + 5 > link.number && misses >= 4)) break;
+        }
+        $('detect').disabled = false;
+        var note = $('urlNote');
+        if (failed) {
+            note.className = 'note bad';
+            note.textContent = '서버 확인에 실패했습니다. 번호와 형식을 직접 골라 주세요.';
+        } else if (!hits.length) {
+            note.className = 'note bad';
+            note.textContent = '서버에 아직 이미지가 없습니다. 번호와 형식을 직접 골라 주세요.';
+        } else {
+            hits.forEach(function (h) {
+                // jpg와 gif가 둘 다 있으면 사용자가 고른 것을 그대로 둔다
+                var i = list.indexOf(types[h[0]]);
+                if (i < 0 || !h[2][i]) types[h[0]] = h[1];
+            });
+            var a = hits[0][0], b = hits[hits.length - 1][0];
+            $('first').value = a;
+            $('last').value = b;
+            note.textContent = pad(a) + '번부터 ' + pad(b) + '번까지 ' + hits.length + '장을 찾았습니다.';
+        }
+        render();
+    }
+
+    // ── 소스 ──
+    function tag(url, alt) {
+        return '<div style="text-align: center;">\n<img src="' + url + '"' + (alt ? ' alt="' + alt + '"' : '') + '></div>';
+    }
+    function block(title, tags, open, close) {
+        var c = '<!-- ' + title + ' -->';
+        return c + open + tags.join('\n\n') + close + c;
+    }
+    function source(b, details) {
+        var full = function (p) { return tag(HOST + p); };
+        return [
+            block('공통 공지 배너', COMMON.map(full), '\n\n', '\n\n'),
+            block(b.name + ' 공지 배너', b.banners.map(full), '\n\n', '\n\n'),
+            block('상세페이지', details.map(function (u) { return tag(u); }), '\n', '\n\n\n'),
+            block('푸터 공통 공지 배너', [tag(HOST + b.footer, b.name)], '\n\n', '\n\n')
+        ].join('\n\n\n') + '\n';
+    }
+
+    // ── 미리보기 ──
+    function node(url) {
+        if (!nodes[url]) {
+            var box = nodes[url] = document.createElement('div');
+            var img = new Image();
+            img.loading = 'lazy';
+            img.alt = '';
+            img.style.minHeight = '120px';
+            img.onload = function () { img.style.minHeight = ''; };
+            img.onerror = function () {
+                var p = document.createElement('p');
+                p.className = 'missing';
+                p.textContent = '이미지를 불러올 수 없습니다: ' + url.split('/').pop();
+                box.replaceChildren(p);
+            };
+            img.src = url;
+            box.append(img);
+        }
+        return nodes[url];
+    }
+    function showPreview(urls) {
+        var box = $('preview');
+        if (!urls.length) {
+            var p = document.createElement('p');
+            p.className = 'empty';
+            p.textContent = '이미지 링크를 넣으면 상세페이지가 여기에 보입니다.';
+            box.replaceChildren(p);
+            return;
+        }
+        var want = urls.map(node);
+        var same = box.children.length === want.length && want.every(function (n, i) { return box.children[i] === n; });
+        if (same) return;
+        var top = box.scrollTop;
+        box.replaceChildren.apply(box, want);
+        box.scrollTop = top;
+    }
+
+    // ── 번호별 형식 ──
+    function showState(el, url) {
+        var v = known[url];
+        el.className = 'state' + (v === true ? ' ok' : v === false ? ' no' : '');
+        el.textContent = v === true ? '있음' : v === false ? '서버에 없음' : v === null ? '확인 못 함' : '확인 중';
+    }
+    function showRows(list) {
+        var items = list.map(function (n) {
+            var li = document.createElement('li');
+            var num = document.createElement('span');
+            num.className = 'num';
+            num.textContent = pad(n);
+            var seg = document.createElement('div');
+            seg.className = 'seg';
+            seg.setAttribute('role', 'radiogroup');
+            seg.setAttribute('aria-label', pad(n) + '번 형식');
+            exts().forEach(function (e) {
+                var label = document.createElement('label'), input = document.createElement('input'), span = document.createElement('span');
+                input.type = 'radio';
+                input.name = 'type' + n;
+                input.value = e;
+                input.checked = typeOf(n) === e;
+                input.onchange = function () { types[n] = e; track(n, state); renderOutput(range()); };
+                span.textContent = e;
+                label.append(input, span);
+                seg.append(label);
+            });
+            var state = document.createElement('span');
+            li.append(num, seg, state);
+            track(n, state);
+            return li;
+        });
+        $('rows').replaceChildren.apply($('rows'), items);
+    }
+    function track(n, el) {
+        var url = urlOf(n, typeOf(n));
+        el.dataset.url = url;
+        showState(el, url);
+        check(url).then(function () { if (el.dataset.url === url) showState(el, url); });
+    }
+
+    function renderOutput(list) {
+        var b = brand();
+        var details = link ? list.map(function (n) { return urlOf(n, typeOf(n)); }) : [];
+        var ready = details.length > 0;
+        $('code').value = ready ? source(b, details) : '';
+        $('copy').disabled = $('save').disabled = !ready;
+        showPreview(ready ? [].concat(
+            COMMON.map(function (p) { return HOST + p; }),
+            b.banners.map(function (p) { return HOST + p; }),
+            details, HOST + b.footer) : []);
+        var other = link && Object.values(BRANDS).find(function (x) { return x !== b && link.prefix.indexOf('/' + x.folder + '/') >= 0; });
+        $('brandNote').textContent = other ? '링크는 ' + other.name + ' 폴더(' + other.folder + ')입니다. 브랜드를 확인해 주세요.' : '';
+    }
+    function render() {
+        var list = range();
+        $('types').hidden = !link;
+        if (link) showRows(list);
+        renderOutput(list);
+    }
+
+    // ── 입력 ──
+    var timer;
+    $('url').addEventListener('input', function () {
+        clearTimeout(timer);
+        run++;
+        var text = $('url').value.trim(), before = link;
+        link = parse(text);
+        $('detect').disabled = false;
+        $('urlNote').className = 'note bad';
+        $('urlNote').textContent = text && !link ? '번호로 끝나는 이미지 주소를 넣어 주세요. 예: …_detail_01.jpg' : '';
+        if (link) {
+            if (!before || before.prefix !== link.prefix) {
+                types = {};
+                $('first').value = Math.min(link.number, 1);
+                $('last').value = Math.max(link.number, 1);
+                Object.keys(BRANDS).forEach(function (k) {
+                    if (link.prefix.indexOf('/' + BRANDS[k].folder + '/') >= 0) document.querySelector('[name=brand][value=' + k + ']').checked = true;
+                });
+            }
+            types[link.number] = link.ext;
+            timer = setTimeout(detect, 300);
+        }
+        render();
+    });
+    // 손으로 고치는 동안 자동 찾기 결과가 덮어쓰지 않게 멈춘다
+    function stopDetect() {
+        clearTimeout(timer);
+        if ($('detect').disabled) { $('detect').disabled = false; $('urlNote').textContent = ''; }
+        run++;
+    }
+    $('first').addEventListener('input', function () { stopDetect(); render(); });
+    $('last').addEventListener('input', function () { stopDetect(); render(); });
+    $('rows').addEventListener('change', stopDetect);
+    document.querySelectorAll('[name=brand]').forEach(function (r) {
+        r.addEventListener('change', function () { renderOutput(range()); });
+    });
+    document.querySelectorAll('[data-all]').forEach(function (b) {
+        b.addEventListener('click', function () {
+            stopDetect();
+            range().forEach(function (n) { types[n] = b.dataset.all; });
+            render();
+        });
+    });
+    $('detect').addEventListener('click', function () {
+        // 방금 올린 이미지도 잡히도록 '없음'과 불러오기 실패 기록을 지운다
+        Object.keys(known).forEach(function (u) { if (!known[u]) { delete known[u]; delete nodes[u]; } });
+        detect();
+    });
+
+    function flash(btn, text) {
+        if (!btn.dataset.label) btn.dataset.label = btn.textContent;
+        btn.textContent = text;
+        clearTimeout(btn.timer);
+        btn.timer = setTimeout(function () { btn.textContent = btn.dataset.label; }, 1600);
+    }
+    $('copy').addEventListener('click', async function () {
+        var ok = true;
+        try { await navigator.clipboard.writeText($('code').value); }
+        catch (e) { $('code').select(); ok = document.execCommand('copy'); }
+        flash($('copy'), ok ? '복사했습니다' : '복사 실패');
+    });
+    $('save').addEventListener('click', function () {
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([$('code').value], { type: 'text/plain;charset=utf-8' }));
+        a.download = (link.prefix.split('/').pop().replace(/[_-]+$/, '') || 'detail') + '.txt';
+        a.click();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+        flash($('save'), '저장했습니다');
+    });
+
+    render();
+})();
+</script>
+</body>
+</html>
