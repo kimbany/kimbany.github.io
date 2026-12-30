@@ -135,7 +135,8 @@ textarea { display: block; resize: vertical; font-size: 13px; word-break: break-
         <div class="bar">
             <h2 id="codeTitle">소스</h2>
             <button class="btn" type="button" id="reset" hidden>수정 취소</button>
-            <button class="btn" type="button" id="save" disabled>.txt로 저장</button>
+            <button class="btn" type="button" id="save" disabled>.txt 저장</button>
+            <button class="btn" type="button" id="saveHtml" disabled>.html 저장</button>
             <button class="btn main" type="button" id="copy" disabled>복사하기</button>
         </div>
         <p class="note" id="codeNote" role="status"></p>
@@ -369,7 +370,7 @@ textarea { display: block; resize: vertical; font-size: 13px; word-break: break-
     }
     function showOutput() {
         var html = $('code').value;
-        $('copy').disabled = $('save').disabled = !html.trim();
+        $('copy').disabled = $('save').disabled = $('saveHtml').disabled = !html.trim();
         showPreview(html);
     }
     function dropEdit() { edited = false; showEdited(false); }
@@ -469,14 +470,17 @@ textarea { display: block; resize: vertical; font-size: 13px; word-break: break-
         catch (e) { $('code').select(); ok = document.execCommand('copy'); }
         flash($('copy'), ok ? '복사했습니다' : '복사 실패');
     });
-    $('save').addEventListener('click', function () {
+    function save(btn, ext, mime, head) {
         var a = document.createElement('a');
-        a.href = URL.createObjectURL(new Blob([$('code').value], { type: 'text/plain;charset=utf-8' }));
-        a.download = ((link ? link.prefix : '').split('/').pop().replace(/[_-]+$/, '') || 'detail') + '.txt';
+        a.href = URL.createObjectURL(new Blob([head + $('code').value], { type: mime + ';charset=utf-8' }));
+        a.download = ((link ? link.prefix : '').split('/').pop().replace(/[_-]+$/, '') || 'detail') + '.' + ext;
         a.click();
         setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
-        flash($('save'), '저장했습니다');
-    });
+        flash(btn, '저장했습니다');
+    }
+    $('save').addEventListener('click', function () { save($('save'), 'txt', 'text/plain', ''); });
+    // BOM: 저장한 파일을 브라우저로 바로 열어도 한글이 깨지지 않게 한다
+    $('saveHtml').addEventListener('click', function () { save($('saveHtml'), 'html', 'text/html', '\uFEFF'); });
 
     render();
 })();
