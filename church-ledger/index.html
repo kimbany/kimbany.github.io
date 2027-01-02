@@ -407,6 +407,9 @@ tr.crow td{background:var(--paper)}
 }
 @media(max-width:420px){.onpc-i{display:none}.kpi b,.ptiles b{font-size:19px}.kpi,.ptiles div{padding:14px}}
 .crumb .mobt{display:none}
+.yloadi{display:none;font-size:13px;color:var(--mute);white-space:nowrap}body.yload .yloadi{display:inline-flex;align-items:center;gap:6px}
+.yloadi::before{content:'';width:12px;height:12px;border-radius:50%;border:2px solid var(--rule);border-top-color:var(--c-royal);animation:yspin .8s linear infinite}@keyframes yspin{to{transform:rotate(360deg)}}
+body.yload main .wrap{opacity:.55;transition:opacity .15s}
 @media(max-width:767px){.crumb .mobt{display:block}}
 </style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head>
 <body>
@@ -440,7 +443,7 @@ tr.crow td{background:var(--paper)}
 <header class="topbar">
   <button type="button" id="menuBtn" class="iconbtn onmob" aria-label="메뉴 열기" aria-controls="side" aria-expanded="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/></svg></button>
   <div class="crumb"><span class="cg" id="crumbG">회계 관리</span><span class="cs onpc" aria-hidden="true">/</span><b id="crumbT">대시보드</b><span class="mobt">교회 회계 장부</span></div>
-  <div class="topr"><label for="year" class="sr">회계연도</label><select id="year"></select>
+  <div class="topr"><span id="yLoadI" class="yloadi" role="status" aria-live="polite">불러오는 중…</span><label for="year" class="sr">회계연도</label><select id="year"></select>
     <button id="addYear" class="pri sm">+ <span class="onpc-i">새 연도</span></button></div>
 </header>
 <div id="warn" class="warn hide"></div>
@@ -931,18 +934,35 @@ const store={
   async years(){if(db){try{const s=await db.doc('meta/years').get();return s.exists?(s.data().list||[]):[]}catch{return[]}}return LS.get('cl-years',[])},
   async saveYears(l){if(db)return db.doc('meta/years').set({list:l});LS.set('cl-years',l)}
 };
+let budY=0; // 지금 budget 이 어느 연도 것인지 (불러오기 전에는 0)
+const YC={}; // 연도별 연결 · 데이터
 function listen(y){
   if(y)LS.set('cl-year',y);
-  unsub.forEach(f=>f());unsub=[];entries=[];transfers=[];rosters={};entOK=false;
-  if(db&&!ledRead()){budget={total:0,cats:[]};resetDraft();render();return}
+  if(db&&!ledRead()){stopYears();entries=[];transfers=[];rosters={};entOK=false;budY=0;budget={total:0,cats:[]};resetDraft();render();return}
   loadPrev(y);
-  if(!db){budget=LS.get('cl-b-'+y,{total:0,cats:[]});entries=LS.get('cl-e-'+y,[]);transfers=LS.get('cl-t-'+y,[]);rosters=LS.get('cl-ro-'+y,{});entOK=true;if(!draft||(!draft.cats.length&&!draft.total))resetDraft();render();return}
-  const t=setTimeout(()=>warn('장부 데이터에 아직 연결되지 않았습니다. 잠시 후 다시 확인해 주세요.'),10000);
-  unsub.push(db.doc('ledger/'+y).onSnapshot(s=>{if(!s.metadata.fromCache)clearTimeout(t);budget=s.exists?JSON.parse(JSON.stringify(s.data())):{total:0,cats:[]};if(!budget.cats)budget.cats=[];if(!dirty())resetDraft();render()},e=>{clearTimeout(t);warn('예산을 불러오지 못했습니다 ('+e.code+').')}));
-  unsub.push(db.collection('ledger/'+y+'/entries').onSnapshot(s=>{entries=s.docs.map(d=>({...d.data(),id:d.id}));entOK=true;render()},e=>warn('수입·지출 기록을 불러오지 못했습니다 ('+e.code+').')));
-  unsub.push(db.collection('ledger/'+y+'/transfers').onSnapshot(s=>{transfers=s.docs.map(d=>({...d.data(),id:d.id}));render()},e=>warn('예산 전용 기록을 불러오지 못했습니다 ('+e.code+').')));
-  unsub.push(db.collection('ledger/'+y+'/retreats').onSnapshot(s=>{const o={};for(const d of s.docs)o[d.id]=d.data();rosters=o;render()},e=>warn('수련회 명단을 불러오지 못했습니다 ('+e.code+').')));
+  if(!db){budY=y;budget=LS.get('cl-b-'+y,{total:0,cats:[]});entries=LS.get('cl-e-'+y,[]);transfers=LS.get('cl-t-'+y,[]);rosters=LS.get('cl-ro-'+y,{});entOK=true;if(!draft||(!draft.cats.length&&!draft.total))resetDraft();render();return}
+  // 한 번 연 연도는 연결을 그대로 두고(최근 3개까지) 데이터를 기억해 둡니다. 다시 고르면 기다리지 않고 바로 보여요.
+  let C=YC[y];
+  if(!C){C=YC[y]={sub:[],budget:null,budY:0,entries:null,transfers:[],rosters:{}};
+    const t=setTimeout(()=>{if(year===y&&!C.entries)warn('장부 데이터를 아직 받지 못했어요. 인터넷 연결을 확인하거나 잠시 기다려 주세요.')},15000);
+    const on=f=>(...a)=>{f(...a);if(year===y)yApply(C,false)};
+    C.sub.push(db.doc('ledger/'+y).onSnapshot(on(s=>{if(!s.metadata.fromCache)clearTimeout(t);C.budget=s.exists?JSON.parse(JSON.stringify(s.data())):{total:0,cats:[]};if(!C.budget.cats)C.budget.cats=[];if(!s.metadata.fromCache||s.exists)C.budY=y;C.budNew=true}),e=>{clearTimeout(t);if(year===y)warn('예산을 불러오지 못했습니다 ('+e.code+').')}));
+    C.sub.push(db.collection('ledger/'+y+'/entries').onSnapshot(on(s=>{C.entries=s.docs.map(d=>({...d.data(),id:d.id}))}),e=>{if(year===y)warn('수입·지출 기록을 불러오지 못했습니다 ('+e.code+').')}));
+    C.sub.push(db.collection('ledger/'+y+'/transfers').onSnapshot(on(s=>{C.transfers=s.docs.map(d=>({...d.data(),id:d.id}))}),e=>{if(year===y)warn('예산 전용 기록을 불러오지 못했습니다 ('+e.code+').')}));
+    C.sub.push(db.collection('ledger/'+y+'/retreats').onSnapshot(on(s=>{const o={};for(const d of s.docs)o[d.id]=d.data();C.rosters=o}),e=>{if(year===y)warn('수련회 명단을 불러오지 못했습니다 ('+e.code+').')}));
+  }
+  C.used=Date.now();
+  // 오래 안 본 연도 연결은 닫음 (최근 3개만 유지)
+  const ks=Object.keys(YC).map(Number).filter(k=>k!==y).sort((a,b)=>YC[b].used-YC[a].used);for(const k of ks.slice(2)){YC[k].sub.forEach(f=>f());delete YC[k]}
+  yApply(C,true);
 }
+function stopYears(){for(const k of Object.keys(YC)){YC[k].sub.forEach(f=>f());delete YC[k]}}
+// 기억해 둔 연도 데이터를 화면에 씀
+function yApply(C,switched){const bn=C.budNew||switched;C.budNew=false;
+  budget=C.budget||{total:0,cats:[]};budY=C.budY;entries=C.entries||[];entOK=!!C.entries;transfers=C.transfers||[];rosters=C.rosters||{};
+  if(C.entries&&C.budY&&$('#warn').textContent.startsWith('장부 데이터를 아직'))warn('');document.body.classList.toggle('yload',!(C.entries&&C.budY));
+  // 연도를 바꾼 직후 예산이 아직 안 왔으면 빈 예산으로 그려 두고, 예산이 오면 그걸로 다시 채움
+  if(switched){resetDraft();C.fr=!C.budget}else if(bn&&(C.fr||!dirty())){resetDraft();if(C.budget)C.fr=false}render()}
 function warn(t){const w=$('#warn');w.textContent=t;w.classList.toggle('hide',!t)}
 
 /* ---------- 계산 ---------- */
@@ -1423,11 +1443,11 @@ function teamWant(){const W={};for(const t of TEAMS)W[t.id]={};
   for(const c of claims){const t=teamOfClaim(c);if(!t||c.status==='done')continue;W[t]['c_'+c.cid]={src:'claim',ref:c.cid,y:+String(c.date).slice(0,4)||0,date:c.date||'',amount:+c.amount||0,type:'out',title:'예산 청구',desc:c.desc||'',who:c.name||'',status:c.status==='reject'?'reject':'wait',reject:c.reject||''}}
   return W}
 // 전체 권한으로 장부를 열면, 팀만 보는 사람들이 보는 목록(teams/{팀}/items)을 장부와 똑같이 맞춥니다.
-let tsT=0;function teamSync(){if(!canWrite||!db||!entOK||!clOK)return;clearTimeout(tsT);tsT=setTimeout(async()=>{if(!canWrite||!entOK||!clOK)return;const W=teamWant();
-  for(const t of TEAMS){const d=tdoc[t.id];if(d&&!((d.manual||{})[year])){const TB=teamBud(t.id);if(TB.src==='line'&&((d.budgets||{})[year])!==TB.v){try{await db.doc('teams/'+t.id).set({...d,name:t.name,budgets:{...(d.budgets||{}),[year]:TB.v}})}catch{}}}}
+let tsT=0;function teamSync(){if(!canWrite||!db||!entOK||!clOK||budY!==year)return;clearTimeout(tsT);tsT=setTimeout(async()=>{if(!canWrite||!entOK||!clOK||budY!==year)return;const Y0=year,W=teamWant();
+  for(const t of TEAMS){const d=tdoc[t.id];if(d&&!((d.manual||{})[year])){const TB=teamBud(t.id);if(year!==Y0)return;if(TB.src==='line'&&((d.budgets||{})[year])!==TB.v){try{await db.doc('teams/'+t.id).set({...d,name:t.name,budgets:{...(d.budgets||{}),[year]:TB.v}})}catch{}}}}
   for(const t of TEAMS){const have=tmir[t.id],want=W[t.id];if(!have)continue;
-    for(const [id,d] of Object.entries(have)){if(want[id])continue;if(d.src==='entry'&&+d.y!==+year)continue;try{await db.doc('teams/'+t.id+'/items/'+id).delete()}catch{}}
-    for(const [id,d] of Object.entries(want)){const h=have[id];if(h&&Object.keys(d).every(k=>h[k]===d[k]))continue;try{await db.doc('teams/'+t.id+'/items/'+id).set({...d,at:Date.now()})}catch{}}}},400)}
+    for(const [id,d] of Object.entries(have)){if(year!==Y0)return;if(want[id])continue;if(d.src==='entry'&&+d.y!==+year)continue;try{await db.doc('teams/'+t.id+'/items/'+id).delete()}catch{}}
+    for(const [id,d] of Object.entries(want)){if(year!==Y0)return;const h=have[id];if(h&&Object.keys(d).every(k=>h[k]===d[k]))continue;try{await db.doc('teams/'+t.id+'/items/'+id).set({...d,at:Date.now()})}catch{}}}},400)}
 function renderTeam(){if($('#v-team').classList.contains('hide'))return;const T=myTeams();
   $('#tmNone').classList.toggle('hide',T.length>0);$('#tmBody').classList.toggle('hide',!T.length);if(!T.length)return;
   if(!T.includes(tmCur))tmCur=T[0];
@@ -1456,14 +1476,18 @@ function watchClaims(){if(clUn){clUn();clUn=null}
   clUn=db.collection('claims').onSnapshot(q=>{claims=q.docs.map(d=>d.data());clOK=true;render()},e=>warn('예산 청구를 불러오지 못했습니다 ('+e.code+').'))}
 addEventListener('storage',e=>{if(!db&&e.key==='cl-claims'){claims=Object.values(LS.get('cl-claims',{}));render()}});
 // 청구서 '내용(항목)' 목록: 오늘 날짜의 연도 장부(없으면 가장 최근 연도)의 큰 항목을 올립니다. 보고 있는 연도와 상관없음.
-let pubCache={y:0,b:null,t:0};
-async function pubItems(){if(!canWrite)return;const cy=new Date().getFullYear(),Y=years.includes(cy)?cy:Math.max(...years);let B;
-  if(Y===year)B=budget;else if(pubCache.y===Y&&Date.now()-pubCache.t<60000)B=pubCache.b;
-  else{try{B=db?((await db.doc('ledger/'+Y).get()).data()||null):LS.get('cl-b-'+Y,null)}catch{B=null}pubCache={y:Y,b:B,t:Date.now()}}
-  if(!B||!(B.cats||[]).length)return;
-  const isTm=x=>!!teamOfName(x.name),items=B.cats.flatMap(c=>[{key:c.id,label:c.name},...(c.subs||[]).filter(x=>!isTm(x)).map(x=>({key:c.id+':'+x.id,label:c.name+' › '+x.name}))]);
-  const d={year:Y,items,teams:TEAMS.map(t=>({key:'team:'+t.id,label:'팀운영 › '+t.name}))},j=JSON.stringify(d);if(j===pubLast)return;pubLast=j;
-  if(db)db.doc('public/items').set({...d,at:Date.now()}).catch(()=>{pubLast=''});else LS.set('cl-pubitems',d)}
+// 청구서 화면에 보여 줄 항목: 작년 · 올해 · 내년 장부의 예산 항목을 연도별로 올림 (청구서는 지출 날짜의 연도 항목을 보여 줌)
+let pubCache={},pubBusy=false;
+async function pubItems(){if(!canWrite||pubBusy)return;const cy=new Date().getFullYear(),Ys=years.filter(y=>y>=cy-1&&y<=cy+1).sort();if(!Ys.length)return;
+  pubBusy=true;try{
+  const isTm=x=>!!teamOfName(x.name),toItems=B=>B.cats.flatMap(c=>[{key:c.id,label:c.name},...(c.subs||[]).filter(x=>!isTm(x)).map(x=>({key:c.id+':'+x.id,label:c.name+' › '+x.name}))]);
+  const byYear={};
+  for(const Y of Ys){let B;if(Y===year&&budY===year)B=budget;else if(pubCache[Y]&&Date.now()-pubCache[Y].t<60000)B=pubCache[Y].b;
+    else{try{B=db?((await db.doc('ledger/'+Y).get()).data()||null):LS.get('cl-b-'+Y,null)}catch{B=undefined}if(B!==undefined)pubCache[Y]={b:B,t:Date.now()}}
+    if(B===undefined)return;if(B&&(B.cats||[]).length)byYear[Y]=toItems(B)}
+  const keys=Object.keys(byYear).map(Number);if(!keys.length)return;const Y=byYear[cy]?cy:Math.max(...keys);
+  const d={year:Y,items:byYear[Y],byYear,teams:TEAMS.map(t=>({key:'team:'+t.id,label:'팀운영 › '+t.name}))},j=JSON.stringify(d);if(j===pubLast)return;pubLast=j;
+  if(db)db.doc('public/items').set({...d,at:Date.now()}).catch(()=>{pubLast=''});else LS.set('cl-pubitems',d)}finally{pubBusy=false}}
 const clTel=t=>{t=String(t||'').replace(/\D/g,'');return t.length===11?t.replace(/(\d{3})(\d{4})(\d{4})/,'$1-$2-$3'):t};
 const clStTag=c=>c.status==='done'?`<span class="clst done">완료 · ${esc(String(c.doneAt||'').slice(5).replace('-','/'))}</span>`:c.status==='reject'?`<span class="clst rej">반려 · ${esc(String(c.rejectedAt||'').slice(5).replace('-','/'))}</span>`:c.reject?'<span class="clst wait">재요청 · 처리 안 함</span>':'<span class="clst wait">처리 안 함</span>';
 const CLO={wait:0,reject:1,done:2};
@@ -1905,7 +1929,7 @@ async function loadPinOff(){try{const s=await db.doc('public/access').get();pinO
 const sha256=async t=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t)))].map(b=>b.toString(16).padStart(2,'0')).join('');
 async function isOwnerUser(u){try{return !!u&&!!u.emailVerified&&!!u.email&&await sha256(u.email.toLowerCase())===OWNER_H}catch{return false}}
 let accUn=null,myUn=null,accList=[],curUser=null;let adb=null,ownUser=null;
-function stopLedger(){adb=null;ownUser=null;unsub.forEach(f=>f());unsub=[];if(clUn){clUn();clUn=null}tmUn.forEach(f=>f());tmUn=[];if(accUn){accUn();accUn=null}if(rpUnsub){rpUnsub();rpUnsub=null}
+function stopLedger(){adb=null;ownUser=null;unsub.forEach(f=>f());unsub=[];stopYears();if(clUn){clUn();clUn=null}tmUn.forEach(f=>f());tmUn=[];if(accUn){accUn();accUn=null}if(rpUnsub){rpUnsub();rpUnsub=null}
   claims=[];entries=[];clOK=false;entOK=false;accList=[];tdoc={};tmir={}}
 function enter(m){const sig=JSON.stringify(m);if(sig===meSig)return;meSig=sig;stopLedger();
   me={owner:false,pin:false,menus:[],teams:[],email:'',...m};canWrite=me.role==='full';

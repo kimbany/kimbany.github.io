@@ -193,7 +193,7 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
       <div style="flex:1 1 180px"><label for="cContact">연락처 *</label><input id="cContact" type="tel" inputmode="numeric" required></div></div>
     <div class="row" style="gap:12px"><div style="flex:1 1 180px"><label for="cDate">지출 날짜 *</label><input id="cDate" type="date" required></div>
       <div style="flex:1 1 180px"><label for="cAmt">청구 금액 (원) *</label><input id="cAmt" class="amt" inputmode="numeric" required placeholder="0"></div></div>
-    <div><label for="cItem">내용 (항목) *</label><select id="cItem" required></select>
+    <div><label for="cItem">내용 (항목) * <span id="cItemY" class="note" style="font-weight:500"></span></label><select id="cItem" required></select>
       <div class="phguide" style="margin-top:8px"><b>💡 항목 고르는 법</b><ul>
         <li><b>임원단 · 섬김이 · 찬양팀(미디어팀 포함) · 레위팀(새신자팀)</b>에서 쓴 돈은 <b>팀운영</b>에서 그 팀을 고르세요. 그 팀 예산에서 빠져요.</li>
         <li>먼저 <b>큰 항목</b>(예: 행사비)을 고르고, 옆 칸에서 <b>세부 항목</b>(예: 겨울수련회)을 고르세요. 세부를 모르면 <b>세부는 잘 몰라요</b>를 고르면 돼요.</li>
@@ -336,11 +336,15 @@ function pick2(sel,opt={}){if(!sel||sel.dataset.p2)return;sel.dataset.p2='1';
   build()}
 const TEAMS_DEF=[{key:'team:exec',label:'팀운영 › 임원단'},{key:'team:serve',label:'팀운영 › 섬김이'},{key:'team:praise',label:'팀운영 › 찬양팀 (미디어팀 포함)'},{key:'team:levi',label:'팀운영 › 레위팀'}];
 pick2($('#cItem'),{selfLabel:'세부는 잘 몰라요'});
-function fillItems(sel){const v=sel??$('#cItem').value,L=items&&items.items||[],T=items&&items.teams||TEAMS_DEF;
+$('#cDate').addEventListener('change',()=>{const Y0=$('#cItem').dataset.iy,Y1=String(curItemY());if(Y0!==Y1){const v=$('#cItem').value;fillItems(v);if(v&&$('#cItem').value!==v)toast(`지출 날짜가 ${Y1}년이라 ${Y1}년 항목으로 바뀌었어요. 항목을 다시 골라 주세요.`)}});
+// 지출 날짜의 연도 장부 항목을 보여 줌 (없으면 올해 항목)
+const curItemY=()=>{const Y=+String($('#cDate').value||'').slice(0,4),BY=items&&items.byYear||{};return BY[Y]?Y:(items&&items.year)||Y||new Date().getFullYear()};
+function fillItems(sel){const v=sel??$('#cItem').value,BY=items&&items.byYear||{},IY=curItemY(),L=BY[IY]||items&&items.items||[],T=items&&items.teams||TEAMS_DEF;
+  const yl=$('#cItemY');if(yl)yl.textContent=Object.keys(BY).length>1?`${IY}년 예산 항목이에요 (지출 날짜 기준)`:'';
   $('#cItem').innerHTML='<option value="">고르세요</option>'+L.map(x=>`<option value="${esc(x.key)}">${esc(x.label)}</option>`).join('')
     +(T.length?`<optgroup label="팀운영 (그 팀 예산)">${T.map(x=>`<option value="${esc(x.key)}">${esc(x.label)}</option>`).join('')}</optgroup>`:'')+'<option value="~">잘 모르겠어요 (재정부에서 정함)</option>';
   if(v&&![...$('#cItem').options].some(o=>o.value===v)&&edit)$('#cItem').insertAdjacentHTML('beforeend',`<option value="${esc(v)}">${esc(edit.item&&edit.item.label||v)}</option>`);
-  $('#cItem').value=v||''}
+  $('#cItem').value=v||'';$('#cItem').dataset.iy=String(IY)}
 const teamOf=d=>{const k=String(d&&d.item&&d.item.key||'');const t=d&&('team' in d)?d.team||'':k.startsWith('team:')?k.slice(5):'';return t==='media'?'praise':t};
 // 팀 목록 맞추기 (실패해도 청구서는 그대로 · 재정부가 장부를 열면 다시 맞춰짐)
 async function teamMirror(old,d){const a=teamOf(old),b=teamOf(d),cid=(d||old).cid;
@@ -369,7 +373,7 @@ $('#cf').addEventListener('submit',async e=>{e.preventDefault();const b=$('#cSav
   try{if(!key)key=await claimKey(tel,cid,pin);
     const files=[],nw=ph.filter(p=>!p.fid).length;let k=0;for(const p of ph){if(p.fid){files.push(p.fid);continue}b.textContent=`사진 올리는 중 ${++k}/${nw}…`;const fid=uid()+uid();await S.putFile(fid,p.src);files.push(fid)}b.textContent='보내는 중…';
     const it=$('#cItem').value,lab=it==='~'?'정하지 않음':$('#cItem').selectedOptions[0].textContent;
-    const d={...(edit||{}),cid,pk,key,phone:tel,name:$('#cName').value.trim(),contact:$('#cContact').value.trim(),date:$('#cDate').value,amount,item:{key:it,label:lab,year:items&&items.year||+$('#cDate').value.slice(0,4)},
+    const d={...(edit||{}),cid,pk,key,phone:tel,name:$('#cName').value.trim(),contact:$('#cContact').value.trim(),date:$('#cDate').value,amount,item:{key:it,label:lab,year:curItemY()},
       desc:$('#cDesc').value.trim(),bank:$('#cBank').value.trim(),account:$('#cAcct').value.trim(),holder:$('#cHolder').value.trim(),files,updatedAt:Date.now()};
     if(!edit)Object.assign(d,{status:'wait',doneAt:'',note:'',entryId:'',entryYear:0,createdAt:Date.now()});
     const again=edit&&edit.status==='reject';if(again)Object.assign(d,{status:'wait',resubmitAt:Date.now()});
